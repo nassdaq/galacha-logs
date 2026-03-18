@@ -104,12 +104,23 @@ function getTimeTicks(totalMs: number): number[] {
 const INACTIVE_THRESHOLD = 1500;
 const SKIP_SPEED = 16;
 
-// ── Segment cache (sessionStorage) ──
-// Avoids re-fetching segment data when navigating back to a session.
+// ── Segment cache (in-memory + sessionStorage) ──
+// In-memory cache for instant access, sessionStorage for persistence across navigation.
 const CACHE_PREFIX = "galacha_seg_";
 const CACHE_MAX_AGE = 30 * 60 * 1000; // 30 minutes
 
+// In-memory cache — survives client-side navigation (SPA), much faster than sessionStorage
+const memoryCache = new Map<string, unknown[]>();
+
+// Inflight fetch dedup — prevents multiple fetches for same session
+const inflightFetches = new Map<string, Promise<unknown[]>>();
+
 function getCachedSegments(sessionId: string): unknown[] | null {
+  // 1. Check in-memory first (fastest)
+  const mem = memoryCache.get(sessionId);
+  if (mem) return mem;
+
+  // 2. Check sessionStorage (persists across hard navigations)
   try {
     const raw = sessionStorage.getItem(CACHE_PREFIX + sessionId);
     if (!raw) return null;
@@ -118,6 +129,8 @@ function getCachedSegments(sessionId: string): unknown[] | null {
       sessionStorage.removeItem(CACHE_PREFIX + sessionId);
       return null;
     }
+    // Promote to memory cache
+    memoryCache.set(sessionId, data);
     return data;
   } catch {
     return null;
@@ -125,15 +138,17 @@ function getCachedSegments(sessionId: string): unknown[] | null {
 }
 
 function setCachedSegments(sessionId: string, data: unknown[]) {
+  // Always set in-memory
+  memoryCache.set(sessionId, data);
+
   try {
-    // Limit cache size — evict oldest if >5 sessions cached
+    // Limit sessionStorage cache — evict oldest if >5 sessions
     const keys: string[] = [];
     for (let i = 0; i < sessionStorage.length; i++) {
       const k = sessionStorage.key(i);
       if (k?.startsWith(CACHE_PREFIX)) keys.push(k);
     }
     if (keys.length >= 5) {
-      // Remove oldest
       let oldest = { key: keys[0], ts: Infinity };
       for (const k of keys) {
         try {
@@ -145,8 +160,42 @@ function setCachedSegments(sessionId: string, data: unknown[]) {
     }
     sessionStorage.setItem(CACHE_PREFIX + sessionId, JSON.stringify({ ts: Date.now(), data }));
   } catch {
-    // Storage full — silently fail
+    // Storage full — in-memory cache still works
   }
+}
+
+/** Prefetch segment data for a session (called from session list on hover/visible).
+ *  Deduplicates concurrent fetches and caches the result. */
+export function prefetchSegments(sessionId: string): void {
+  if (typeof window === "undefined") return;
+
+  // Already cached
+  if (memoryCache.has(sessionId)) return;
+  if (getCachedSegments(sessionId)) return;
+
+  // Already fetching
+  if (inflightFetches.has(sessionId)) return;
+
+  // Get auth token from localStorage
+  const token = localStorage.getItem("galacha_token");
+  if (!token) return;
+
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1";
+  const promise = fetch(`${apiBase}/sessions/${sessionId}/segments`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+    .then((r) => (r.ok ? r.json() : []))
+    .then((data: unknown[]) => {
+      if (data.length > 0) setCachedSegments(sessionId, data);
+      inflightFetches.delete(sessionId);
+      return data;
+    })
+    .catch(() => {
+      inflightFetches.delete(sessionId);
+      return [] as unknown[];
+    });
+
+  inflightFetches.set(sessionId, promise);
 }
 
 export default function ReplayPlayer({
@@ -168,7 +217,8 @@ export default function ReplayPlayer({
   const [speed, setSpeed] = useState(1);
   const [skipping, setSkipping] = useState(false);
   const [recordedTheme, setRecordedTheme] = useState<"dark" | "light" | null>(null);
-  const [segmentsLoading, setSegmentsLoading] = useState(!hasPreloadedEvents);
+  // Always start true — prevents "No replay data" flash before loadSegments kicks in
+  const [segmentsLoading, setSegmentsLoading] = useState(true);
   const [loadedSegments, setLoadedSegments] = useState(hasPreloadedEvents ? preloadedDetail!.segments.length : 0);
   const [totalSegments, setTotalSegments] = useState(hasPreloadedEvents ? preloadedDetail!.segments.length : 0);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
@@ -198,7 +248,8 @@ export default function ReplayPlayer({
       .finally(() => setLoading(false));
   }, [sessionId, hasPreloadedDetail]);
 
-  // Load all segments — checks cache first, then fetches via batch endpoint
+  // Load all segments — checks memory/sessionStorage cache, then API.
+  // Also picks up inflight prefetch requests to avoid duplicate fetches.
   const loadSegments = useCallback(async () => {
     if (!sessionDetail || segmentsLoadedRef.current) return;
     segmentsLoadedRef.current = true;
@@ -212,16 +263,19 @@ export default function ReplayPlayer({
         return;
       }
 
-      // Check sessionStorage cache first
-      const cached = getCachedSegments(sessionId);
-      let allEvents: unknown[];
+      // 1. Check cache (memory → sessionStorage)
+      let allEvents = getCachedSegments(sessionId);
 
-      if (cached && cached.length > 0) {
-        allEvents = cached;
-      } else {
-        // Fetch from API and cache for next visit
-        allEvents = await api.getAllSegmentData(sessionId);
-        setCachedSegments(sessionId, allEvents);
+      if (!allEvents || allEvents.length === 0) {
+        // 2. Check if prefetch is already in flight
+        const inflight = inflightFetches.get(sessionId);
+        if (inflight) {
+          allEvents = await inflight;
+        } else {
+          // 3. Fresh fetch from API
+          allEvents = await api.getAllSegmentData(sessionId);
+          setCachedSegments(sessionId, allEvents);
+        }
       }
 
       const { rrweb, metadata } = splitEvents(allEvents);

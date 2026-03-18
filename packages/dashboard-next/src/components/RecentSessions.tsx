@@ -1,10 +1,12 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import type { Session } from "@/lib/types";
 import { Monitor, Smartphone, Tablet, ChevronLeft, ChevronRight } from "lucide-react";
 import { parseUserAgent, formatScreen } from "@/lib/device";
 import { timezoneToCountry } from "@/lib/geo";
+import { prefetchSegments } from "@/components/ReplayPlayer";
 
 interface Props {
   sessions: Session[];
@@ -73,6 +75,16 @@ export default function RecentSessions({
   const hasPrev = page > 1;
   const hasNext = page < totalPages;
 
+  // Auto-prefetch segments for visible sessions (first 3) on page load
+  useEffect(() => {
+    if (sessions.length === 0) return;
+    // Prefetch first 3 sessions after a short delay to not block page render
+    const timer = setTimeout(() => {
+      sessions.slice(0, 3).forEach((s) => prefetchSegments(s.id));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [sessions]);
+
   if (loading) {
     return (
       <div
@@ -139,7 +151,11 @@ export default function RecentSessions({
                 style={{
                   borderBottom: idx < sessions.length - 1 ? "1px solid var(--t-separator)" : "none",
                 }}
-                onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = "var(--t-hover)"; }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = "var(--t-hover)";
+                  // Prefetch segment data on hover — by the time user clicks, data is cached
+                  prefetchSegments(session.id);
+                }}
                 onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "transparent"; }}
               >
                 <div
