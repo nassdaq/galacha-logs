@@ -6,22 +6,12 @@ import { ThemeProvider } from "@/lib/theme";
 export const metadata: Metadata = {
   title: "Galacha Logs — ガ Session Replay",
   description: "See what your users see. Session replay for developers. Drop two lines of code, watch every click, scroll, and error.",
-  icons: {
-    icon: "/icon.svg",
-  },
+  metadataBase: new URL("https://galacha.me"),
   openGraph: {
     title: "Galacha Logs — ガ Session Replay",
     description: "See what your users see. Session replay for developers.",
     url: "https://galacha.me",
     siteName: "Galacha Logs",
-    images: [
-      {
-        url: "https://galacha.me/og.svg",
-        width: 1200,
-        height: 630,
-        alt: "Galacha Logs — Session Replay",
-      },
-    ],
     locale: "en_US",
     type: "website",
   },
@@ -29,7 +19,6 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Galacha Logs — ガ Session Replay",
     description: "See what your users see. Session replay for developers.",
-    images: ["https://galacha.me/og.svg"],
   },
 };
 
