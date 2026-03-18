@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Galacha SDK Test Page</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; padding: 2rem; max-width: 800px; margin: 0 auto; color: #1a1a2e; }
+    h1 { margin-bottom: 1rem; }
+    .card { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 8px; padding: 1.5rem; margin-bottom: 1rem; }
+    button { padding: 0.5rem 1rem; border: none; border-radius: 4px; cursor: pointer; font-size: 0.9rem; margin: 0.25rem; }
+    .btn-primary { background: #4361ee; color: white; }
+    .btn-danger { background: #e63946; color: white; }
+    .btn-success { background: #2a9d8f; color: white; }
+    input { padding: 0.5rem; border: 1px solid #ccc; border-radius: 4px; margin: 0.25rem; }
+    #log { background: #1a1a2e; color: #a8dadc; padding: 1rem; border-radius: 8px; font-family: monospace; font-size: 0.85rem; max-height: 300px; overflow-y: auto; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Galacha SDK Test Page</h1>
+
+  <div class="card">
+    <h3>Controls</h3>
+    <p style="margin: 0.5rem 0">
+      <button class="btn-primary" onclick="startRecording()">Start Recording</button>
+      <button class="btn-danger" onclick="stopRecording()">Stop Recording</button>
+      <button class="btn-success" onclick="identifyUser()">Identify User</button>
+    </p>
+  </div>
+
+  <div class="card">
+    <h3>Interactions (click, type, scroll)</h3>
+    <p style="margin: 0.5rem 0">
+      <input type="text" placeholder="Type something..." id="test-input" />
+      <input type="password" placeholder="Password (masked)" id="test-password" />
+    </p>
+    <p style="margin: 0.5rem 0">
+      <button class="btn-primary" onclick="log('Button clicked!')">Click Me</button>
+      <button class="btn-danger" onclick="triggerError()">Trigger JS Error</button>
+      <button class="btn-primary" onclick="triggerFetch()">Trigger Fetch</button>
+      <button class="btn-primary" onclick="triggerXHR()">Trigger XHR</button>
+    </p>
+  </div>
+
+  <div class="card">
+    <h3>Event Log</h3>
+    <div id="log">Waiting for SDK init...\n</div>
+  </div>
+
+  <!-- Load UMD build -->
+  <script src="../dist/galacha.umd.js"></script>
+  <script>
+    function log(msg) {
+      const el = document.getElementById('log');
+      const ts = new Date().toLocaleTimeString();
+      el.textContent += `[${ts}] ${msg}\n`;
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function startRecording() {
+      Galacha.init({
+        projectKey: 'a039c04c7415114f8d1957e997fb77f3e5a1b4376187ef62',
+        apiUrl: 'http://localhost:3001',
+        maskInputs: false,
+      });
+      log('Recording started');
+    }
+
+    function stopRecording() {
+      Galacha.stop();
+      log('Recording stopped');
+    }
+
+    function identifyUser() {
+      Galacha.identify('user-42', { plan: 'pro', name: 'Test User' });
+      log('User identified as user-42');
+    }
+
+    function triggerError() {
+      log('Triggering error...');
+      throw new Error('Test error from Galacha test page');
+    }
+
+    function triggerFetch() {
+      log('Sending fetch request...');
+      fetch('https://jsonplaceholder.typicode.com/posts/1')
+        .then(r => r.json())
+        .then(data => log('Fetch complete: ' + data.title))
+        .catch(err => log('Fetch error: ' + err.message));
+    }
+
+    function triggerXHR() {
+      log('Sending XHR request...');
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', 'https://jsonplaceholder.typicode.com/posts/2');
+      xhr.onload = () => log('XHR complete: ' + xhr.status);
+      xhr.onerror = () => log('XHR error');
+      xhr.send();
+    }
+  </script>
+</body>
+</html>
