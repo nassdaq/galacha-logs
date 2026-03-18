@@ -104,6 +104,51 @@ function getTimeTicks(totalMs: number): number[] {
 const INACTIVE_THRESHOLD = 1500;
 const SKIP_SPEED = 16;
 
+// ── Segment cache (sessionStorage) ──
+// Avoids re-fetching segment data when navigating back to a session.
+const CACHE_PREFIX = "galacha_seg_";
+const CACHE_MAX_AGE = 30 * 60 * 1000; // 30 minutes
+
+function getCachedSegments(sessionId: string): unknown[] | null {
+  try {
+    const raw = sessionStorage.getItem(CACHE_PREFIX + sessionId);
+    if (!raw) return null;
+    const { ts, data } = JSON.parse(raw);
+    if (Date.now() - ts > CACHE_MAX_AGE) {
+      sessionStorage.removeItem(CACHE_PREFIX + sessionId);
+      return null;
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function setCachedSegments(sessionId: string, data: unknown[]) {
+  try {
+    // Limit cache size — evict oldest if >5 sessions cached
+    const keys: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i);
+      if (k?.startsWith(CACHE_PREFIX)) keys.push(k);
+    }
+    if (keys.length >= 5) {
+      // Remove oldest
+      let oldest = { key: keys[0], ts: Infinity };
+      for (const k of keys) {
+        try {
+          const { ts } = JSON.parse(sessionStorage.getItem(k) || "{}");
+          if (ts < oldest.ts) oldest = { key: k, ts };
+        } catch { /* skip */ }
+      }
+      sessionStorage.removeItem(oldest.key);
+    }
+    sessionStorage.setItem(CACHE_PREFIX + sessionId, JSON.stringify({ ts: Date.now(), data }));
+  } catch {
+    // Storage full — silently fail
+  }
+}
+
 export default function ReplayPlayer({
   sessionId,
   preloadedDetail,
@@ -123,13 +168,14 @@ export default function ReplayPlayer({
   const [speed, setSpeed] = useState(1);
   const [skipping, setSkipping] = useState(false);
   const [recordedTheme, setRecordedTheme] = useState<"dark" | "light" | null>(null);
+  const [segmentsLoading, setSegmentsLoading] = useState(!hasPreloadedEvents);
   const [loadedSegments, setLoadedSegments] = useState(hasPreloadedEvents ? preloadedDetail!.segments.length : 0);
   const [totalSegments, setTotalSegments] = useState(hasPreloadedEvents ? preloadedDetail!.segments.length : 0);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [hoverX, setHoverX] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const replayerRef = useRef<ReplayerInstance | null>(null);
-  const loadingRef = useRef(hasPreloadedEvents);
+  const segmentsLoadedRef = useRef(hasPreloadedEvents);
   const liveFeedRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const rawTimeRef = useRef(0);
@@ -152,18 +198,32 @@ export default function ReplayPlayer({
       .finally(() => setLoading(false));
   }, [sessionId, hasPreloadedDetail]);
 
-  // Load all segments via batch endpoint (single request instead of N)
+  // Load all segments — checks cache first, then fetches via batch endpoint
   const loadSegments = useCallback(async () => {
-    if (!sessionDetail || loadingRef.current) return;
-    loadingRef.current = true;
+    if (!sessionDetail || segmentsLoadedRef.current) return;
+    segmentsLoadedRef.current = true;
+    setSegmentsLoading(true);
 
     try {
       setTotalSegments(sessionDetail.segments.length);
 
-      if (sessionDetail.segments.length === 0) return;
+      if (sessionDetail.segments.length === 0) {
+        setSegmentsLoading(false);
+        return;
+      }
 
-      // Single batch request — backend reads + decompresses all segments in parallel
-      const allEvents = await api.getAllSegmentData(sessionId);
+      // Check sessionStorage cache first
+      const cached = getCachedSegments(sessionId);
+      let allEvents: unknown[];
+
+      if (cached && cached.length > 0) {
+        allEvents = cached;
+      } else {
+        // Fetch from API and cache for next visit
+        allEvents = await api.getAllSegmentData(sessionId);
+        setCachedSegments(sessionId, allEvents);
+      }
+
       const { rrweb, metadata } = splitEvents(allEvents);
 
       rrweb.sort((a, b) => (a as { timestamp: number }).timestamp - (b as { timestamp: number }).timestamp);
@@ -174,6 +234,8 @@ export default function ReplayPlayer({
       setLoadedSegments(sessionDetail.segments.length);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load segments");
+    } finally {
+      setSegmentsLoading(false);
     }
   }, [sessionDetail, sessionId]);
 
@@ -375,25 +437,28 @@ export default function ReplayPlayer({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rrwebEvents]);
 
-  // Poll rawTimeRef → state at 60ms while playing
-  // Also handles skip-inactive: detects gaps and boosts speed to 16x
+  // Poll replayer time → state at 60ms while playing.
+  // Also handles skip-inactive: reads replayer.getCurrentTime() directly
+  // (rawTimeRef is stale during idle because event-cast doesn't fire).
   useEffect(() => {
     if (playing) {
       timerRef.current = setInterval(() => {
-        const now = rawTimeRef.current;
-        setCurrentTime(now);
+        if (!replayerRef.current) return;
 
-        // Skip-inactive detection:
-        // If the replayer's current time is far ahead of the last event-cast,
-        // it means we're in an idle period (no events being cast)
-        const gap = now - lastEventCastTimeRef.current;
+        // Read the LIVE replayer time — this advances even during idle periods
+        const liveTime = replayerRef.current.getCurrentTime();
+        rawTimeRef.current = liveTime;
+        setCurrentTime(liveTime);
 
-        if (gap > INACTIVE_THRESHOLD && !skippingRef.current && replayerRef.current) {
+        // Skip-inactive: gap between live replayer time and last event-cast
+        const gap = liveTime - lastEventCastTimeRef.current;
+
+        if (gap > INACTIVE_THRESHOLD && !skippingRef.current) {
           // Enter skip mode — boost to 16x
           skippingRef.current = true;
           setSkipping(true);
           try { replayerRef.current.setConfig({ speed: SKIP_SPEED }); } catch { /* ignore */ }
-        } else if (gap < 200 && skippingRef.current && replayerRef.current) {
+        } else if (gap < 300 && skippingRef.current) {
           // Events are flowing again — restore user speed
           skippingRef.current = false;
           setSkipping(false);
@@ -611,20 +676,44 @@ export default function ReplayPlayer({
             }`}
             style={{ minHeight: 0 }}
           >
-            {rrwebEvents.length === 0 && !loading && (
+            {rrwebEvents.length === 0 && (
               <div className="flex items-center justify-center h-full text-dim">
-                <p>No replay data available for this session.</p>
+                {segmentsLoading || loading ? (
+                  <div className="text-center">
+                    <div className="w-8 h-8 border-2 border-glow border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+                    <p className="text-sm">Loading replay data...</p>
+                    {totalSegments > 0 && (
+                      <p className="text-xs mt-1 text-dim/60">{totalSegments} segment{totalSegments !== 1 ? "s" : ""}</p>
+                    )}
+                  </div>
+                ) : (
+                  <p>No replay data available for this session.</p>
+                )}
               </div>
             )}
 
-            {/* Skip indicator overlay */}
+            {/* Skip indicator overlay — centered with animation */}
             {skipping && (
-              <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/70 backdrop-blur-sm border border-glow/30">
-                <svg className="w-3.5 h-3.5 text-glow animate-pulse" viewBox="0 0 16 16" fill="currentColor">
-                  <path d="M2 2v12l6-6zm6 0v12l6-6z" />
-                </svg>
-                <span className="text-xs font-bold text-glow font-mono">16x</span>
-                <span className="text-[10px] text-dim">skipping idle</span>
+              <div className="absolute inset-0 z-30 pointer-events-none flex items-center justify-center">
+                <div
+                  className="flex items-center gap-3 px-5 py-3 rounded-2xl"
+                  style={{
+                    backgroundColor: "rgba(0,0,0,0.75)",
+                    backdropFilter: "blur(8px)",
+                    border: "1px solid rgba(0,229,255,0.3)",
+                    boxShadow: "0 0 30px rgba(0,229,255,0.15)",
+                    animation: "pulse 1.5s ease-in-out infinite",
+                  }}
+                >
+                  {/* Fast-forward icon */}
+                  <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" style={{ color: "#00e5ff" }}>
+                    <path d="M3 4v16l8-8zm10 0v16l8-8z" fill="currentColor" />
+                  </svg>
+                  <div>
+                    <div className="text-sm font-bold font-mono" style={{ color: "#00e5ff" }}>16x</div>
+                    <div className="text-[10px]" style={{ color: "rgba(255,255,255,0.5)" }}>skipping inactivity</div>
+                  </div>
+                </div>
               </div>
             )}
           </div>
