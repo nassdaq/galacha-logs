@@ -5,7 +5,6 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import type { Project, Session, SessionsResponse } from "@/lib/types";
-import ApiKeyCard from "@/components/ApiKeyCard";
 import { parseUserAgent, formatScreen } from "@/lib/device";
 import { timezoneToCountry } from "@/lib/geo";
 import {
@@ -106,7 +105,7 @@ export default function ProjectDetailPage() {
   const hasNext = page < totalPages;
 
   const snippet = project
-    ? `<script src="https://cdn.galacha.io/sdk/latest/galacha.umd.js"></script>\n<script>\n  Galacha.init({\n    projectKey: '${project.api_key}',\n  });\n</script>`
+    ? `<script src="https://sdk.galacha.me/sdk/latest/galacha.umd.js"></script>\n<script>\n  Galacha.init({\n    projectKey: '${project.api_key}',\n  });\n</script>`
     : "";
 
   const handleCopySnippet = async () => {
@@ -146,9 +145,7 @@ export default function ProjectDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1 min-h-0">
         {/* Left: API Key + Snippet */}
         <div className="lg:col-span-4 flex flex-col gap-5">
-          <ApiKeyCard project={project} />
-
-          {/* SDK Snippet */}
+          {/* Installation Instructions */}
           <div
             className="rounded-2xl p-5"
             style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
@@ -158,7 +155,7 @@ export default function ProjectDetailPage() {
                 className="text-[12px] font-medium uppercase tracking-wider"
                 style={{ color: "var(--t-text-muted)" }}
               >
-                Install Snippet
+                Installation
               </h3>
               <button
                 onClick={handleCopySnippet}
@@ -174,6 +171,10 @@ export default function ProjectDetailPage() {
                 )}
               </button>
             </div>
+
+            <p className="text-[12px] mb-3 leading-relaxed" style={{ color: "var(--t-text-muted)" }}>
+              Paste this snippet before the closing <code className="font-mono px-1 py-0.5 rounded text-[11px]" style={{ backgroundColor: "var(--t-well-bg)" }}>&lt;/body&gt;</code> tag of your HTML:
+            </p>
 
             {project ? (
               <pre

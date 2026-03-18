@@ -5,7 +5,6 @@ import Link from "next/link";
 import { api } from "@/lib/api";
 import type { Project } from "@/lib/types";
 import ProjectForm from "@/components/ProjectForm";
-import ApiKeyCard from "@/components/ApiKeyCard";
 import {
   FolderOpen,
   ChevronRight,
@@ -214,9 +213,6 @@ export default function ProjectsPage() {
           <div className="lg:col-span-7 flex flex-col gap-5 min-h-0">
             {selectedProject && (
               <>
-                {/* API Key card */}
-                <ApiKeyCard project={selectedProject} />
-
                 {/* Quick info */}
                 <div
                   className="rounded-2xl p-5"
@@ -291,11 +287,14 @@ export default function ProjectsPage() {
                   >
                     Quick Start
                   </h3>
+                  <p className="text-[12px] mb-3 leading-relaxed" style={{ color: "var(--t-text-muted)" }}>
+                    Paste this snippet before the closing <code className="font-mono px-1 py-0.5 rounded text-[11px]" style={{ backgroundColor: "var(--t-well-bg)" }}>&lt;/body&gt;</code> tag of your HTML:
+                  </p>
                   <pre
                     className="rounded-xl p-4 font-mono text-[12px] leading-relaxed overflow-x-auto"
                     style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text-secondary)" }}
                   >
-{`<script src="https://cdn.galacha.io/sdk/latest/galacha.umd.js"></script>
+{`<script src="https://sdk.galacha.me/sdk/latest/galacha.umd.js"></script>
 <script>
   Galacha.init({
     projectKey: '${selectedProject.api_key}',
