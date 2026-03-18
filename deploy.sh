@@ -134,8 +134,9 @@ if ! command -v nginx &>/dev/null; then
   apt-get install -y nginx certbot python3-certbot-nginx
 fi
 
-# ── Nginx reverse proxy ──
-cat > /etc/nginx/sites-available/galacha-api << 'NGCONF'
+# ── Nginx reverse proxy (first-time only — don't overwrite certbot SSL config) ──
+if [ ! -f /etc/nginx/sites-available/galacha-api ]; then
+  cat > /etc/nginx/sites-available/galacha-api << 'NGCONF'
 server {
     listen 80;
     server_name ${API_DOMAIN};
@@ -154,12 +155,11 @@ server {
 }
 NGCONF
 
-ln -sf /etc/nginx/sites-available/galacha-api /etc/nginx/sites-enabled/
-rm -f /etc/nginx/sites-enabled/default
-nginx -t && systemctl reload nginx
+  ln -sf /etc/nginx/sites-available/galacha-api /etc/nginx/sites-enabled/
+  rm -f /etc/nginx/sites-enabled/default
+  nginx -t && systemctl reload nginx
 
-# ── SSL ──
-if [ ! -d "/etc/letsencrypt/live/${API_DOMAIN}" ]; then
+  # Get SSL certificate
   certbot --nginx -d ${API_DOMAIN} --non-interactive --agree-tos --redirect -m admin@galacha.me
 fi
 
@@ -217,8 +217,9 @@ if ! command -v nginx &>/dev/null; then
   apt-get install -y nginx certbot python3-certbot-nginx
 fi
 
-# ── Nginx CDN static server ──
-cat > /etc/nginx/sites-available/galacha-cdn << 'NGCONF'
+# ── Nginx CDN static server (first-time only — don't overwrite certbot SSL config) ──
+if [ ! -f /etc/nginx/sites-available/galacha-cdn ]; then
+  cat > /etc/nginx/sites-available/galacha-cdn << 'NGCONF'
 server {
     listen 80;
     server_name ${SDK_DOMAIN};
@@ -241,11 +242,10 @@ server {
 }
 NGCONF
 
-ln -sf /etc/nginx/sites-available/galacha-cdn /etc/nginx/sites-enabled/
-nginx -t && systemctl reload nginx
+  ln -sf /etc/nginx/sites-available/galacha-cdn /etc/nginx/sites-enabled/
+  nginx -t && systemctl reload nginx
 
-# ── SSL ──
-if [ ! -d "/etc/letsencrypt/live/${SDK_DOMAIN}" ]; then
+  # Get SSL certificate
   certbot --nginx -d ${SDK_DOMAIN} --non-interactive --agree-tos --redirect -m admin@galacha.me
 fi
 
