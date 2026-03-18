@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a0a0f"/>
+      <stop offset="100%" stop-color="#111118"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c4b5fd"/>
+      <stop offset="50%" stop-color="#a78bfa"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+    <radialGradient id="orb" cx="50%" cy="45%" r="40%">
+      <stop offset="0%" stop-color="rgba(167,139,250,0.12)"/>
+      <stop offset="60%" stop-color="rgba(124,58,237,0.04)"/>
+      <stop offset="100%" stop-color="transparent"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#orb)"/>
+  <!-- Watermark kanji -->
+  <text x="600" y="420" text-anchor="middle" font-family="'Noto Serif JP','serif'" font-weight="900" font-size="500" fill="rgba(167,139,250,0.04)">ガ</text>
+  <!-- Logo icon -->
+  <text x="600" y="260" text-anchor="middle" font-family="'Noto Serif JP','serif'" font-weight="900" font-size="80" fill="url(#glow)">ガ</text>
+  <!-- Brand -->
+  <text x="600" y="370" text-anchor="middle" font-family="'Noto Serif JP','Montserrat','sans-serif'" font-weight="900" font-size="90" fill="#e5e7eb">Galacha</text>
+  <!-- Tagline -->
+  <text x="600" y="430" text-anchor="middle" font-family="'Noto Serif JP','sans-serif'" font-weight="700" font-size="28" letter-spacing="12" fill="#4b5563">SESSION REPLAY</text>
+  <!-- Subtle line -->
+  <rect x="480" y="460" width="240" height="1" fill="rgba(167,139,250,0.2)" rx="1"/>
+  <!-- URL -->
+  <text x="600" y="510" text-anchor="middle" font-family="'Noto Serif JP','sans-serif'" font-weight="400" font-size="22" fill="#6b7280">galacha.me</text>
+</svg>
