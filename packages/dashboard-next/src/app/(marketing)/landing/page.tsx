@@ -104,10 +104,8 @@ export default function LandingPage() {
         [data-r]{opacity:0;transform:translateY(20px);transition:all .6s cubic-bezier(.25,.46,.45,.94)}
         [data-r].vis{opacity:1;transform:translateY(0)}
         ::selection{background:${T.glow}30;color:#fff}
-        ::-webkit-scrollbar{width:3px}
-        ::-webkit-scrollbar-track{background:transparent}
-        ::-webkit-scrollbar-thumb{background:${T.deep}60;border-radius:9px}
-        html{scroll-behavior:smooth}
+        ::-webkit-scrollbar{display:none}
+        html{scroll-behavior:smooth;scrollbar-width:none;-ms-overflow-style:none}
       `}</style>
 
       {/* Noise */}
