@@ -1,0 +1,44 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { getUser } from "@/lib/auth";
+import { Search } from "lucide-react";
+
+export default function DashboardHeader() {
+  const [name, setName] = useState("");
+
+  useEffect(() => {
+    const user = getUser();
+    if (user?.email) {
+      setName(user.email.split("@")[0]);
+    }
+  }, []);
+
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 md:mb-8 gap-3 shrink-0">
+      <div>
+        <h1 className="text-[18px] md:text-[22px] font-semibold tracking-tight" style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}>
+          Welcome, <span style={{ color: "var(--t-glow)" }}>{name || "Developer"}</span>
+        </h1>
+        <p className="text-[12px] md:text-[13px] mt-0.5" style={{ color: "var(--t-text-muted)" }}>
+          Here&apos;s your session overview.
+        </p>
+      </div>
+
+      <div className="hidden sm:flex items-center gap-3">
+        <div
+          className="flex items-center gap-2 rounded-lg px-3 py-2 w-[200px] lg:w-[240px]"
+          style={{ backgroundColor: "var(--t-well-bg)", border: "1px solid var(--t-surface-3)" }}
+        >
+          <Search className="w-4 h-4" style={{ color: "var(--t-text-faint)" }} />
+          <input
+            type="text"
+            placeholder="Search sessions..."
+            className="bg-transparent border-none outline-none text-[13px] w-full"
+            style={{ color: "var(--t-text)" }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

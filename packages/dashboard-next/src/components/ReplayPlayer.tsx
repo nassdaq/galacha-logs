@@ -1,0 +1,928 @@
+"use client";
+
+import { useEffect, useState, useRef, useCallback } from "react";
+import { api } from "@/lib/api";
+import type { SessionDetail } from "@/lib/types";
+import { isRrwebEvent } from "@/lib/types";
+
+// Replayer type from @rrweb/replay (imported dynamically to avoid SSR)
+type ReplayerInstance = {
+  play: (timeOffset?: number) => void;
+  pause: (timeOffset?: number) => void;
+  getCurrentTime: () => number;
+  getMetaData: () => { startTime: number; endTime: number; totalTime: number };
+  setConfig: (config: Record<string, unknown>) => void;
+  on: (event: string, handler: (...args: unknown[]) => void) => ReplayerInstance;
+  destroy: () => void;
+  wrapper: HTMLElement;
+};
+
+interface MetadataEvent {
+  type: string;
+  timestamp: number;
+  [key: string]: unknown;
+}
+
+interface Props {
+  sessionId: string;
+  /** Pre-loaded from server component — skips client-side fetch */
+  preloadedDetail?: SessionDetail | null;
+  preloadedRrwebEvents?: unknown[];
+  preloadedMetadataEvents?: MetadataEvent[];
+}
+
+function formatMs(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function formatTime(ms: number): string {
+  const s = Math.floor(Math.max(0, ms) / 1000);
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${m}:${sec.toString().padStart(2, "0")}`;
+}
+
+function parseUserAgent(ua: string): { browser: string; os: string } {
+  let browser = "Unknown";
+  let os = "Unknown";
+  if (ua.includes("Edg")) browser = "Edge";
+  else if (ua.includes("Chrome")) browser = "Chrome";
+  else if (ua.includes("Firefox")) browser = "Firefox";
+  else if (ua.includes("Safari")) browser = "Safari";
+  if (ua.includes("Windows")) os = "Windows";
+  else if (ua.includes("Mac OS")) os = "macOS";
+  else if (ua.includes("Linux")) os = "Linux";
+  else if (ua.includes("Android")) os = "Android";
+  else if (ua.includes("iPhone") || ua.includes("iPad")) os = "iOS";
+  return { browser, os };
+}
+
+/** Parse rgb/rgba string and determine if it's a light color (luminance > 0.5) */
+function isLightColor(color: string): boolean {
+  const match = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (!match) return true; // default to light if unparseable
+  const r = parseInt(match[1]) / 255;
+  const g = parseInt(match[2]) / 255;
+  const b = parseInt(match[3]) / 255;
+  // Relative luminance (sRGB)
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance > 0.4;
+}
+
+function splitEvents(allEvents: unknown[]) {
+  const rrweb: unknown[] = [];
+  const metadata: MetadataEvent[] = [];
+  for (const event of allEvents) {
+    if (isRrwebEvent(event)) {
+      rrweb.push(event);
+    } else if (typeof event === "object" && event !== null && "type" in event) {
+      metadata.push(event as MetadataEvent);
+    }
+  }
+  return { rrweb, metadata };
+}
+
+/** Calculate time tick positions for the timeline */
+function getTimeTicks(totalMs: number): number[] {
+  if (totalMs <= 0) return [];
+  const totalSec = totalMs / 1000;
+  let interval: number;
+  if (totalSec < 60) interval = 10;
+  else if (totalSec < 300) interval = 30;
+  else if (totalSec < 600) interval = 60;
+  else interval = 120;
+
+  const ticks: number[] = [];
+  for (let t = interval; t * 1000 < totalMs; t += interval) {
+    ticks.push(t * 1000);
+  }
+  return ticks;
+}
+
+// Inactivity threshold (ms) — if no rrweb events for this long, speed up to 16x
+const INACTIVE_THRESHOLD = 1500;
+const SKIP_SPEED = 16;
+
+export default function ReplayPlayer({
+  sessionId,
+  preloadedDetail,
+  preloadedRrwebEvents,
+  preloadedMetadataEvents,
+}: Props) {
+  const hasPreloadedDetail = !!preloadedDetail;
+  const hasPreloadedEvents = !!(preloadedRrwebEvents && preloadedRrwebEvents.length > 0);
+  const [sessionDetail, setSessionDetail] = useState<SessionDetail | null>(preloadedDetail ?? null);
+  const [loading, setLoading] = useState(!hasPreloadedDetail);
+  const [error, setError] = useState("");
+  const [rrwebEvents, setRrwebEvents] = useState<unknown[]>(preloadedRrwebEvents ?? []);
+  const [metadataEvents, setMetadataEvents] = useState<MetadataEvent[]>(preloadedMetadataEvents ?? []);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [totalTime, setTotalTime] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [skipping, setSkipping] = useState(false);
+  const [recordedTheme, setRecordedTheme] = useState<"dark" | "light" | null>(null);
+  const [loadedSegments, setLoadedSegments] = useState(hasPreloadedEvents ? preloadedDetail!.segments.length : 0);
+  const [totalSegments, setTotalSegments] = useState(hasPreloadedEvents ? preloadedDetail!.segments.length : 0);
+  const [hoverTime, setHoverTime] = useState<number | null>(null);
+  const [hoverX, setHoverX] = useState(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const replayerRef = useRef<ReplayerInstance | null>(null);
+  const loadingRef = useRef(hasPreloadedEvents);
+  const liveFeedRef = useRef<HTMLDivElement>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const rawTimeRef = useRef(0);
+  const restoreRef = useRef<{ time: number; wasPlaying: boolean } | null>(null);
+  const resizeObserverRef = useRef<ResizeObserver | null>(null);
+  const timelineRef = useRef<HTMLDivElement>(null);
+
+  // Skip-inactive refs (avoid re-renders in hot path)
+  const userSpeedRef = useRef(1); // the speed the user chose
+  const skippingRef = useRef(false);
+  const lastEventCastTimeRef = useRef(0); // timestamp of last event-cast
+
+  // Load session detail (only if not pre-loaded from server)
+  useEffect(() => {
+    if (hasPreloadedDetail) return;
+    api
+      .getSession(sessionId)
+      .then(setSessionDetail)
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load session"))
+      .finally(() => setLoading(false));
+  }, [sessionId, hasPreloadedDetail]);
+
+  // Load all segments via batch endpoint (single request instead of N)
+  const loadSegments = useCallback(async () => {
+    if (!sessionDetail || loadingRef.current) return;
+    loadingRef.current = true;
+
+    try {
+      setTotalSegments(sessionDetail.segments.length);
+
+      if (sessionDetail.segments.length === 0) return;
+
+      // Single batch request — backend reads + decompresses all segments in parallel
+      const allEvents = await api.getAllSegmentData(sessionId);
+      const { rrweb, metadata } = splitEvents(allEvents);
+
+      rrweb.sort((a, b) => (a as { timestamp: number }).timestamp - (b as { timestamp: number }).timestamp);
+      metadata.sort((a, b) => a.timestamp - b.timestamp);
+
+      setRrwebEvents(rrweb);
+      setMetadataEvents(metadata);
+      setLoadedSegments(sessionDetail.segments.length);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load segments");
+    }
+  }, [sessionDetail, sessionId]);
+
+  useEffect(() => {
+    loadSegments();
+  }, [loadSegments]);
+
+  // Initialize @rrweb/replay Replayer
+  useEffect(() => {
+    if (rrwebEvents.length === 0 || !containerRef.current) return;
+
+    // Clean up previous replayer
+    if (replayerRef.current) {
+      try { replayerRef.current.destroy(); } catch { /* ignore */ }
+      replayerRef.current = null;
+    }
+
+    // Load replay CSS (once)
+    if (!document.querySelector("link[data-rrweb-replay]")) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.setAttribute("data-rrweb-replay", "true");
+      // Use the installed package version
+      link.href = "https://cdn.jsdelivr.net/npm/@rrweb/replay@2.0.0-alpha.20/dist/style.css";
+      document.head.appendChild(link);
+    }
+
+    import("@rrweb/replay").then(({ Replayer }) => {
+      if (!containerRef.current) return;
+
+      // Clear previous content and pass container directly as root.
+      // rrweb creates its own .replayer-wrapper inside — we don't create one
+      // to avoid double-nesting (both get position:absolute from our CSS).
+      containerRef.current.innerHTML = "";
+
+      const replayer = new Replayer(rrwebEvents as never[], {
+        root: containerRef.current,
+        skipInactive: false, // We handle skipping manually at 16x speed
+        showWarning: false,
+        showDebug: false,
+        speed: userSpeedRef.current,
+        mouseTail: { strokeStyle: "#00e5ff", lineWidth: 2 },
+      }) as unknown as ReplayerInstance;
+
+      replayerRef.current = replayer;
+
+      const meta = replayer.getMetaData();
+      setTotalTime(meta.totalTime);
+
+      // Scale the replayer wrapper to fit within the container.
+      // This keeps the mouse cursor in sync with the DOM via transform.
+      const scaleToFit = () => {
+        if (!containerRef.current || !replayer.wrapper) return false;
+        const container = containerRef.current;
+        const wrapper = replayer.wrapper;
+        const iframe = wrapper.querySelector("iframe");
+        if (!iframe) return false;
+
+        const iframeW = parseFloat(iframe.getAttribute("width") || "0") || iframe.offsetWidth;
+        const iframeH = parseFloat(iframe.getAttribute("height") || "0") || iframe.offsetHeight;
+        if (iframeW === 0 || iframeH === 0) return false;
+
+        const containerW = container.clientWidth;
+        const containerH = container.clientHeight;
+        if (containerW === 0 || containerH === 0) return false;
+
+        const scale = Math.min(containerW / iframeW, containerH / iframeH, 1);
+
+        wrapper.style.transformOrigin = "top left";
+        wrapper.style.transform = `scale(${scale})`;
+        wrapper.style.width = `${iframeW}px`;
+        wrapper.style.height = `${iframeH}px`;
+
+        // Center the scaled wrapper within the container
+        const scaledW = iframeW * scale;
+        const scaledH = iframeH * scale;
+        wrapper.style.marginLeft = `${Math.max(0, (containerW - scaledW) / 2)}px`;
+        wrapper.style.marginTop = `${Math.max(0, (containerH - scaledH) / 2)}px`;
+        return true;
+      };
+
+      // Scale on resize events from rrweb (when it detects viewport meta)
+      replayer.on("resize", () => {
+        requestAnimationFrame(scaleToFit);
+      });
+
+      // Use ResizeObserver on container for reliable responsive scaling
+      const ro = new ResizeObserver(() => requestAnimationFrame(scaleToFit));
+      ro.observe(containerRef.current);
+      resizeObserverRef.current = ro;
+
+      // Retry scaleToFit until it succeeds — iframe may not have dimensions immediately
+      let retries = 0;
+      const retryScale = () => {
+        if (scaleToFit()) return; // success
+        retries++;
+        if (retries < 20) setTimeout(retryScale, 100); // retry up to 2s
+      };
+      requestAnimationFrame(retryScale);
+
+      // Detect recorded page theme from iframe body background
+      const detectTheme = () => {
+        const iframe = replayer.wrapper?.querySelector("iframe");
+        if (!iframe) return false;
+        try {
+          const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
+          if (!iframeDoc?.body) return false;
+          const bg = getComputedStyle(iframeDoc.body).backgroundColor;
+          if (!bg || bg === "transparent" || bg === "rgba(0, 0, 0, 0)") {
+            // No explicit background — check html element
+            const htmlBg = getComputedStyle(iframeDoc.documentElement).backgroundColor;
+            if (htmlBg && htmlBg !== "transparent" && htmlBg !== "rgba(0, 0, 0, 0)") {
+              setRecordedTheme(isLightColor(htmlBg) ? "light" : "dark");
+              return true;
+            }
+            // Default to light if no background set (browsers default to white)
+            setRecordedTheme("light");
+            return true;
+          }
+          setRecordedTheme(isLightColor(bg) ? "light" : "dark");
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
+      // Retry theme detection — iframe content may not be ready immediately
+      let themeRetries = 0;
+      const retryTheme = () => {
+        if (detectTheme()) return;
+        themeRetries++;
+        if (themeRetries < 20) setTimeout(retryTheme, 150);
+      };
+      requestAnimationFrame(retryTheme);
+
+      // Sync playing state from rrweb internal state changes
+      replayer.on("state-change", (states: unknown) => {
+        const s = states as { player?: string };
+        if (s.player === "playing") {
+          setPlaying(true);
+        } else if (s.player === "paused") {
+          setPlaying(false);
+          rawTimeRef.current = replayer.getCurrentTime();
+          setCurrentTime(rawTimeRef.current);
+        }
+      });
+
+      // High-frequency time sync via event-cast (updates ref, not state)
+      // Also tracks last event time for skip-inactive detection
+      replayer.on("event-cast", () => {
+        const t = replayer.getCurrentTime();
+        rawTimeRef.current = t;
+        lastEventCastTimeRef.current = t;
+      });
+
+      replayer.on("finish", () => {
+        setPlaying(false);
+        rawTimeRef.current = meta.totalTime;
+        setCurrentTime(meta.totalTime);
+        // Reset skip state
+        if (skippingRef.current) {
+          skippingRef.current = false;
+          setSkipping(false);
+        }
+        if (timerRef.current) {
+          clearInterval(timerRef.current);
+          timerRef.current = null;
+        }
+      });
+
+      // Restore position after multi-segment reload
+      if (restoreRef.current) {
+        const { time, wasPlaying } = restoreRef.current;
+        restoreRef.current = null;
+        if (wasPlaying) {
+          replayer.play(time);
+        } else {
+          replayer.pause(time);
+          rawTimeRef.current = time;
+          setCurrentTime(time);
+        }
+      }
+    }).catch((err) => {
+      console.error("Failed to load @rrweb/replay:", err);
+      setError("Failed to initialize replay player: " + (err instanceof Error ? err.message : String(err)));
+    });
+
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (resizeObserverRef.current) {
+        resizeObserverRef.current.disconnect();
+        resizeObserverRef.current = null;
+      }
+      if (replayerRef.current) {
+        try { replayerRef.current.destroy(); } catch { /* ignore */ }
+        replayerRef.current = null;
+      }
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rrwebEvents]);
+
+  // Poll rawTimeRef → state at 60ms while playing
+  // Also handles skip-inactive: detects gaps and boosts speed to 16x
+  useEffect(() => {
+    if (playing) {
+      timerRef.current = setInterval(() => {
+        const now = rawTimeRef.current;
+        setCurrentTime(now);
+
+        // Skip-inactive detection:
+        // If the replayer's current time is far ahead of the last event-cast,
+        // it means we're in an idle period (no events being cast)
+        const gap = now - lastEventCastTimeRef.current;
+
+        if (gap > INACTIVE_THRESHOLD && !skippingRef.current && replayerRef.current) {
+          // Enter skip mode — boost to 16x
+          skippingRef.current = true;
+          setSkipping(true);
+          try { replayerRef.current.setConfig({ speed: SKIP_SPEED }); } catch { /* ignore */ }
+        } else if (gap < 200 && skippingRef.current && replayerRef.current) {
+          // Events are flowing again — restore user speed
+          skippingRef.current = false;
+          setSkipping(false);
+          try { replayerRef.current.setConfig({ speed: userSpeedRef.current }); } catch { /* ignore */ }
+        }
+      }, 60);
+    } else {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      // Reset skip state when paused
+      if (skippingRef.current) {
+        skippingRef.current = false;
+        setSkipping(false);
+        if (replayerRef.current) {
+          try { replayerRef.current.setConfig({ speed: userSpeedRef.current }); } catch { /* ignore */ }
+        }
+      }
+    }
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [playing]);
+
+  // Auto-scroll live feed
+  useEffect(() => {
+    if (!liveFeedRef.current) return;
+    const items = liveFeedRef.current.querySelectorAll("[data-live-active='true']");
+    const lastActive = items[items.length - 1];
+    if (lastActive) {
+      lastActive.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [currentTime]);
+
+  // ── Player controls ──
+
+  const handlePlay = () => {
+    if (!replayerRef.current) return;
+    if (currentTime >= totalTime) {
+      replayerRef.current.play(0);
+      setCurrentTime(0);
+      rawTimeRef.current = 0;
+    } else {
+      replayerRef.current.play(currentTime);
+    }
+    setPlaying(true);
+  };
+
+  const handlePause = () => {
+    if (!replayerRef.current) return;
+    replayerRef.current.pause();
+    const t = replayerRef.current.getCurrentTime();
+    rawTimeRef.current = t;
+    setCurrentTime(t);
+    setPlaying(false);
+  };
+
+  const handleToggle = () => {
+    if (playing) handlePause();
+    else handlePlay();
+  };
+
+  const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!replayerRef.current || totalTime <= 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const seekTime = pct * totalTime;
+    replayerRef.current.pause(seekTime);
+    rawTimeRef.current = seekTime;
+    setCurrentTime(seekTime);
+    setPlaying(false);
+  };
+
+  const handleTimelineHover = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (totalTime <= 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    setHoverTime(pct * totalTime);
+    setHoverX(e.clientX - rect.left);
+  };
+
+  const handleSpeed = () => {
+    const speeds = [0.5, 1, 2, 4, 16];
+    const nextIdx = (speeds.indexOf(speed) + 1) % speeds.length;
+    const newSpeed = speeds[nextIdx];
+    setSpeed(newSpeed);
+    userSpeedRef.current = newSpeed;
+    if (replayerRef.current && !skippingRef.current) {
+      try { replayerRef.current.setConfig({ speed: newSpeed }); } catch { /* ignore */ }
+    }
+  };
+
+  const gotoEvent = (evt: MetadataEvent) => {
+    if (rrwebEvents.length === 0 || !replayerRef.current) return;
+    const baseTs = (rrwebEvents[0] as { timestamp: number }).timestamp;
+    const offset = evt.timestamp - baseTs;
+    replayerRef.current.pause(offset);
+    rawTimeRef.current = offset;
+    setCurrentTime(offset);
+    setPlaying(false);
+  };
+
+  // ── Render states ──
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <div className="text-center">
+          <div className="w-8 h-8 border-2 border-glow border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-dim text-sm">Loading session...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="card border-danger/20 max-w-lg mx-auto mt-12">
+        <div className="text-center py-8">
+          <p className="text-danger mb-4">{error}</p>
+          <a href="/dashboard" className="btn-secondary">Back to Dashboard</a>
+        </div>
+      </div>
+    );
+  }
+
+  const baseTs = rrwebEvents.length > 0 ? (rrwebEvents[0] as { timestamp: number }).timestamp : 0;
+  const progress = totalTime > 0 ? (currentTime / totalTime) * 100 : 0;
+
+  // Live feed: errors + network + console logs
+  const liveFeedEvents = metadataEvents
+    .filter((e) => e.type === "js_error" || e.type === "network_request" || e.type === "console_log")
+    .sort((a, b) => a.timestamp - b.timestamp);
+
+  const errorCount = metadataEvents.filter((e) => e.type === "js_error").length;
+  const networkCount = metadataEvents.filter((e) => e.type === "network_request").length;
+  const failedCount = metadataEvents.filter((e) => e.type === "network_request" && (e.status as number) >= 400).length;
+  const consoleCount = metadataEvents.filter((e) => e.type === "console_log").length;
+
+  // Timeline markers
+  const errorMarkers = metadataEvents
+    .filter((e) => e.type === "js_error")
+    .map((e) => ({ pct: ((e.timestamp - baseTs) / totalTime) * 100, evt: e }))
+    .filter((m) => m.pct >= 0 && m.pct <= 100);
+
+  const failedNetMarkers = metadataEvents
+    .filter((e) => e.type === "network_request" && (e.status as number) >= 400)
+    .map((e) => ({ pct: ((e.timestamp - baseTs) / totalTime) * 100, evt: e }))
+    .filter((m) => m.pct >= 0 && m.pct <= 100);
+
+  // Time ticks for timeline
+  const timeTicks = getTimeTicks(totalTime);
+
+  // Session metadata
+  const sessionMeta = metadataEvents.find((e) => e.type === "session_meta");
+  const ua = sessionMeta?.userAgent ? parseUserAgent(String(sessionMeta.userAgent)) : null;
+
+  return (
+    <div className="animate-fade-in">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <a href="/dashboard" className="text-dim hover:text-lite text-sm mb-1 inline-flex items-center gap-1 transition-colors">
+            <svg className="w-4 h-4" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M10 12L6 8l4-4" />
+            </svg>
+            Back
+          </a>
+          <h2 className="text-xl font-bold">
+            Session <span className="text-glow font-mono">{sessionId.slice(0, 8)}</span>
+          </h2>
+          <p className="text-dim text-sm mt-0.5">
+            {sessionDetail && (
+              <>
+                {sessionDetail.session.total_events} events &middot;{" "}
+                {sessionDetail.segments.length} segment{sessionDetail.segments.length !== 1 ? "s" : ""}
+                {totalTime > 0 && <> &middot; {formatTime(totalTime)} duration</>}
+                {ua && <> &middot; {ua.browser} on {ua.os}</>}
+                {sessionDetail.session.user_identifier && (
+                  <> &middot; <span className="text-glow">{sessionDetail.session.user_identifier}</span></>
+                )}
+              </>
+            )}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {loadedSegments < totalSegments && totalSegments > 1 && (
+            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-glow/10 border border-glow/20 text-xs font-semibold text-glow">
+              <span className="w-1.5 h-1.5 rounded-full bg-glow animate-pulse" />
+              Loading {loadedSegments}/{totalSegments}
+            </span>
+          )}
+          {errorCount > 0 && (
+            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-danger/10 border border-danger/20 text-xs font-semibold text-danger">
+              <span className="w-1.5 h-1.5 rounded-full bg-danger animate-pulse" />
+              {errorCount} error{errorCount !== 1 ? "s" : ""}
+            </span>
+          )}
+          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-3 border border-surface-4 text-xs font-semibold text-dim">
+            {networkCount} request{networkCount !== 1 ? "s" : ""}
+            {failedCount > 0 && <span className="text-danger"> ({failedCount} failed)</span>}
+          </span>
+        </div>
+      </div>
+
+      {/* Main layout: Player (left) + Live Feed (right) */}
+      <div className="flex gap-4" style={{ height: "calc(100vh - 180px)", minHeight: 520 }}>
+        {/* Player + Controls */}
+        <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+          <div
+            ref={containerRef}
+            className={`rounded-xl overflow-hidden border border-surface-3 flex-1 relative transition-colors duration-300 ${
+              recordedTheme === "light" ? "bg-white" : "bg-black"
+            }`}
+            style={{ minHeight: 0 }}
+          >
+            {rrwebEvents.length === 0 && !loading && (
+              <div className="flex items-center justify-center h-full text-dim">
+                <p>No replay data available for this session.</p>
+              </div>
+            )}
+
+            {/* Skip indicator overlay */}
+            {skipping && (
+              <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/70 backdrop-blur-sm border border-glow/30">
+                <svg className="w-3.5 h-3.5 text-glow animate-pulse" viewBox="0 0 16 16" fill="currentColor">
+                  <path d="M2 2v12l6-6zm6 0v12l6-6z" />
+                </svg>
+                <span className="text-xs font-bold text-glow font-mono">16x</span>
+                <span className="text-[10px] text-dim">skipping idle</span>
+              </div>
+            )}
+          </div>
+
+          {/* Custom playback controls */}
+          <div className="mt-3 bg-surface-1 border border-surface-3 rounded-xl px-4 py-3">
+            {/* Enhanced Timeline with markers + time ticks */}
+            <div
+              ref={timelineRef}
+              className="relative cursor-pointer group mb-1"
+              onClick={handleSeek}
+              onMouseMove={handleTimelineHover}
+              onMouseLeave={() => setHoverTime(null)}
+              role="slider"
+              aria-label="Seek timeline"
+              aria-valuemin={0}
+              aria-valuemax={totalTime}
+              aria-valuenow={currentTime}
+              tabIndex={0}
+            >
+              {/* Scrub bar */}
+              <div className="relative h-8">
+                <div className="absolute top-1/2 -translate-y-1/2 left-0 right-0 h-1.5 bg-surface-3 rounded-full overflow-hidden group-hover:h-2.5 transition-all">
+                  <div
+                    className="h-full bg-glow rounded-full transition-[width] duration-75"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+
+                {/* Error markers */}
+                {errorMarkers.map((m, i) => (
+                  <div
+                    key={`em-${i}`}
+                    className="absolute top-1/2 w-2.5 h-2.5 rounded-full bg-danger border border-surface-0 z-10 hover:scale-150 transition-transform"
+                    style={{ left: `${m.pct}%`, transform: "translateX(-50%) translateY(-50%)" }}
+                    title={`Error: ${String(m.evt.message || "JS Error")} at ${formatTime(m.evt.timestamp - baseTs)}`}
+                    onClick={(e) => { e.stopPropagation(); gotoEvent(m.evt); }}
+                  />
+                ))}
+
+                {/* Failed network markers */}
+                {failedNetMarkers.map((m, i) => (
+                  <div
+                    key={`nm-${i}`}
+                    className="absolute top-1/2 w-2 h-2 rounded-sm bg-warning border border-surface-0 z-10 hover:scale-150 transition-transform"
+                    style={{ left: `${m.pct}%`, transform: "translateX(-50%) translateY(-50%)" }}
+                    title={`${String(m.evt.method)} ${String(m.evt.url).split("?")[0]} → ${m.evt.status}`}
+                    onClick={(e) => { e.stopPropagation(); gotoEvent(m.evt); }}
+                  />
+                ))}
+
+                {/* Playhead thumb */}
+                <div
+                  className="absolute top-1/2 w-3.5 h-3.5 rounded-full bg-glow border-2 border-surface-0 shadow-lg z-20 group-hover:scale-125 transition-transform"
+                  style={{ left: `${progress}%`, transform: "translateX(-50%) translateY(-50%)" }}
+                />
+
+                {/* Hover tooltip */}
+                {hoverTime !== null && (
+                  <div
+                    className="absolute -top-7 z-30 px-1.5 py-0.5 rounded bg-surface-3 text-[10px] font-mono text-lite pointer-events-none"
+                    style={{ left: `${hoverX}px`, transform: "translateX(-50%)" }}
+                  >
+                    {formatTime(hoverTime)}
+                  </div>
+                )}
+              </div>
+
+              {/* Time tick labels */}
+              {timeTicks.length > 0 && (
+                <div className="relative h-4 -mt-1">
+                  {/* Start label */}
+                  <span className="absolute left-0 text-[9px] font-mono text-dim/50">0:00</span>
+                  {/* Tick marks */}
+                  {timeTicks.map((t) => {
+                    const pct = (t / totalTime) * 100;
+                    return (
+                      <span
+                        key={t}
+                        className="absolute text-[9px] font-mono text-dim/50"
+                        style={{ left: `${pct}%`, transform: "translateX(-50%)" }}
+                      >
+                        {formatTime(t)}
+                      </span>
+                    );
+                  })}
+                  {/* End label */}
+                  <span className="absolute right-0 text-[9px] font-mono text-dim/50">{formatTime(totalTime)}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Controls row */}
+            <div className="flex items-center justify-between mt-1">
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={handleToggle}
+                  className="w-9 h-9 flex items-center justify-center rounded-full bg-glow/10 hover:bg-glow/20 text-glow transition-colors"
+                  aria-label={playing ? "Pause" : "Play"}
+                >
+                  {playing ? (
+                    <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor">
+                      <rect x="3" y="2" width="4" height="12" rx="1" />
+                      <rect x="9" y="2" width="4" height="12" rx="1" />
+                    </svg>
+                  ) : (
+                    <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor">
+                      <path d="M4 2.5v11l9-5.5z" />
+                    </svg>
+                  )}
+                </button>
+                <span className="text-xs font-mono text-dim">
+                  {formatTime(currentTime)} / {formatTime(totalTime)}
+                </span>
+                {skipping && (
+                  <span className="text-[10px] font-bold text-glow animate-pulse">
+                    skipping idle...
+                  </span>
+                )}
+              </div>
+              <button
+                onClick={handleSpeed}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
+                  skipping
+                    ? "bg-glow/20 text-glow"
+                    : "bg-surface-3 hover:bg-surface-4 text-dim"
+                }`}
+                aria-label="Change playback speed"
+              >
+                {skipping ? `${SKIP_SPEED}x` : `${speed}x`}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Live Feed Sidebar */}
+        <div className="w-[340px] shrink-0 flex flex-col bg-surface-1 border border-surface-3 rounded-xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-surface-3 bg-surface-2/50 flex items-center justify-between">
+            <h3 className="text-xs font-bold text-dim uppercase tracking-wider">Live Activity</h3>
+            <span className="text-xs font-mono text-glow">{formatTime(currentTime)}</span>
+          </div>
+
+          <div ref={liveFeedRef} className="flex-1 overflow-y-auto">
+            {liveFeedEvents.length === 0 ? (
+              <div className="flex items-center justify-center h-full text-dim text-sm">
+                <p>Events will appear here during playback</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-surface-3/30">
+                {liveFeedEvents.map((evt, i) => {
+                  const offset = evt.timestamp - baseTs;
+                  const isVisible = offset <= currentTime + 500;
+                  const isLatest = isVisible && (i === liveFeedEvents.length - 1 || (liveFeedEvents[i + 1].timestamp - baseTs) > currentTime + 500);
+                  const isFuture = !isVisible;
+
+                  // ── JS Error ──
+                  if (evt.type === "js_error") {
+                    return (
+                      <div
+                        key={`e-${i}`}
+                        data-live-active={isLatest ? "true" : undefined}
+                        onClick={() => gotoEvent(evt)}
+                        className={`px-3 py-2.5 cursor-pointer transition-all duration-300 ${
+                          isFuture ? "opacity-20 grayscale"
+                          : isLatest ? "bg-danger/10 border-l-2 border-danger"
+                          : "opacity-70 hover:opacity-100 hover:bg-surface-2/50"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
+                          <span className="w-2 h-2 rounded-full bg-danger shrink-0" />
+                          <span className="text-[10px] font-bold uppercase text-danger tracking-wider">Error</span>
+                        </div>
+                        <div className="ml-12">
+                          <p className="text-xs text-danger font-medium leading-snug">{String(evt.message || "JS Error")}</p>
+                          {(evt.source as string) && (
+                            <p className="text-[10px] font-mono text-dim mt-0.5 truncate">
+                              {String(evt.source)}{evt.lineno ? `:${String(evt.lineno)}` : ""}
+                            </p>
+                          )}
+                          {(evt.stack as string) && (
+                            <pre className="text-[10px] font-mono text-dim/60 mt-1 whitespace-pre-wrap line-clamp-2 leading-tight">
+                              {String(evt.stack).split("\n").slice(0, 2).join("\n")}
+                            </pre>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // ── Console Log ──
+                  if (evt.type === "console_log") {
+                    const level = String(evt.level || "log");
+                    const isWarn = level === "warn";
+                    const isError = level === "error";
+                    const color = isError ? "text-danger" : isWarn ? "text-warning" : "text-glow";
+                    const bgColor = isError ? "bg-danger/10 border-danger" : isWarn ? "bg-warning/10 border-warning" : "bg-glow/5 border-glow";
+
+                    return (
+                      <div
+                        key={`c-${i}`}
+                        data-live-active={isLatest ? "true" : undefined}
+                        onClick={() => gotoEvent(evt)}
+                        className={`px-3 py-2.5 cursor-pointer transition-all duration-300 ${
+                          isFuture ? "opacity-20 grayscale"
+                          : isLatest ? `${bgColor} border-l-2`
+                          : "opacity-70 hover:opacity-100 hover:bg-surface-2/50"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
+                          <svg className={`w-3 h-3 shrink-0 ${color}`} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                            <rect x="2" y="3" width="12" height="10" rx="1.5" />
+                            <path d="M5 8l2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                          <span className={`text-[10px] font-bold uppercase tracking-wider ${color}`}>
+                            {level}
+                          </span>
+                        </div>
+                        <div className="ml-12">
+                          <p className="text-xs font-mono text-lite/80 leading-snug line-clamp-2">
+                            {String(evt.message || "")}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // ── Network Request ──
+                  const status = evt.status as number;
+                  const duration = (evt.duration as number) || 0;
+                  const method = String(evt.method || "GET");
+                  const url = String(evt.url || "");
+                  const isErr = status >= 400 || status === 0;
+                  const isSlow = duration > 1000;
+
+                  const urlPath = url.split("?")[0];
+                  const pathParts = urlPath.replace(/https?:\/\/[^/]+/, "").split("/").filter(Boolean);
+                  const shortPath = pathParts.length > 2
+                    ? "/.../" + pathParts.slice(-2).join("/")
+                    : "/" + pathParts.join("/");
+                  const host = url.match(/https?:\/\/([^/]+)/)?.[1] || "";
+
+                  return (
+                    <div
+                      key={`n-${i}`}
+                      data-live-active={isLatest ? "true" : undefined}
+                      onClick={() => gotoEvent(evt)}
+                      className={`px-3 py-2.5 cursor-pointer transition-all duration-300 ${
+                        isFuture ? "opacity-20 grayscale"
+                        : isLatest
+                          ? isErr ? "bg-danger/5 border-l-2 border-danger" : "bg-glow/5 border-l-2 border-glow"
+                        : "opacity-70 hover:opacity-100 hover:bg-surface-2/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${isErr ? "bg-danger" : "bg-success"}`} />
+                        <span className={`text-[10px] font-bold uppercase tracking-wider ${
+                          method === "POST" ? "text-warning" : method === "DELETE" ? "text-danger" : method === "PUT" ? "text-glow" : "text-dim"
+                        }`}>
+                          {method}
+                        </span>
+                        <span className={`text-[10px] font-mono font-bold ${isErr ? "text-danger" : "text-success"}`}>
+                          {status || "ERR"}
+                        </span>
+                      </div>
+                      <div className="ml-12">
+                        <p className="text-xs font-mono text-lite/80 truncate leading-snug" title={url}>{shortPath}</p>
+                        <p className="text-[10px] font-mono text-dim/60 truncate">{host}</p>
+                        <div className="flex items-center gap-2 mt-1.5">
+                          <div className="flex-1 h-1.5 bg-surface-3/50 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${isErr ? "bg-danger" : isSlow ? "bg-warning" : "bg-glow"}`}
+                              style={{ width: `${Math.min(Math.max((duration / 2000) * 100, 3), 100)}%` }}
+                            />
+                          </div>
+                          <span className={`text-[10px] font-mono font-bold shrink-0 ${isErr ? "text-danger" : isSlow ? "text-warning" : "text-dim"}`}>
+                            {formatMs(duration)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="px-4 py-2 border-t border-surface-3 bg-surface-2/30 flex items-center justify-between text-[10px] text-dim">
+            <span>
+              {errorCount} errors &middot; {networkCount} requests
+              {consoleCount > 0 && <> &middot; {consoleCount} logs</>}
+            </span>
+            {failedCount > 0 && <span className="text-danger font-bold">{failedCount} failed</span>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
