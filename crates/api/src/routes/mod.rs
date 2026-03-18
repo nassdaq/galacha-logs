@@ -1,0 +1,17 @@
+pub mod auth;
+pub mod projects;
+pub mod events;
+pub mod sessions;
+pub mod credits;
+
+use axum::Router;
+use crate::AppState;
+
+pub fn create_router() -> Router<AppState> {
+    Router::new()
+        .merge(auth::router())
+        .merge(projects::router())
+        .merge(events::router())
+        .merge(sessions::router())
+        .merge(credits::router())
+}
