@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ============================================================
-# Galacha Logs — Deploy Script (Backend + SDK)
+# Galacha Logs — Deploy Script (Backend + SDK CDN)
 # Usage:
 #   ./deploy.sh              # deploy backend + sdk
 #   ./deploy.sh backend      # backend only
@@ -183,7 +183,7 @@ EOF
 }
 
 # ============================================================
-# SDK
+# SDK CDN
 # ============================================================
 deploy_sdk() {
   step "SDK: Build"
@@ -197,13 +197,14 @@ deploy_sdk() {
 
   step "SDK: Upload & Deploy"
 
-  $SSH_CMD "mkdir -p $REMOTE_SDK"
-  $SCP_CMD "$SDK_DIST/galacha.umd.js" "$SSH_USER@$SERVER:$REMOTE_SDK/"
-  $SCP_CMD "$SDK_DIST/galacha.esm.js" "$SSH_USER@$SERVER:$REMOTE_SDK/"
+  # Files served at /sdk/latest/galacha.umd.js
+  $SSH_CMD "mkdir -p $REMOTE_SDK/sdk/latest"
+  $SCP_CMD "$SDK_DIST/galacha.umd.js" "$SSH_USER@$SERVER:$REMOTE_SDK/sdk/latest/"
+  $SCP_CMD "$SDK_DIST/galacha.esm.js" "$SSH_USER@$SERVER:$REMOTE_SDK/sdk/latest/"
 
   # Upload source maps if they exist
   for f in "$SDK_DIST"/*.map; do
-    [ -f "$f" ] && $SCP_CMD "$f" "$SSH_USER@$SERVER:$REMOTE_SDK/" || true
+    [ -f "$f" ] && $SCP_CMD "$f" "$SSH_USER@$SERVER:$REMOTE_SDK/sdk/latest/" || true
   done
 
   $SSH_CMD bash -s << EOF
@@ -216,8 +217,8 @@ if ! command -v nginx &>/dev/null; then
   apt-get install -y nginx certbot python3-certbot-nginx
 fi
 
-# ── Nginx static file server ──
-cat > /etc/nginx/sites-available/galacha-sdk << 'NGCONF'
+# ── Nginx CDN static server ──
+cat > /etc/nginx/sites-available/galacha-cdn << 'NGCONF'
 server {
     listen 80;
     server_name ${SDK_DOMAIN};
@@ -229,13 +230,18 @@ server {
     add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
     add_header Cache-Control "public, max-age=3600";
 
+    # Gzip JS files
+    gzip on;
+    gzip_types application/javascript text/javascript;
+    gzip_min_length 1000;
+
     location / {
         try_files \$uri =404;
     }
 }
 NGCONF
 
-ln -sf /etc/nginx/sites-available/galacha-sdk /etc/nginx/sites-enabled/
+ln -sf /etc/nginx/sites-available/galacha-cdn /etc/nginx/sites-enabled/
 nginx -t && systemctl reload nginx
 
 # ── SSL ──
@@ -243,10 +249,10 @@ if [ ! -d "/etc/letsencrypt/live/${SDK_DOMAIN}" ]; then
   certbot --nginx -d ${SDK_DOMAIN} --non-interactive --agree-tos --redirect -m admin@galacha.me
 fi
 
-echo "[DEPLOY] SDK is live"
+echo "[DEPLOY] SDK CDN is live"
 EOF
 
-  log "SDK deployed to https://$SDK_DOMAIN/galacha.umd.js"
+  log "SDK deployed to https://$SDK_DOMAIN/sdk/latest/galacha.umd.js"
 }
 
 # ============================================================
@@ -273,12 +279,12 @@ echo ""
 echo -e "${GREEN}━━━ Deploy Complete ━━━${NC}"
 echo ""
 echo "  API:  https://$API_DOMAIN"
-echo "  SDK:  https://$SDK_DOMAIN/galacha.umd.js"
+echo "  SDK:  https://$SDK_DOMAIN/sdk/latest/galacha.umd.js"
 echo ""
 echo "  Logs: journalctl -u $API_SERVICE -f"
 echo ""
 echo "  SDK snippet for websites:"
-echo '    <script src="https://'"$SDK_DOMAIN"'/galacha.umd.js"></script>'
+echo '    <script src="https://'"$SDK_DOMAIN"'/sdk/latest/galacha.umd.js"></script>'
 echo "    <script>"
 echo "      Galacha.init({ projectKey: 'YOUR_KEY' });"
 echo "    </script>"
