@@ -8,6 +8,9 @@ pub struct Config {
     pub geoip_db_path: String,
     pub port: u16,
     pub cors_origins: Vec<String>,
+    pub github_client_id: String,
+    pub github_client_secret: String,
+    pub frontend_url: String,
 }
 
 impl Config {
@@ -27,6 +30,14 @@ impl Config {
                 .split(',')
                 .map(|s| s.trim().to_string())
                 .collect(),
+            github_client_id: env::var("GITHUB_CLIENT_ID")
+                .or_else(|_| env::var("CLIENT_ID"))
+                .unwrap_or_default(),
+            github_client_secret: env::var("GITHUB_CLIENT_SECRET")
+                .or_else(|_| env::var("CLIENT_SECRET"))
+                .unwrap_or_default(),
+            frontend_url: env::var("FRONTEND_URL")
+                .unwrap_or_else(|_| "http://localhost:4321".to_string()),
         }
     }
 }

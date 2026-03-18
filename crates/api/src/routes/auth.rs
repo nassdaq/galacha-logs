@@ -1,5 +1,10 @@
-use axum::{extract::State, routing::post, Json, Router};
-use serde::Serialize;
+use axum::{
+    extract::{Query, State},
+    response::Redirect,
+    routing::{get, post},
+    Json, Router,
+};
+use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
 use crate::middleware::auth::create_token;
@@ -18,6 +23,8 @@ struct AuthResponse {
     user_id: String,
     email: String,
 }
+
+// ── Email/password auth (kept for existing users) ──
 
 async fn register(
     State(state): State<AppState>,
@@ -57,7 +64,10 @@ async fn login(
 ) -> Result<Json<AuthResponse>, AppError> {
     let found_user = user::find_by_email(&state.pool, &body.email).await?;
 
-    let parsed_hash = PasswordHash::new(&found_user.hashed_password)
+    let hashed = found_user.hashed_password.as_deref()
+        .ok_or_else(|| AppError::Unauthorized("This account uses GitHub login".to_string()))?;
+
+    let parsed_hash = PasswordHash::new(hashed)
         .map_err(|e| AppError::Internal(format!("Failed to parse hash: {}", e)))?;
 
     Argon2::default()
@@ -73,8 +83,153 @@ async fn login(
     }))
 }
 
+// ── GitHub OAuth ──
+
+/// GET /api/v1/auth/github — redirect user to GitHub authorization page
+async fn github_redirect(State(state): State<AppState>) -> Result<Redirect, AppError> {
+    let client_id = &state.config.github_client_id;
+    if client_id.is_empty() {
+        return Err(AppError::Internal("GitHub OAuth not configured".to_string()));
+    }
+
+    let redirect_uri = format!(
+        "{}/api/v1/auth/github/callback",
+        // Use the API's own URL (derive from frontend_url pattern)
+        std::env::var("API_PUBLIC_URL").unwrap_or_else(|_| {
+            format!("http://localhost:{}", state.config.port)
+        })
+    );
+
+    let url = format!(
+        "https://github.com/login/oauth/authorize?client_id={}&redirect_uri={}&scope=user:email",
+        client_id,
+        urlencoding::encode(&redirect_uri),
+    );
+
+    Ok(Redirect::temporary(&url))
+}
+
+#[derive(Deserialize)]
+struct GithubCallbackQuery {
+    code: String,
+}
+
+#[derive(Deserialize)]
+struct GithubTokenResponse {
+    access_token: String,
+}
+
+#[derive(Deserialize)]
+struct GithubUser {
+    id: i64,
+    login: String,
+    email: Option<String>,
+    avatar_url: Option<String>,
+    name: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct GithubEmail {
+    email: String,
+    primary: bool,
+    verified: bool,
+}
+
+/// GET /api/v1/auth/github/callback?code=XXX — exchange code for token, create/find user
+async fn github_callback(
+    State(state): State<AppState>,
+    Query(query): Query<GithubCallbackQuery>,
+) -> Result<Redirect, AppError> {
+    let client_id = &state.config.github_client_id;
+    let client_secret = &state.config.github_client_secret;
+
+    // 1. Exchange code for access token
+    let http = reqwest::Client::new();
+    let token_res = http
+        .post("https://github.com/login/oauth/access_token")
+        .header("Accept", "application/json")
+        .json(&serde_json::json!({
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "code": query.code,
+        }))
+        .send()
+        .await
+        .map_err(|e| AppError::Internal(format!("GitHub token exchange failed: {}", e)))?;
+
+    let token_body: GithubTokenResponse = token_res
+        .json()
+        .await
+        .map_err(|e| AppError::Internal(format!("Failed to parse GitHub token response: {}", e)))?;
+
+    // 2. Fetch GitHub user profile
+    let gh_user: GithubUser = http
+        .get("https://api.github.com/user")
+        .header("Authorization", format!("Bearer {}", token_body.access_token))
+        .header("User-Agent", "Galacha-Logs")
+        .send()
+        .await
+        .map_err(|e| AppError::Internal(format!("Failed to fetch GitHub user: {}", e)))?
+        .json()
+        .await
+        .map_err(|e| AppError::Internal(format!("Failed to parse GitHub user: {}", e)))?;
+
+    // 3. Get email — use public email, or fetch from /user/emails
+    let email = if let Some(ref e) = gh_user.email {
+        e.clone()
+    } else {
+        let emails: Vec<GithubEmail> = http
+            .get("https://api.github.com/user/emails")
+            .header("Authorization", format!("Bearer {}", token_body.access_token))
+            .header("User-Agent", "Galacha-Logs")
+            .send()
+            .await
+            .map_err(|e| AppError::Internal(format!("Failed to fetch GitHub emails: {}", e)))?
+            .json()
+            .await
+            .map_err(|e| AppError::Internal(format!("Failed to parse GitHub emails: {}", e)))?;
+
+        emails
+            .iter()
+            .find(|e| e.primary && e.verified)
+            .or_else(|| emails.iter().find(|e| e.verified))
+            .map(|e| e.email.clone())
+            .ok_or_else(|| AppError::BadRequest("No verified email found on GitHub account".to_string()))?
+    };
+
+    let display_name = gh_user.name.unwrap_or_else(|| gh_user.login.clone());
+    let avatar_url = gh_user.avatar_url.unwrap_or_default();
+
+    // 4. Find or create user
+    let db_user = user::find_or_create_github_user(
+        &state.pool,
+        gh_user.id,
+        &email,
+        &display_name,
+        &avatar_url,
+    )
+    .await?;
+
+    // 5. Create JWT
+    let jwt = create_token(db_user.id, &state.config.jwt_secret)?;
+
+    // 6. Redirect to frontend callback page with token in query
+    let frontend = &state.config.frontend_url;
+    let redirect_url = format!(
+        "{}/auth/callback?token={}&user_id={}&email={}",
+        frontend,
+        urlencoding::encode(&jwt),
+        db_user.id,
+        urlencoding::encode(&db_user.email),
+    );
+
+    Ok(Redirect::temporary(&redirect_url))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/auth/register", post(register))
         .route("/api/v1/auth/login", post(login))
+        .route("/api/v1/auth/github", get(github_redirect))
+        .route("/api/v1/auth/github/callback", get(github_callback))
 }
