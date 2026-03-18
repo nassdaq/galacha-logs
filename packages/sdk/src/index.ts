@@ -26,7 +26,7 @@ let teardowns: TeardownFn[] = [];
  *
  * init({
  *   projectKey: 'pk_live_abc123',
- *   apiUrl: 'https://api.galacha.io',
+ *   apiUrl: 'https://api.galacha.me', // optional, this is the default
  * });
  *
  * // Optionally identify the user
@@ -47,14 +47,9 @@ export function init(config: GalachaConfig): void {
     return;
   }
 
-  if (!config.apiUrl) {
-    console.error('[Galacha] apiUrl is required');
-    return;
-  }
-
   const resolved: ResolvedConfig = {
     projectKey: config.projectKey,
-    apiUrl: config.apiUrl,
+    apiUrl: config.apiUrl || 'https://api.galacha.me',
     maskInputs: config.maskInputs ?? true,
     flushIntervalMs: config.flushIntervalMs ?? 5_000,
     flushMaxEvents: config.flushMaxEvents ?? 50,

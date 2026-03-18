@@ -5,8 +5,8 @@ import type { eventWithTime } from 'rrweb';
 export interface GalachaConfig {
   /** Project API key from the Galacha dashboard */
   projectKey: string;
-  /** Base URL for the ingest API (e.g. "https://api.galacha.io") */
-  apiUrl: string;
+  /** Base URL for the ingest API (default: "https://api.galacha.me") */
+  apiUrl?: string;
   /** Mask all text input values in recordings (default: true) */
   maskInputs?: boolean;
   /** Flush buffer interval in ms (default: 5000) */
