@@ -33,13 +33,6 @@ export default function RootLayout({
             {children}
           </TooltipProvider>
         </ThemeProvider>
-        {/* Galacha SDK — dogfooding our own product */}
-        <script src="https://sdk.galacha.me/sdk/latest/galacha.umd.js" defer />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `window.addEventListener('load',function(){if(window.Galacha){Galacha.init({projectKey:'b4be725736e193f08560905dc4b15648a3aa623df5f5ba62'})}})`,
-          }}
-        />
       </body>
     </html>
   );
