@@ -1,0 +1,10 @@
+{
+  "name": "galacha-logs",
+  "private": true,
+  "scripts": {
+    "sdk:build": "pnpm --filter @galacha/sdk build",
+    "sdk:dev": "pnpm --filter @galacha/sdk dev",
+    "dashboard:dev": "pnpm --filter @galacha/dashboard dev",
+    "dashboard:build": "pnpm --filter @galacha/dashboard build"
+  }
+}
