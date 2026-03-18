@@ -647,10 +647,36 @@ export default function ReplayPlayer({
             >
               {/* Scrub bar */}
               <div className="relative h-8">
-                <div className="absolute top-1/2 -translate-y-1/2 left-0 right-0 h-1.5 bg-surface-3 rounded-full overflow-hidden group-hover:h-2.5 transition-all">
+                {/* Track background */}
+                <div
+                  className="absolute top-1/2 -translate-y-1/2 left-0 right-0 rounded-full overflow-hidden transition-all"
+                  style={{ height: 6, backgroundColor: "var(--color-surface-3, #1e1e2e)" }}
+                >
+                  {/* Progress fill */}
                   <div
-                    className="h-full bg-glow rounded-full transition-[width] duration-75"
-                    style={{ width: `${progress}%` }}
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${progress}%`,
+                      backgroundColor: "var(--color-glow, #00e5ff)",
+                      boxShadow: "0 0 6px var(--color-glow, #00e5ff)",
+                      transition: "width 75ms linear",
+                    }}
+                  />
+                </div>
+
+                {/* Hover: thicker track */}
+                <div
+                  className="absolute top-1/2 -translate-y-1/2 left-0 right-0 rounded-full overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity"
+                  style={{ height: 10, backgroundColor: "var(--color-surface-3, #1e1e2e)" }}
+                >
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${progress}%`,
+                      backgroundColor: "var(--color-glow, #00e5ff)",
+                      boxShadow: "0 0 8px var(--color-glow, #00e5ff)",
+                      transition: "width 75ms linear",
+                    }}
                   />
                 </div>
 
@@ -658,8 +684,13 @@ export default function ReplayPlayer({
                 {errorMarkers.map((m, i) => (
                   <div
                     key={`em-${i}`}
-                    className="absolute top-1/2 w-2.5 h-2.5 rounded-full bg-danger border border-surface-0 z-10 hover:scale-150 transition-transform"
-                    style={{ left: `${m.pct}%`, transform: "translateX(-50%) translateY(-50%)" }}
+                    className="absolute top-1/2 w-2.5 h-2.5 rounded-full border z-10 hover:scale-150 transition-transform"
+                    style={{
+                      left: `${m.pct}%`,
+                      transform: "translateX(-50%) translateY(-50%)",
+                      backgroundColor: "#e53e3e",
+                      borderColor: "var(--color-surface-0, #0a0a0f)",
+                    }}
                     title={`Error: ${String(m.evt.message || "JS Error")} at ${formatTime(m.evt.timestamp - baseTs)}`}
                     onClick={(e) => { e.stopPropagation(); gotoEvent(m.evt); }}
                   />
@@ -669,8 +700,13 @@ export default function ReplayPlayer({
                 {failedNetMarkers.map((m, i) => (
                   <div
                     key={`nm-${i}`}
-                    className="absolute top-1/2 w-2 h-2 rounded-sm bg-warning border border-surface-0 z-10 hover:scale-150 transition-transform"
-                    style={{ left: `${m.pct}%`, transform: "translateX(-50%) translateY(-50%)" }}
+                    className="absolute top-1/2 w-2 h-2 rounded-sm border z-10 hover:scale-150 transition-transform"
+                    style={{
+                      left: `${m.pct}%`,
+                      transform: "translateX(-50%) translateY(-50%)",
+                      backgroundColor: "#ecc94b",
+                      borderColor: "var(--color-surface-0, #0a0a0f)",
+                    }}
                     title={`${String(m.evt.method)} ${String(m.evt.url).split("?")[0]} → ${m.evt.status}`}
                     onClick={(e) => { e.stopPropagation(); gotoEvent(m.evt); }}
                   />
@@ -678,15 +714,30 @@ export default function ReplayPlayer({
 
                 {/* Playhead thumb */}
                 <div
-                  className="absolute top-1/2 w-3.5 h-3.5 rounded-full bg-glow border-2 border-surface-0 shadow-lg z-20 group-hover:scale-125 transition-transform"
-                  style={{ left: `${progress}%`, transform: "translateX(-50%) translateY(-50%)" }}
+                  className="absolute top-1/2 rounded-full shadow-lg z-20 group-hover:scale-125 transition-transform"
+                  style={{
+                    left: `${progress}%`,
+                    transform: "translateX(-50%) translateY(-50%)",
+                    width: 14,
+                    height: 14,
+                    backgroundColor: "var(--color-glow, #00e5ff)",
+                    border: "2px solid var(--color-surface-0, #0a0a0f)",
+                    boxShadow: "0 0 8px var(--color-glow, #00e5ff)",
+                  }}
                 />
 
                 {/* Hover tooltip */}
                 {hoverTime !== null && (
                   <div
-                    className="absolute -top-7 z-30 px-1.5 py-0.5 rounded bg-surface-3 text-[10px] font-mono text-lite pointer-events-none"
-                    style={{ left: `${hoverX}px`, transform: "translateX(-50%)" }}
+                    className="absolute z-30 px-1.5 py-0.5 rounded font-mono pointer-events-none"
+                    style={{
+                      top: -28,
+                      left: `${hoverX}px`,
+                      transform: "translateX(-50%)",
+                      fontSize: 10,
+                      backgroundColor: "var(--color-surface-3, #1e1e2e)",
+                      color: "var(--color-lite, #e0e0e0)",
+                    }}
                   >
                     {formatTime(hoverTime)}
                   </div>
