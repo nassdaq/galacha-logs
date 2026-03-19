@@ -1,11 +1,14 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import { api } from "@/lib/api";
-import { setToken, setUser } from "@/lib/auth";
-
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1";
+
+const T = {
+  glow: "#a78bfa",
+  deep: "#7c3aed",
+  text: "#e5e7eb",
+  muted: "#6b7280",
+  faint: "#4b5563",
+} as const;
 
 function GitHubIcon({ className }: { className?: string }) {
   return (
@@ -16,123 +19,49 @@ function GitHubIcon({ className }: { className?: string }) {
 }
 
 export default function RegisterForm() {
-  const router = useRouter();
-  const [showEmail, setShowEmail] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setError("");
-
-    if (password !== confirmPassword) {
-      setError("Passwords do not match");
-      return;
-    }
-
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters");
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      const res = await api.register(email, password);
-      setToken(res.token);
-      setUser({ user_id: res.user_id, email: res.email });
-      router.push("/dashboard");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Registration failed");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   function handleGitHub() {
     window.location.href = `${API_BASE}/auth/github`;
   }
 
   return (
-    <div className="animate-fade-in">
-      <h2 className="text-2xl font-bold mb-2 tracking-tight">Create your account</h2>
-      <p className="text-dim mb-8">Start recording sessions in minutes.</p>
+    <div>
+      <h2
+        className="text-[1.4rem] font-bold mb-1.5 tracking-tight"
+        style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}
+      >
+        始め<span style={{ color: T.glow }}>ましょう</span>
+      </h2>
+      <p className="text-[.8rem] mb-7" style={{ color: T.muted }}>
+        Start recording sessions in minutes.
+      </p>
 
-      {error && (
-        <div className="mb-6 px-4 py-3 rounded-lg bg-danger/10 border border-danger/20 text-danger text-sm">
-          {error}
-        </div>
-      )}
-
-      {/* GitHub OAuth — primary */}
       <button
         onClick={handleGitHub}
-        className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-lg font-medium text-sm transition-all duration-200 mb-4"
+        className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl text-[.82rem] font-semibold tracking-[.04em] transition-all duration-300 cursor-pointer"
         style={{
-          backgroundColor: "#fff",
-          color: "#24292f",
-          border: "1px solid rgba(0,0,0,0.1)",
+          background: `linear-gradient(135deg,${T.deep},${T.glow})`,
+          color: "#fff",
+          border: "none",
+          boxShadow: `0 4px 24px ${T.deep}40`,
         }}
-        onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = "#f6f8fa"; }}
-        onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "#fff"; }}
+        onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-1px)"; e.currentTarget.style.boxShadow = `0 6px 30px ${T.deep}60`; }}
+        onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = `0 4px 24px ${T.deep}40`; }}
       >
         <GitHubIcon className="w-5 h-5" />
         Sign up with GitHub
       </button>
 
-      {/* Divider */}
-      <div className="flex items-center gap-3 my-6">
-        <div className="flex-1 h-px bg-surface-3" />
-        <span className="text-xs text-dim uppercase tracking-wider">or</span>
-        <div className="flex-1 h-px bg-surface-3" />
-      </div>
-
-      {!showEmail ? (
-        <button
-          onClick={() => setShowEmail(true)}
-          className="w-full py-2.5 text-center text-sm text-dim hover:text-lite transition-colors"
-        >
-          Sign up with email instead
-        </button>
-      ) : (
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium text-dim mb-2">Email</label>
-            <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="input-field" placeholder="you@company.com" autoComplete="email" />
-          </div>
-
-          <div>
-            <label htmlFor="password" className="block text-sm font-medium text-dim mb-2">Password</label>
-            <input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="input-field" placeholder="Min. 8 characters" autoComplete="new-password" />
-          </div>
-
-          <div>
-            <label htmlFor="confirm-password" className="block text-sm font-medium text-dim mb-2">Confirm password</label>
-            <input id="confirm-password" type="password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="input-field" placeholder="Repeat your password" autoComplete="new-password" />
-          </div>
-
-          <button type="submit" disabled={loading} className="btn-primary w-full">
-            {loading ? (
-              <span className="flex items-center justify-center gap-2">
-                <svg className="animate-spin w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                  <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
-                  <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-                </svg>
-                Creating account...
-              </span>
-            ) : (
-              "Create account"
-            )}
-          </button>
-        </form>
-      )}
-
-      <p className="mt-8 text-center text-sm text-dim">
+      <p className="mt-7 text-center text-[.75rem]" style={{ color: T.faint }}>
         Already have an account?{" "}
-        <a href="/login" className="text-glow hover:text-glow-bright transition-colors font-medium">Sign in</a>
+        <a
+          href="/login"
+          className="font-medium transition-colors duration-200 no-underline"
+          style={{ color: T.glow }}
+          onMouseEnter={(e) => { e.currentTarget.style.color = "#c4b5fd"; }}
+          onMouseLeave={(e) => { e.currentTarget.style.color = T.glow; }}
+        >
+          Sign in
+        </a>
       </p>
     </div>
   );

@@ -9,7 +9,9 @@ export default function DashboardHeader() {
 
   useEffect(() => {
     const user = getUser();
-    if (user?.email) {
+    if (user?.name) {
+      setName(user.name);
+    } else if (user?.email) {
       setName(user.email.split("@")[0]);
     }
   }, []);

@@ -12,7 +12,7 @@ export function setToken(token: string): void {
   document.cookie = `${TOKEN_KEY}=${token}; path=/; max-age=${7 * 24 * 60 * 60}; samesite=lax`;
 }
 
-export function getUser(): { user_id: string; email: string } | null {
+export function getUser(): { user_id: string; email: string; name?: string } | null {
   if (typeof window === "undefined") return null;
   const raw = localStorage.getItem(USER_KEY);
   if (!raw) return null;
@@ -23,7 +23,7 @@ export function getUser(): { user_id: string; email: string } | null {
   }
 }
 
-export function setUser(user: { user_id: string; email: string }): void {
+export function setUser(user: { user_id: string; email: string; name?: string }): void {
   localStorage.setItem(USER_KEY, JSON.stringify(user));
 }
 
