@@ -81,7 +81,7 @@ export default function SettingsPage() {
               </div>
               <div className="text-center">
                 <p className="text-[16px] font-semibold" style={{ color: "var(--t-text)" }}>
-                  {user?.email?.split("@")[0] || "User"}
+                  {user?.name || user?.email?.split("@")[0] || "User"}
                 </p>
                 <p className="text-[12px] mt-0.5" style={{ color: "var(--t-text-faint)" }}>
                   Free Plan

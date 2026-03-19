@@ -13,6 +13,7 @@ function CallbackHandler() {
     const token = params.get("token");
     const userId = params.get("user_id");
     const email = params.get("email");
+    const name = params.get("name");
 
     if (!token || !userId || !email) {
       setError("Authentication failed — missing data from GitHub.");
@@ -21,7 +22,7 @@ function CallbackHandler() {
 
     // Store auth
     setToken(token);
-    setUser({ user_id: userId, email });
+    setUser({ user_id: userId, email, name: name || undefined });
 
     // Go to dashboard
     router.replace("/dashboard");
