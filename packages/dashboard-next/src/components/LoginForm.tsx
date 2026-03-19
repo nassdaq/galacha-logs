@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1";
 
 const T = {
@@ -18,8 +20,20 @@ function GitHubIcon({ className }: { className?: string }) {
   );
 }
 
+function Spinner() {
+  return (
+    <svg className="w-5 h-5 animate-spin" viewBox="0 0 24 24" fill="none">
+      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" opacity=".25" />
+      <path d="M12 2a10 10 0 019.17 6" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export default function LoginForm() {
+  const [loading, setLoading] = useState(false);
+
   function handleGitHub() {
+    setLoading(true);
     window.location.href = `${API_BASE}/auth/github`;
   }
 
@@ -37,18 +51,19 @@ export default function LoginForm() {
 
       <button
         onClick={handleGitHub}
-        className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl text-[.82rem] font-semibold tracking-[.04em] transition-all duration-300 cursor-pointer"
+        disabled={loading}
+        className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl text-[.82rem] font-semibold tracking-[.04em] transition-all duration-300 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
         style={{
           background: `linear-gradient(135deg,${T.deep},${T.glow})`,
           color: "#fff",
           border: "none",
           boxShadow: `0 4px 24px ${T.deep}40`,
         }}
-        onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-1px)"; e.currentTarget.style.boxShadow = `0 6px 30px ${T.deep}60`; }}
+        onMouseEnter={(e) => { if (!loading) { e.currentTarget.style.transform = "translateY(-1px)"; e.currentTarget.style.boxShadow = `0 6px 30px ${T.deep}60`; } }}
         onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = `0 4px 24px ${T.deep}40`; }}
       >
-        <GitHubIcon className="w-5 h-5" />
-        Sign in with GitHub
+        {loading ? <Spinner /> : <GitHubIcon className="w-5 h-5" />}
+        {loading ? "Redirecting..." : "Sign in with GitHub"}
       </button>
 
       <p className="mt-7 text-center text-[.75rem]" style={{ color: T.faint }}>
