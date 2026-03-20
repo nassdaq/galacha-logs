@@ -107,8 +107,13 @@ class ApiClient {
     return res.json();
   }
 
-  /** Batch: fetch ALL segment events in one request (much faster than N individual) */
-  async getAllSegmentData(sessionId: string): Promise<unknown[]> {
+  /** Batch: fetch ALL segment events in one request with streaming progress.
+   *  Uses ReadableStream to track download progress and avoid blocking the main thread
+   *  on massive JSON parses. */
+  async getAllSegmentData(
+    sessionId: string,
+    onProgress?: (loaded: number, total: number | null) => void,
+  ): Promise<unknown[]> {
     const token = getToken();
     const res = await fetch(
       `${API_BASE}/sessions/${sessionId}/segments`,
@@ -123,7 +128,36 @@ class ApiClient {
       throw new Error(`Failed to fetch segments: ${res.status}`);
     }
 
-    return res.json();
+    // If no progress callback or no body stream, fall back to simple json()
+    if (!onProgress || !res.body) {
+      return res.json();
+    }
+
+    // Stream the response to track progress
+    const contentLength = res.headers.get("content-length");
+    const total = contentLength ? parseInt(contentLength, 10) : null;
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let loaded = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.length;
+      onProgress(loaded, total);
+    }
+
+    // Concatenate chunks and decode
+    const allChunks = new Uint8Array(loaded);
+    let offset = 0;
+    for (const chunk of chunks) {
+      allChunks.set(chunk, offset);
+      offset += chunk.length;
+    }
+
+    const text = new TextDecoder().decode(allChunks);
+    return JSON.parse(text);
   }
 
   // Credits

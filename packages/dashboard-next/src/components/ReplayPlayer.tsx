@@ -221,6 +221,7 @@ export default function ReplayPlayer({
   const [segmentsLoading, setSegmentsLoading] = useState(true);
   const [loadedSegments, setLoadedSegments] = useState(hasPreloadedEvents ? preloadedDetail!.segments.length : 0);
   const [totalSegments, setTotalSegments] = useState(hasPreloadedEvents ? preloadedDetail!.segments.length : 0);
+  const [downloadProgress, setDownloadProgress] = useState<{ loaded: number; total: number | null } | null>(null);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [hoverX, setHoverX] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -272,8 +273,10 @@ export default function ReplayPlayer({
         if (inflight) {
           allEvents = await inflight;
         } else {
-          // 3. Fresh fetch from API
-          allEvents = await api.getAllSegmentData(sessionId);
+          // 3. Fresh fetch from API with streaming progress
+          allEvents = await api.getAllSegmentData(sessionId, (loaded, total) => {
+            setDownloadProgress({ loaded, total });
+          });
           setCachedSegments(sessionId, allEvents);
         }
       }
@@ -618,6 +621,13 @@ export default function ReplayPlayer({
 
   // ── Render states ──
 
+  // Helper to format bytes
+  const formatBytes = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-96">
@@ -733,11 +743,37 @@ export default function ReplayPlayer({
             {rrwebEvents.length === 0 && (
               <div className="flex items-center justify-center h-full text-dim">
                 {segmentsLoading || loading ? (
-                  <div className="text-center">
-                    <div className="w-8 h-8 border-2 border-glow border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-                    <p className="text-sm">Loading replay data...</p>
-                    {totalSegments > 0 && (
-                      <p className="text-xs mt-1 text-dim/60">{totalSegments} segment{totalSegments !== 1 ? "s" : ""}</p>
+                  <div className="text-center w-64">
+                    {/* Animated spinner */}
+                    <div className="w-10 h-10 border-2 border-glow/30 border-t-glow rounded-full animate-spin mx-auto mb-4" />
+
+                    <p className="text-sm font-medium mb-2">
+                      {downloadProgress ? "Downloading session..." : "Preparing replay..."}
+                    </p>
+
+                    {/* Progress bar */}
+                    {downloadProgress && (
+                      <div className="mb-2">
+                        <div className="w-full h-1.5 rounded-full bg-surface-3 overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-300 ease-out"
+                            style={{
+                              width: downloadProgress.total
+                                ? `${Math.min(100, (downloadProgress.loaded / downloadProgress.total) * 100)}%`
+                                : "60%",
+                              background: "linear-gradient(90deg, var(--color-glow), #c4b5fd)",
+                            }}
+                          />
+                        </div>
+                        <p className="text-xs mt-1.5 text-dim/60">
+                          {formatBytes(downloadProgress.loaded)}
+                          {downloadProgress.total ? ` / ${formatBytes(downloadProgress.total)}` : " downloaded"}
+                        </p>
+                      </div>
+                    )}
+
+                    {!downloadProgress && totalSegments > 0 && (
+                      <p className="text-xs text-dim/60">{totalSegments} segment{totalSegments !== 1 ? "s" : ""}</p>
                     )}
                   </div>
                 ) : (
