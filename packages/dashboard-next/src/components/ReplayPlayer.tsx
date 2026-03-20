@@ -772,8 +772,7 @@ export default function ReplayPlayer({
           <p className="text-dim text-sm mt-0.5">
             {sessionDetail && (
               <>
-                {sessionDetail.session.total_events} events &middot;{" "}
-                {sessionDetail.segments.length} segment{sessionDetail.segments.length !== 1 ? "s" : ""}
+                {sessionDetail.session.total_events} events
                 {totalTime > 0 && <> &middot; {formatTime(totalTime)} duration</>}
                 {ua && <> &middot; {ua.browser} on {ua.os}</>}
                 {sessionDetail.session.user_identifier && (
@@ -784,12 +783,6 @@ export default function ReplayPlayer({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {loadedSegments < totalSegments && totalSegments > 1 && (
-            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-glow/10 border border-glow/20 text-xs font-semibold text-glow">
-              <span className="w-1.5 h-1.5 rounded-full bg-glow animate-pulse" />
-              Loading {loadedSegments}/{totalSegments}
-            </span>
-          )}
           {errorCount > 0 && (
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-danger/10 border border-danger/20 text-xs font-semibold text-danger">
               <span className="w-1.5 h-1.5 rounded-full bg-danger animate-pulse" />
@@ -846,8 +839,8 @@ export default function ReplayPlayer({
                       </div>
                     )}
 
-                    {!downloadProgress && totalSegments > 0 && (
-                      <p className="text-xs text-dim/60">{totalSegments} segment{totalSegments !== 1 ? "s" : ""}</p>
+                    {!downloadProgress && (
+                      <p className="text-xs text-dim/60">This may take a moment for longer sessions</p>
                     )}
                   </div>
                 ) : (

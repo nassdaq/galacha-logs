@@ -117,7 +117,6 @@ export default function SessionTable({ projectId }: Props) {
               <th className="text-left text-xs font-semibold text-dim uppercase tracking-wider px-6 py-4">Session</th>
               <th className="text-left text-xs font-semibold text-dim uppercase tracking-wider px-6 py-4">Duration</th>
               <th className="text-left text-xs font-semibold text-dim uppercase tracking-wider px-6 py-4">Events</th>
-              <th className="text-left text-xs font-semibold text-dim uppercase tracking-wider px-6 py-4">Segments</th>
               <th className="text-left text-xs font-semibold text-dim uppercase tracking-wider px-6 py-4">Started</th>
               <th className="px-6 py-4" />
             </tr>
@@ -144,9 +143,6 @@ export default function SessionTable({ projectId }: Props) {
                   </td>
                   <td className="px-6 py-4">
                     <span className="text-sm text-dim">{session.total_events}</span>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className="text-sm text-dim">{session.segment_count}</span>
                   </td>
                   <td className="px-6 py-4">
                     <span className="text-sm text-dim">{formatTimeAgo(session.start_time)}</span>

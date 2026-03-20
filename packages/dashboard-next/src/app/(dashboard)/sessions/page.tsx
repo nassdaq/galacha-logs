@@ -263,7 +263,7 @@ export default function SessionsPage() {
                       )}
                     </div>
                     <p className="text-[11px] mt-0.5" style={{ color: "var(--t-text-faint)" }}>
-                      {formatTimeAgo(session.start_time)} · {session.total_events} events · {session.segment_count} segments
+                      {formatTimeAgo(session.start_time)} · {session.total_events} events
                       {screen !== "Unknown" && ` · ${screen}`}
                       {locationLabel && ` · ${locationLabel}`}
                     </p>
