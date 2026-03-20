@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use axum::http::Method;
 use sqlx::postgres::PgPoolOptions;
+use tower_http::compression::CompressionLayer;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
@@ -79,6 +80,7 @@ async fn main() {
 
     let app = routes::create_router()
         .with_state(state)
+        .layer(CompressionLayer::new()) // gzip/deflate/br response compression
         .layer(TraceLayer::new_for_http())
         .layer(cors);
 

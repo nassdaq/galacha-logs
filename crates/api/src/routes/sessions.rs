@@ -1,4 +1,5 @@
 use axum::{
+    body::Body,
     extract::{Path, Query, State},
     http::{header, StatusCode},
     response::IntoResponse,
@@ -6,6 +7,7 @@ use axum::{
     Json, Router,
 };
 use flate2::read::GzDecoder;
+use futures::{stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use uuid::Uuid;
@@ -105,8 +107,9 @@ async fn get_segment_data(
     ))
 }
 
-/// Batch endpoint: returns ALL segment events in one response.
-/// Single auth check, parallel disk reads — much faster than N individual requests.
+/// Batch endpoint: streams ALL segment events as a single JSON array.
+/// Single auth check, then streams each segment as it's decompressed —
+/// the client starts receiving data immediately instead of waiting for all segments.
 async fn get_all_segments_data(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -123,60 +126,55 @@ async fn get_all_segments_data(
         return Ok((
             StatusCode::OK,
             [(header::CONTENT_TYPE, "application/json")],
-            b"[]".to_vec(),
+            Body::from("[]"),
         ));
     }
 
-    // Read + decompress all segments in parallel
-    let futures: Vec<_> = segments
-        .iter()
-        .map(|seg| {
-            let storage = &state.storage;
-            let path = seg.storage_path.clone();
-            async move { storage.read_segment(&path).await }
-        })
-        .collect();
+    // Collect storage paths to stream
+    let paths: Vec<String> = segments.iter().map(|s| s.storage_path.clone()).collect();
+    let storage = state.storage.clone();
 
-    let results = futures::future::join_all(futures).await;
+    // Stream: emit "[", then each segment's inner events with commas, then "]"
+    let body_stream = stream::once(async { Ok::<_, std::io::Error>(bytes::Bytes::from_static(b"[")) })
+        .chain(stream::iter(paths.into_iter().enumerate()).then(
+            move |(i, path)| {
+                let storage = storage.clone();
+                async move {
+                    let compressed = storage.read_segment(&path).await.map_err(|e| {
+                        std::io::Error::new(std::io::ErrorKind::Other, format!("{:?}", e))
+                    })?;
 
-    // Merge all events into a single JSON array: [events_seg0, events_seg1, ...]
-    // We build the output manually to avoid re-parsing JSON
-    let mut output = Vec::with_capacity(64 * 1024);
-    output.push(b'[');
-    let mut first = true;
+                    let mut decoder = GzDecoder::new(&compressed[..]);
+                    let mut decompressed = Vec::new();
+                    decoder.read_to_end(&mut decompressed)?;
 
-    for compressed in results {
-        let compressed = compressed?;
-        let mut decoder = GzDecoder::new(&compressed[..]);
-        let mut decompressed = Vec::new();
-        decoder
-            .read_to_end(&mut decompressed)
-            .map_err(|e| AppError::Internal(format!("Decompression failed: {}", e)))?;
+                    let json = std::str::from_utf8(&decompressed)
+                        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?
+                        .trim();
 
-        // Each segment file is a JSON array like [event1, event2, ...].
-        // Strip the outer brackets and append the inner contents.
-        let json = std::str::from_utf8(&decompressed)
-            .map_err(|e| AppError::Internal(format!("Invalid UTF-8: {}", e)))?
-            .trim();
-
-        if json.len() > 2 && json.starts_with('[') && json.ends_with(']') {
-            let inner = &json[1..json.len() - 1].trim();
-            if !inner.is_empty() {
-                if !first {
-                    output.push(b',');
+                    if json.len() > 2 && json.starts_with('[') && json.ends_with(']') {
+                        let inner = json[1..json.len() - 1].trim();
+                        if !inner.is_empty() {
+                            let mut chunk = Vec::with_capacity(inner.len() + 1);
+                            if i > 0 {
+                                chunk.push(b',');
+                            }
+                            chunk.extend_from_slice(inner.as_bytes());
+                            return Ok(bytes::Bytes::from(chunk));
+                        }
+                    }
+                    Ok(bytes::Bytes::new())
                 }
-                output.extend_from_slice(inner.as_bytes());
-                first = false;
-            }
-        }
-    }
-
-    output.push(b']');
+            },
+        ))
+        .chain(stream::once(async {
+            Ok::<_, std::io::Error>(bytes::Bytes::from_static(b"]"))
+        }));
 
     Ok((
         StatusCode::OK,
         [(header::CONTENT_TYPE, "application/json")],
-        output,
+        Body::from_stream(body_stream),
     ))
 }
 
