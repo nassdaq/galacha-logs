@@ -66,8 +66,14 @@ async fn collect_events(
     }
 
     // ── Critical path: session + credit check (must block) ──
-    // Single-query upsert — one DB round trip
-    let (sess, is_new_session) = session::find_or_create(&state.pool, project.id, &batch.visitor_id, now).await?;
+    // Uses SDK session_id directly — close window = session over.
+    let (sess, is_new_session) = session::find_or_create(
+        &state.pool,
+        project.id,
+        &batch.visitor_id,
+        batch.session_id.as_deref(),
+        now,
+    ).await?;
 
     // Credit check only for new sessions (blocks to enforce quota)
     if is_new_session {

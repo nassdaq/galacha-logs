@@ -26,14 +26,51 @@ pub struct SessionListParams {
     pub limit: Option<i64>,
 }
 
-/// Returns (session, is_new) — single-query find-or-create using CTE.
-/// One DB round trip instead of two.
+/// Returns (session, is_new) — uses the SDK-provided session_id directly.
+/// The SDK generates a unique session_id per tab (via sessionStorage) so
+/// closing the window = session over. No more 30-minute time-window matching.
+/// Falls back to visitor_id + time window if no session_id is provided (legacy SDKs).
 pub async fn find_or_create(
     pool: &PgPool,
     project_id: Uuid,
     visitor_id: &str,
+    sdk_session_id: Option<&str>,
     now: DateTime<Utc>,
 ) -> Result<(Session, bool), AppError> {
+    // If SDK sent a session_id, use it as a deterministic lookup key.
+    // Same session_id = same session. Different session_id = different session.
+    if let Some(sid) = sdk_session_id {
+        // Try to parse as UUID — the SDK uses crypto.randomUUID()
+        if let Ok(session_uuid) = Uuid::parse_str(sid) {
+            let row = sqlx::query_as::<_, SessionWithFlag>(
+                r#"
+                WITH existing AS (
+                    SELECT *, false AS is_new FROM sessions
+                    WHERE id = $1
+                    LIMIT 1
+                ),
+                inserted AS (
+                    INSERT INTO sessions (id, project_id, visitor_id, start_time)
+                    SELECT $1, $2, $3, $4
+                    WHERE NOT EXISTS (SELECT 1 FROM existing)
+                    RETURNING *, true AS is_new
+                )
+                SELECT * FROM existing UNION ALL SELECT * FROM inserted LIMIT 1
+                "#
+            )
+            .bind(session_uuid)
+            .bind(project_id)
+            .bind(visitor_id)
+            .bind(now)
+            .fetch_one(pool)
+            .await?;
+
+            let is_new = row.is_new;
+            return Ok((row.into_session(), is_new));
+        }
+    }
+
+    // Legacy fallback: visitor_id + 30-minute window
     let cutoff = now - Duration::minutes(30);
 
     let row = sqlx::query_as::<_, SessionWithFlag>(
