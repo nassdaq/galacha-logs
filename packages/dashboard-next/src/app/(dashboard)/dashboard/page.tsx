@@ -49,8 +49,8 @@ export default function DashboardPage() {
 
       if (projectsData.projects.length > 0) {
         activeProjectRef.current = projectsData.projects[0].id;
-        // Load first page of sessions (fast — only 10 rows)
-        loadSessions(projectsData.projects[0].id, 1);
+        // Await sessions so we don't flash "No sessions" before data arrives
+        await loadSessions(projectsData.projects[0].id, 1);
       }
     } catch {
       // handled by API client
