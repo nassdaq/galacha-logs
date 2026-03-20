@@ -619,6 +619,80 @@ export default function ReplayPlayer({
     setPlaying(false);
   };
 
+  const seekBy = useCallback((deltaMs: number) => {
+    if (!replayerRef.current || totalTime <= 0) return;
+    const t = Math.max(0, Math.min(totalTime, rawTimeRef.current + deltaMs));
+    replayerRef.current.pause(t);
+    rawTimeRef.current = t;
+    setCurrentTime(t);
+    setPlaying(false);
+  }, [totalTime]);
+
+  // ── Keyboard shortcuts ──
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Ignore if user is typing in an input/textarea
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      switch (e.key) {
+        case " ": // Space → play/pause
+          e.preventDefault();
+          if (playing) handlePause();
+          else handlePlay();
+          break;
+        case "ArrowLeft": // ← → skip back 5s (shift: 10s)
+          e.preventDefault();
+          seekBy(e.shiftKey ? -10000 : -5000);
+          break;
+        case "ArrowRight": // → skip forward 5s (shift: 10s)
+          e.preventDefault();
+          seekBy(e.shiftKey ? 10000 : 5000);
+          break;
+        case "ArrowUp": // ↑ → speed up
+          e.preventDefault();
+          handleSpeed();
+          break;
+        case "ArrowDown": { // ↓ → speed down
+          e.preventDefault();
+          const speeds = [0.5, 1, 2, 4, 16];
+          const prevIdx = (speeds.indexOf(speed) - 1 + speeds.length) % speeds.length;
+          const newSpeed = speeds[prevIdx];
+          setSpeed(newSpeed);
+          userSpeedRef.current = newSpeed;
+          if (replayerRef.current && !skippingRef.current) {
+            try { replayerRef.current.setConfig({ speed: newSpeed }); } catch { /* ignore */ }
+          }
+          break;
+        }
+        case "0":
+        case "Home": // Go to start
+          e.preventDefault();
+          seekBy(-Infinity);
+          break;
+        case "End": // Go to end
+          e.preventDefault();
+          seekBy(Infinity);
+          break;
+        case "f":
+        case "F": // Fullscreen toggle
+          if (!e.ctrlKey && !e.metaKey) {
+            e.preventDefault();
+            if (document.fullscreenElement) {
+              document.exitFullscreen().catch(() => {});
+            } else {
+              containerRef.current?.closest("[data-player-root]")?.requestFullscreen().catch(() => {});
+            }
+          }
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, speed, totalTime, seekBy]);
+
   // ── Render states ──
 
   // Helper to format bytes
@@ -682,7 +756,7 @@ export default function ReplayPlayer({
   const ua = sessionMeta?.userAgent ? parseUserAgent(String(sessionMeta.userAgent)) : null;
 
   return (
-    <div className="animate-fade-in">
+    <div className="animate-fade-in" data-player-root>
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div>
@@ -950,10 +1024,25 @@ export default function ReplayPlayer({
             {/* Controls row */}
             <div className="flex items-center justify-between mt-1">
               <div className="flex items-center gap-3">
+                {/* Skip back 5s */}
+                <button
+                  onClick={() => seekBy(-5000)}
+                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-surface-3 text-dim hover:text-lite transition-colors"
+                  aria-label="Skip back 5 seconds"
+                  title="Skip back 5s (←)"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12.5 3C7.26 3 3 7.26 3 12.5S7.26 22 12.5 22c4.5 0 8.27-3.14 9.24-7.35l-1.93-.51c-.72 3.14-3.53 5.48-6.81 5.48C8.96 19.62 6 16.66 6 12.5S8.96 5.38 12.5 5.38c1.77 0 3.37.72 4.53 1.88L13 11.3h8V3.3l-2.89 2.89A9.46 9.46 0 0012.5 3z"/>
+                    <text x="10" y="15.5" fontSize="7" fontWeight="bold" fill="currentColor" textAnchor="middle">5</text>
+                  </svg>
+                </button>
+
+                {/* Play/Pause */}
                 <button
                   onClick={handleToggle}
                   className="w-9 h-9 flex items-center justify-center rounded-full bg-glow/10 hover:bg-glow/20 text-glow transition-colors"
                   aria-label={playing ? "Pause" : "Play"}
+                  title={playing ? "Pause (Space)" : "Play (Space)"}
                 >
                   {playing ? (
                     <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor">
@@ -966,6 +1055,20 @@ export default function ReplayPlayer({
                     </svg>
                   )}
                 </button>
+
+                {/* Skip forward 5s */}
+                <button
+                  onClick={() => seekBy(5000)}
+                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-surface-3 text-dim hover:text-lite transition-colors"
+                  aria-label="Skip forward 5 seconds"
+                  title="Skip forward 5s (→)"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M11.5 3c5.24 0 9.5 4.26 9.5 9.5S16.74 22 11.5 22c-4.5 0-8.27-3.14-9.24-7.35l1.93-.51c.72 3.14 3.53 5.48 6.81 5.48 3.54 0 6.5-2.96 6.5-7.12S15.04 5.38 11.5 5.38c-1.77 0-3.37.72-4.53 1.88L11 11.3H3V3.3l2.89 2.89A9.46 9.46 0 0111.5 3z"/>
+                    <text x="14" y="15.5" fontSize="7" fontWeight="bold" fill="currentColor" textAnchor="middle">5</text>
+                  </svg>
+                </button>
+
                 <span className="text-xs font-mono text-dim">
                   {formatTime(currentTime)} / {formatTime(totalTime)}
                 </span>
@@ -975,17 +1078,30 @@ export default function ReplayPlayer({
                   </span>
                 )}
               </div>
-              <button
-                onClick={handleSpeed}
-                className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
-                  skipping
-                    ? "bg-glow/20 text-glow"
-                    : "bg-surface-3 hover:bg-surface-4 text-dim"
-                }`}
-                aria-label="Change playback speed"
-              >
-                {skipping ? `${SKIP_SPEED}x` : `${speed}x`}
-              </button>
+
+              <div className="flex items-center gap-3">
+                {/* Keyboard shortcuts hint */}
+                <div className="hidden md:flex items-center gap-1.5 text-dim/40 text-[10px]">
+                  <kbd className="px-1 py-0.5 rounded bg-surface-3/50 font-mono">Space</kbd>
+                  <kbd className="px-1 py-0.5 rounded bg-surface-3/50 font-mono">←</kbd>
+                  <kbd className="px-1 py-0.5 rounded bg-surface-3/50 font-mono">→</kbd>
+                  <kbd className="px-1 py-0.5 rounded bg-surface-3/50 font-mono">F</kbd>
+                </div>
+
+                {/* Speed control */}
+                <button
+                  onClick={handleSpeed}
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
+                    skipping
+                      ? "bg-glow/20 text-glow"
+                      : "bg-surface-3 hover:bg-surface-4 text-dim"
+                  }`}
+                  aria-label="Change playback speed (↑/↓)"
+                  title="Change speed (↑/↓)"
+                >
+                  {skipping ? `${SKIP_SPEED}x` : `${speed}x`}
+                </button>
+              </div>
             </div>
           </div>
         </div>
