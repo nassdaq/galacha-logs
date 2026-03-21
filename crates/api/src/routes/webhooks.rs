@@ -169,19 +169,20 @@ async fn handle_payment_completed(
         .parse()
         .map_err(|_| format!("Invalid user_id: {}", user_id_str))?;
 
-    // Determine plan from metadata or amount
+    // Extract sessions purchased from metadata
+    let sessions_purchased = data
+        .metadata
+        .as_ref()
+        .and_then(|m| m.get("sessions"))
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0) as i32;
+
     let plan = data
         .metadata
         .as_ref()
         .and_then(|m| m.get("plan"))
         .and_then(|v| v.as_str())
-        .unwrap_or("pro");
-
-    let new_limit = match plan {
-        "pro" => 10_000,
-        "business" => 50_000,
-        _ => 10_000,
-    };
+        .unwrap_or("topup");
 
     // Record payment
     sqlx::query(
@@ -200,27 +201,21 @@ async fn handle_payment_completed(
     .await
     .map_err(|e| format!("DB error recording payment: {}", e))?;
 
-    // Upgrade user plan + credits
-    sqlx::query("UPDATE users SET plan = $1 WHERE id = $2")
-        .bind(plan)
+    // Add purchased sessions to user's monthly limit
+    if sessions_purchased > 0 {
+        sqlx::query(
+            "UPDATE session_credits SET monthly_limit = monthly_limit + $1 WHERE user_id = $2"
+        )
+        .bind(sessions_purchased)
         .bind(user_id)
         .execute(&state.pool)
         .await
-        .map_err(|e| format!("DB error updating user plan: {}", e))?;
-
-    sqlx::query(
-        "UPDATE session_credits SET plan = $1, monthly_limit = $2 WHERE user_id = $3"
-    )
-    .bind(plan)
-    .bind(new_limit)
-    .bind(user_id)
-    .execute(&state.pool)
-    .await
-    .map_err(|e| format!("DB error updating credits: {}", e))?;
+        .map_err(|e| format!("DB error updating credits: {}", e))?;
+    }
 
     tracing::info!(
-        "User {} upgraded to {} plan ({} sessions/mo) via payment {}",
-        user_id, plan, new_limit, data.reference
+        "User {} purchased {} sessions via payment {} (TZS {})",
+        user_id, sessions_purchased, data.reference, data.amount.value
     );
 
     Ok(())

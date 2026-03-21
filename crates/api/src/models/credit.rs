@@ -53,7 +53,11 @@ pub async fn check_and_increment(pool: &PgPool, user_id: Uuid) -> Result<Session
         .await?;
     }
 
-    // Usage-based: always allow recording, charge beyond free tier
+    // Block if at limit
+    if credit.used_this_month >= credit.monthly_limit {
+        return Err(AppError::CreditExhausted);
+    }
+
     // Increment
     let updated = sqlx::query_as::<_, SessionCredit>(
         "UPDATE session_credits SET used_this_month = used_this_month + 1 WHERE user_id = $1 RETURNING *"
