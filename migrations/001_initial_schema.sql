@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS session_credits (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
     plan TEXT NOT NULL DEFAULT 'free',
-    monthly_limit INTEGER NOT NULL DEFAULT 200,
+    monthly_limit INTEGER NOT NULL DEFAULT 2000,
     used_this_month INTEGER NOT NULL DEFAULT 0,
     reset_date DATE NOT NULL DEFAULT (date_trunc('month', now()) + interval '1 month')::date
 );
