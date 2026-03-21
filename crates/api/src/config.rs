@@ -11,6 +11,7 @@ pub struct Config {
     pub github_client_id: String,
     pub github_client_secret: String,
     pub frontend_url: String,
+    pub admin_user_id: String,
 }
 
 impl Config {
@@ -38,6 +39,7 @@ impl Config {
                 .unwrap_or_default(),
             frontend_url: env::var("FRONTEND_URL")
                 .unwrap_or_else(|_| "http://localhost:4321".to_string()),
+            admin_user_id: env::var("ADMIN_USER_ID").unwrap_or_default(),
         }
     }
 }
