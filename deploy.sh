@@ -166,8 +166,10 @@ fi
 # ── Binary swap + restart ──
 cd ${REMOTE_API}
 chmod +x ${BINARY_NAME}.new
+systemctl stop ${API_SERVICE} || true
+sleep 1
 mv ${BINARY_NAME}.new ${BINARY_NAME}
-systemctl restart ${API_SERVICE}
+systemctl start ${API_SERVICE}
 
 sleep 2
 if systemctl is-active --quiet ${API_SERVICE}; then
