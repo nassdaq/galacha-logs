@@ -161,6 +161,11 @@ class ApiClient {
     return JSON.parse(text);
   }
 
+  // Delete session (refunds 1 credit)
+  async deleteSession(sessionId: string): Promise<void> {
+    await this.request(`/sessions/${sessionId}`, { method: "DELETE" });
+  }
+
   // Credits
   async getCredits(): Promise<CreditsResponse> {
     return this.request<CreditsResponse>("/credits");
