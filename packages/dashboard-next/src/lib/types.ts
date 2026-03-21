@@ -71,7 +71,7 @@ export interface AdminStats {
   storage: { total_segments: number; total_compressed_bytes: number };
   credits: { total_used: number; users_at_limit: number };
   top_projects: Array<{ name: string; owner_email: string; session_count: number; event_count: number }>;
-  recent_users: Array<{ id: string; email: string; display_name: string | null; plan: string; created_at: string; project_count: number; session_count: number }>;
+  recent_users: Array<{ id: string; email: string; display_name: string | null; avatar_url: string | null; plan: string; created_at: string; project_count: number; session_count: number }>;
   sessions_per_day: Array<{ date: string; count: number }>;
   geo_breakdown: Array<{ country: string; count: number }>;
   device_breakdown: Array<{ device_type: string; count: number }>;
