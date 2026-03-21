@@ -233,32 +233,33 @@ export default function LandingPage() {
             <p className="text-[.82rem] mt-3" style={{ color: T.muted }}>Pay only for what you use. Start free.</p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3" data-r>
-            {[
-              { jp: "無", tier: "Free", price: "TZS 0", sub: "2,000 sessions/mo", note: "No card needed", highlight: true },
-              { jp: "初", tier: "Starter", price: "TZS 4", sub: "2,001 – 10,000", note: "per session", highlight: false },
-              { jp: "成", tier: "Growth", price: "TZS 3", sub: "10,001 – 50,000", note: "per session", highlight: false },
-              { jp: "拡", tier: "Scale", price: "TZS 2", sub: "50,001 – 100,000", note: "per session", highlight: false },
-              { jp: "企", tier: "Enterprise", price: "Custom", sub: "100,000+", note: "Contact us", highlight: false },
-            ].map((t) => (
-              <div
-                key={t.tier}
-                className="relative rounded-xl p-5 overflow-hidden transition-all duration-400"
-                style={{ background: `${T.s1}80`, backdropFilter: "blur(20px)", border: `1px solid ${t.highlight ? T.glow + "15" : T.glow + "06"}` }}
-                onMouseEnter={(e) => { e.currentTarget.style.borderColor = `${T.glow}15`; }}
-                onMouseLeave={(e) => { e.currentTarget.style.borderColor = t.highlight ? `${T.glow}15` : `${T.glow}06`; }}
-              >
-                <span className="absolute top-2 right-3" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "2.2rem", color: `${T.glow}08` }}>{t.jp}</span>
-                <p className="text-[.65rem] tracking-[.2em] uppercase mb-1" style={{ color: T.glow }}>{t.tier}</p>
-                <p className="text-[1.4rem] font-bold mb-1" style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}>{t.price}</p>
-                <p className="text-[.72rem] leading-relaxed" style={{ color: T.muted }}>{t.sub}</p>
-                <p className="text-[.6rem] mt-2" style={{ color: T.faint }}>{t.note}</p>
-              </div>
-            ))}
+          {/* Free tier highlight */}
+          <div data-r className="relative rounded-xl p-6 overflow-hidden mb-4 text-center" style={{ background: `${T.s1}80`, backdropFilter: "blur(20px)", border: `1px solid ${T.glow}15` }}>
+            <span className="absolute top-2 right-4" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "3rem", color: `${T.glow}06` }}>無</span>
+            <p className="text-[.65rem] tracking-[.3em] uppercase mb-1" style={{ color: T.glow }}>Free forever</p>
+            <p className="text-[2rem] font-bold" style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}>2,000 <span className="text-[.9rem] font-normal" style={{ color: T.muted }}>sessions/mo</span></p>
+            <p className="text-[.7rem] mt-1" style={{ color: T.faint }}>No credit card. No limits on features.</p>
           </div>
-          <p className="text-center text-[.72rem] mt-5" data-r style={{ color: T.muted }}>
-            Choose any amount from 500+. The more you buy, the less you pay.
-          </p>
+
+          {/* Sliding scale */}
+          <div data-r className="rounded-xl p-5 overflow-hidden" style={{ background: `${T.s1}80`, backdropFilter: "blur(20px)", border: `1px solid ${T.glow}06` }}>
+            <p className="text-[.65rem] tracking-[.3em] uppercase mb-4 text-center" style={{ color: T.glow }}>Need more? Buy any amount</p>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              {[
+                { n: "10K", rate: "2.50" },
+                { n: "50K", rate: "2.00" },
+                { n: "100K", rate: "1.50" },
+              ].map((e) => (
+                <div key={e.n} className="rounded-lg py-2.5 px-2" style={{ background: `${T.glow}06` }}>
+                  <p className="text-[1rem] font-bold" style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}>{e.n}</p>
+                  <p className="text-[.65rem]" style={{ color: T.glow }}>TZS {e.rate}/ea</p>
+                </div>
+              ))}
+            </div>
+            <p className="text-center text-[.68rem] mt-4" style={{ color: T.faint }}>
+              Buy more → pay less. 100K+ contact us.
+            </p>
+          </div>
         </section>
 
         {/* ── CTA ── */}
@@ -276,12 +277,33 @@ export default function LandingPage() {
         </section>
 
         {/* ── FOOTER ── */}
+        {/* ── FOOTER ── */}
         <footer className="py-6 px-6 text-center" style={{ borderTop: `1px solid ${T.glow}06` }}>
           <div className="inline-flex items-center justify-center w-8 h-8 rounded-lg mb-2.5" style={{ background: `linear-gradient(135deg,${T.deep}40,${T.glow}30)`, border: `1px solid ${T.glow}15` }}>
             <span style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, color: T.glow, fontSize: ".9rem" }}>ガ</span>
           </div>
           <p className="text-[.65rem] tracking-[.05em]" style={{ color: T.faint }}>Galacha Logs — Tanzania</p>
         </footer>
+
+        {/* ── WhatsApp floating button ── */}
+        <a
+          href="https://wa.me/255745744936"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Chat on WhatsApp"
+          className="fixed bottom-6 right-6 z-[9999] w-14 h-14 rounded-full flex items-center justify-center transition-all duration-300"
+          style={{
+            background: `linear-gradient(135deg, ${T.deep}, ${T.glow})`,
+            boxShadow: `0 4px 24px ${T.deep}60`,
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.transform = "scale(1.1)"; e.currentTarget.style.boxShadow = `0 6px 32px ${T.deep}80`; }}
+          onMouseLeave={(e) => { e.currentTarget.style.transform = "scale(1)"; e.currentTarget.style.boxShadow = `0 4px 24px ${T.deep}60`; }}
+        >
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z" fill="#fff"/>
+            <path d="M12 2C6.477 2 2 6.477 2 12c0 1.89.525 3.66 1.438 5.168L2 22l4.832-1.438A9.955 9.955 0 0012 22c5.523 0 10-4.477 10-10S17.523 2 12 2zm0 18a7.96 7.96 0 01-4.108-1.14l-.292-.174-3.06.91.91-3.06-.174-.292A7.96 7.96 0 014 12c0-4.411 3.589-8 8-8s8 3.589 8 8-3.589 8-8 8z" fill="#fff" opacity=".4"/>
+          </svg>
+        </a>
       </div>
     </>
   );

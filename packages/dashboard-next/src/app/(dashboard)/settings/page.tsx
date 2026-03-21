@@ -208,62 +208,52 @@ export default function SettingsPage() {
           )}
         </div>
 
-        {/* Pricing Tiers */}
+        {/* Pricing */}
         <div
           className="rounded-2xl p-6"
           style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
         >
           <h3
-            className="text-[12px] font-medium uppercase tracking-wider mb-5"
+            className="text-[12px] font-medium uppercase tracking-wider mb-4"
             style={{ color: "var(--t-text-muted)" }}
           >
-            Pricing Tiers
+            Pricing
           </h3>
 
-          <div className="space-y-2">
+          {/* Free tier */}
+          <div
+            className="rounded-xl px-4 py-3 mb-3 flex items-center justify-between"
+            style={{ backgroundColor: "rgba(167,139,250,0.06)", border: "1px solid var(--t-glow)" }}
+          >
+            <div>
+              <p className="text-[13px] font-semibold" style={{ color: "var(--t-text)" }}>
+                2,000 free sessions
+                <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full font-medium" style={{ backgroundColor: "var(--t-glow)", color: "#fff" }}>
+                  Included
+                </span>
+              </p>
+              <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>Every month, no card needed</p>
+            </div>
+            <p className="text-[14px] font-bold" style={{ color: "var(--t-glow)" }}>Free</p>
+          </div>
+
+          {/* Sliding scale */}
+          <div className="grid grid-cols-3 gap-1.5 text-center mb-3">
             {[
-              { name: "Free", range: "0 – 2,000", price: "TZS 0", active: credits ? credits.used <= 2000 : true, jp: "無" },
-              { name: "Starter", range: "2,001 – 10,000", price: "TZS 4/session", active: credits ? credits.used > 2000 && credits.used <= 10000 : false, jp: "初" },
-              { name: "Growth", range: "10,001 – 50,000", price: "TZS 3/session", active: credits ? credits.used > 10000 && credits.used <= 50000 : false, jp: "成" },
-              { name: "Scale", range: "50,001+", price: "TZS 2/session", active: credits ? credits.used > 50000 : false, jp: "拡" },
-            ].map((tier) => (
-              <div
-                key={tier.name}
-                className="rounded-xl px-4 py-3 flex items-center justify-between"
-                style={{
-                  backgroundColor: tier.active ? "var(--t-glow-faint, rgba(167,139,250,0.06))" : "var(--t-well-bg)",
-                  border: tier.active ? "1px solid var(--t-glow)" : "1px solid transparent",
-                }}
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    className="text-[14px] font-bold w-6 text-center"
-                    style={{ fontFamily: "'Noto Serif JP',serif", color: tier.active ? "var(--t-glow)" : "var(--t-text-faint)" }}
-                  >
-                    {tier.jp}
-                  </span>
-                  <div>
-                    <p className="text-[13px] font-semibold" style={{ color: "var(--t-text)" }}>
-                      {tier.name}
-                      {tier.active && (
-                        <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full font-medium" style={{ backgroundColor: "var(--t-glow)", color: "#fff" }}>
-                          Current
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>{tier.range} sessions</p>
-                  </div>
-                </div>
-                <p className="text-[13px] font-medium" style={{ color: tier.active ? "var(--t-glow)" : "var(--t-text-muted)" }}>
-                  {tier.price}
-                </p>
+              { n: "10K", r: "2.50" },
+              { n: "50K", r: "2.00" },
+              { n: "100K", r: "1.50" },
+            ].map((e) => (
+              <div key={e.n} className="rounded-lg py-2" style={{ backgroundColor: "var(--t-well-bg)" }}>
+                <p className="text-[13px] font-bold" style={{ color: "var(--t-text)" }}>{e.n}</p>
+                <p className="text-[10px]" style={{ color: "var(--t-glow)" }}>TZS {e.r}/ea</p>
               </div>
             ))}
           </div>
 
-          <div className="flex items-center justify-center gap-3 mt-4">
+          <div className="flex items-center justify-center gap-3 mt-3">
             <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>
-              First 2,000 sessions always free.
+              Buy more → pay less per session
             </p>
             <a
               href="/upgrade"
