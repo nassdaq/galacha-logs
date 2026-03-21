@@ -3,8 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import type { Session } from "@/lib/types";
-import { Monitor, Smartphone, Tablet, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
-import { api } from "@/lib/api";
+import { Monitor, Smartphone, Tablet, ChevronLeft, ChevronRight } from "lucide-react";
 import { parseUserAgent, formatScreen } from "@/lib/device";
 import { timezoneToCountry, countryNameToFlag, codeToFlag } from "@/lib/geo";
 import { prefetchSegments } from "@/components/ReplayPlayer";
@@ -17,7 +16,6 @@ interface Props {
   pageSize?: number;
   onPageChange?: (page: number) => void;
   paginationLoading?: boolean;
-  onSessionDeleted?: () => void;
 }
 
 function formatDuration(ms: number): string {
@@ -78,7 +76,6 @@ export default function RecentSessions({
   pageSize = 10,
   onPageChange,
   paginationLoading,
-  onSessionDeleted,
 }: Props) {
   const totalPages = Math.max(1, Math.ceil(totalSessions / pageSize));
   const hasPrev = page > 1;
@@ -200,25 +197,6 @@ export default function RecentSessions({
                   {formatDuration(durationMs)}
                 </span>
 
-                {/* Delete button on hover */}
-                <button
-                  className="opacity-0 group-hover:opacity-100 transition-opacity w-6 h-6 rounded flex items-center justify-center shrink-0 ml-1"
-                  style={{ color: "var(--t-text-faint)" }}
-                  title="Delete session"
-                  onClick={async (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (!confirm("Delete this session? Credit will be refunded.")) return;
-                    try {
-                      await api.deleteSession(session.id);
-                      onSessionDeleted?.();
-                    } catch {}
-                  }}
-                  onMouseEnter={(e) => { e.currentTarget.style.color = "#e53e3e"; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.color = "var(--t-text-faint)"; }}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
               </Link>
             );
           })}

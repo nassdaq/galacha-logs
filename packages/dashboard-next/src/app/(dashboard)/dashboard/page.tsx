@@ -165,7 +165,6 @@ export default function DashboardPage() {
             pageSize={PAGE_SIZE}
             onPageChange={handlePageChange}
             paginationLoading={sessionsLoading}
-            onSessionDeleted={() => { if (activeProjectRef.current) loadSessions(activeProjectRef.current, sessionsPage); }}
           />
         </div>
 

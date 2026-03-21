@@ -6,7 +6,7 @@ import type { AdminStats } from "@/lib/types";
 import { countryNameToFlag, codeToFlag } from "@/lib/geo";
 import {
   Users, FolderOpen, Play, Zap, HardDrive,
-  AlertTriangle, ShieldAlert,
+  AlertTriangle, ShieldAlert, Trash2,
 } from "lucide-react";
 
 function fmtB(b: number) { if (!b) return "0 B"; const k=1024,s=["B","KB","MB","GB"]; const i=Math.floor(Math.log(b)/Math.log(k)); return `${(b/Math.pow(k,i)).toFixed(1)} ${s[i]}`; }
@@ -40,6 +40,8 @@ export default function AdminPage() {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [cleaning, setCleaning] = useState(false);
+  const [cleanResult, setCleanResult] = useState<string | null>(null);
 
   useEffect(() => {
     api.getAdminStats()
@@ -88,11 +90,37 @@ export default function AdminPage() {
             Admin <span style={{ color: "var(--t-glow)" }}>管理者</span>
           </h1>
         </div>
-        {s && (
-          <span className="text-[12px]" style={{ color: "var(--t-text-faint)" }}>
-            {s.credits.total_used} credits used{s.credits.users_at_limit > 0 ? ` · ${s.credits.users_at_limit} at limit` : ""}
-          </span>
-        )}
+        <div className="flex items-center gap-3">
+          {cleanResult && <span className="text-[11px]" style={{ color: "#22c55e" }}>{cleanResult}</span>}
+          {s && (
+            <span className="text-[12px]" style={{ color: "var(--t-text-faint)" }}>
+              {s.credits.total_used} credits used{s.credits.users_at_limit > 0 ? ` · ${s.credits.users_at_limit} at limit` : ""}
+            </span>
+          )}
+          {s && (
+            <button
+              disabled={cleaning}
+              onClick={async () => {
+                if (!confirm("Delete all zombie sessions? (>60min with <1 event/min, or 0 events). Credits will be refunded.")) return;
+                setCleaning(true);
+                setCleanResult(null);
+                try {
+                  const r = await api.adminCleanupZombies();
+                  setCleanResult(`Cleaned ${r.deleted} zombies`);
+                  // Reload stats
+                  const fresh = await api.getAdminStats();
+                  setStats(fresh);
+                } catch { setCleanResult("Failed"); }
+                setCleaning(false);
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium transition-all disabled:opacity-50"
+              style={{ backgroundColor: "rgba(239,68,68,0.1)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.2)" }}
+            >
+              <Trash2 className="w-3 h-3" />
+              {cleaning ? "Cleaning…" : "Clean Zombies"}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Stats row — same size as QuickStats on user dashboard */}
