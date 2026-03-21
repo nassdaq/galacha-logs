@@ -110,11 +110,10 @@ async fn purchase_sessions(
     let amount = calculate_price(body.sessions);
     let payment_type = body.payment_type.as_deref().unwrap_or("mobile");
 
-    // Get user email for receipt
-    let user_email: Option<String> = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
-        .bind(auth.user_id)
-        .fetch_optional(&state.pool)
-        .await?;
+    // Strip phone to digits for email/name fallback
+    let phone_digits = body.phone.chars().filter(|c| c.is_ascii_digit()).collect::<String>();
+    let fallback_email = format!("{}@galacha.me", phone_digits);
+    let fallback_name = format!("{}user", phone_digits);
 
     let webhook_url = format!(
         "{}/webhooks/payment",
@@ -131,7 +130,8 @@ async fn purchase_sessions(
         "payment_type": payment_type,
         "customer": {
             "phone": body.phone,
-            "email": user_email.unwrap_or_default()
+            "email": fallback_email,
+            "first_name": fallback_name
         },
         "webhook_url": webhook_url,
         "metadata": {
