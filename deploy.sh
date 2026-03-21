@@ -93,10 +93,10 @@ deploy_backend() {
   $SCP_CMD .env "$SSH_USER@$SERVER:$REMOTE_API/.env"
   $SCP_CMD migrations/*.sql "$SSH_USER@$SERVER:$REMOTE_API/migrations/"
 
-  if [ -f "GeoLite2-City.mmdb" ]; then
-    log "Uploading GeoIP database..."
-    $SCP_CMD GeoLite2-City.mmdb "$SSH_USER@$SERVER:$REMOTE_API/GeoLite2-City.mmdb"
-  fi
+  #if [ -f "GeoLite2-City.mmdb" ]; then
+  #  log "Uploading GeoIP database..."
+  #  $SCP_CMD GeoLite2-City.mmdb "$SSH_USER@$SERVER:$REMOTE_API/GeoLite2-City.mmdb"
+  #fi
 
   step "Backend: Configure & Restart"
 
