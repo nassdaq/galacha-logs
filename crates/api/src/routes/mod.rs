@@ -1,3 +1,4 @@
+pub mod admin;
 pub mod auth;
 pub mod projects;
 pub mod events;
@@ -9,6 +10,7 @@ use crate::AppState;
 
 pub fn create_router() -> Router<AppState> {
     Router::new()
+        .merge(admin::router())
         .merge(auth::router())
         .merge(projects::router())
         .merge(events::router())

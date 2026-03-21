@@ -1,0 +1,325 @@
+use axum::{extract::State, routing::get, Json, Router};
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::error::AppError;
+use crate::middleware::auth::AuthUser;
+use crate::AppState;
+
+#[derive(Serialize)]
+struct UserStats {
+    total: i64,
+    this_month: i64,
+    github_users: i64,
+    email_users: i64,
+}
+
+#[derive(Serialize)]
+struct ProjectStats {
+    total: i64,
+    this_month: i64,
+}
+
+#[derive(Serialize)]
+struct SessionStats {
+    total: i64,
+    total_events: i64,
+    today: i64,
+    this_week: i64,
+    this_month: i64,
+}
+
+#[derive(Serialize)]
+struct StorageStats {
+    total_segments: i64,
+    total_compressed_bytes: i64,
+}
+
+#[derive(Serialize)]
+struct CreditStats {
+    total_used: i64,
+    users_at_limit: i64,
+}
+
+#[derive(Serialize)]
+struct TopProject {
+    name: String,
+    owner_email: String,
+    session_count: i64,
+    event_count: i64,
+}
+
+#[derive(Serialize)]
+struct RecentUser {
+    id: Uuid,
+    email: String,
+    display_name: Option<String>,
+    plan: String,
+    created_at: chrono::DateTime<chrono::Utc>,
+    project_count: i64,
+    session_count: i64,
+}
+
+#[derive(Serialize)]
+struct SessionsPerDay {
+    date: chrono::NaiveDate,
+    count: i64,
+}
+
+#[derive(Serialize)]
+struct GeoBreakdown {
+    country: String,
+    count: i64,
+}
+
+#[derive(Serialize)]
+struct DeviceBreakdown {
+    device_type: String,
+    count: i64,
+}
+
+#[derive(Serialize)]
+struct AdminStatsResponse {
+    users: UserStats,
+    projects: ProjectStats,
+    sessions: SessionStats,
+    storage: StorageStats,
+    credits: CreditStats,
+    top_projects: Vec<TopProject>,
+    recent_users: Vec<RecentUser>,
+    sessions_per_day: Vec<SessionsPerDay>,
+    geo_breakdown: Vec<GeoBreakdown>,
+    device_breakdown: Vec<DeviceBreakdown>,
+}
+
+async fn get_admin_stats(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<Json<AdminStatsResponse>, AppError> {
+    // Check admin access
+    let admin_user_id = Uuid::parse_str(&state.config.admin_user_id).map_err(|_| {
+        AppError::Internal("Admin user ID not configured".to_string())
+    })?;
+
+    if auth.user_id != admin_user_id {
+        return Err(AppError::Unauthorized("Forbidden".to_string()));
+    }
+
+    // User stats
+    let user_stats = sqlx::query_as::<_, (i64, i64, i64, i64)>(
+        r#"
+        SELECT
+            COUNT(*) AS total,
+            COUNT(*) FILTER (WHERE created_at >= date_trunc('month', CURRENT_DATE)) AS this_month,
+            COUNT(*) FILTER (WHERE github_id IS NOT NULL) AS github_users,
+            COUNT(*) FILTER (WHERE github_id IS NULL) AS email_users
+        FROM users
+        "#,
+    )
+    .fetch_one(&state.pool)
+    .await?;
+
+    // Project stats
+    let project_stats = sqlx::query_as::<_, (i64, i64)>(
+        r#"
+        SELECT
+            COUNT(*) AS total,
+            COUNT(*) FILTER (WHERE created_at >= date_trunc('month', CURRENT_DATE)) AS this_month
+        FROM projects
+        "#,
+    )
+    .fetch_one(&state.pool)
+    .await?;
+
+    // Session stats
+    let session_stats = sqlx::query_as::<_, (i64, i64, i64, i64, i64)>(
+        r#"
+        SELECT
+            COUNT(*) AS total,
+            COALESCE(SUM(total_events), 0) AS total_events,
+            COUNT(*) FILTER (WHERE created_at >= CURRENT_DATE) AS today,
+            COUNT(*) FILTER (WHERE created_at >= date_trunc('week', CURRENT_DATE)) AS this_week,
+            COUNT(*) FILTER (WHERE created_at >= date_trunc('month', CURRENT_DATE)) AS this_month
+        FROM sessions
+        "#,
+    )
+    .fetch_one(&state.pool)
+    .await?;
+
+    // Storage stats
+    let storage_stats = sqlx::query_as::<_, (i64, i64)>(
+        r#"
+        SELECT
+            COUNT(*) AS total_segments,
+            COALESCE(SUM(compressed_size), 0) AS total_compressed_bytes
+        FROM session_segments
+        "#,
+    )
+    .fetch_one(&state.pool)
+    .await?;
+
+    // Credit stats
+    let credit_stats = sqlx::query_as::<_, (i64, i64)>(
+        r#"
+        SELECT
+            COALESCE(SUM(used_this_month), 0) AS total_used,
+            COUNT(*) FILTER (WHERE used_this_month >= monthly_limit) AS users_at_limit
+        FROM session_credits
+        "#,
+    )
+    .fetch_one(&state.pool)
+    .await?;
+
+    // Top 10 projects by session count
+    let top_projects = sqlx::query_as::<_, (String, String, i64, i64)>(
+        r#"
+        SELECT
+            p.name,
+            u.email,
+            COUNT(s.id) AS session_count,
+            COALESCE(SUM(s.total_events), 0) AS event_count
+        FROM projects p
+        JOIN users u ON u.id = p.user_id
+        LEFT JOIN sessions s ON s.project_id = p.id
+        GROUP BY p.id, p.name, u.email
+        ORDER BY session_count DESC
+        LIMIT 10
+        "#,
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    // Recent 10 users with project and session counts
+    let recent_users = sqlx::query_as::<_, (Uuid, String, Option<String>, String, chrono::DateTime<chrono::Utc>, i64, i64)>(
+        r#"
+        SELECT
+            u.id,
+            u.email,
+            u.display_name,
+            u.plan,
+            u.created_at,
+            (SELECT COUNT(*) FROM projects p WHERE p.user_id = u.id) AS project_count,
+            (SELECT COUNT(*) FROM sessions s JOIN projects p ON p.id = s.project_id WHERE p.user_id = u.id) AS session_count
+        FROM users u
+        ORDER BY u.created_at DESC
+        LIMIT 10
+        "#,
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    // Sessions per day (last 30 days)
+    let sessions_per_day = sqlx::query_as::<_, (chrono::NaiveDate, i64)>(
+        r#"
+        SELECT
+            d::date AS date,
+            COUNT(s.id) AS count
+        FROM generate_series(CURRENT_DATE - INTERVAL '29 days', CURRENT_DATE, '1 day') d
+        LEFT JOIN sessions s ON s.created_at::date = d::date
+        GROUP BY d::date
+        ORDER BY d::date
+        "#,
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    // Geo breakdown (top 10 countries)
+    let geo_breakdown = sqlx::query_as::<_, (String, i64)>(
+        r#"
+        SELECT
+            COALESCE(metadata->>'country', 'Unknown') AS country,
+            COUNT(*) AS count
+        FROM sessions
+        GROUP BY country
+        ORDER BY count DESC
+        LIMIT 10
+        "#,
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    // Device breakdown
+    let device_breakdown = sqlx::query_as::<_, (String, i64)>(
+        r#"
+        SELECT
+            CASE
+                WHEN metadata->>'userAgent' ILIKE '%tablet%' THEN 'Tablet'
+                WHEN metadata->>'userAgent' ILIKE '%mobile%' THEN 'Mobile'
+                ELSE 'Desktop'
+            END AS device_type,
+            COUNT(*) AS count
+        FROM sessions
+        GROUP BY device_type
+        ORDER BY count DESC
+        "#,
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(AdminStatsResponse {
+        users: UserStats {
+            total: user_stats.0,
+            this_month: user_stats.1,
+            github_users: user_stats.2,
+            email_users: user_stats.3,
+        },
+        projects: ProjectStats {
+            total: project_stats.0,
+            this_month: project_stats.1,
+        },
+        sessions: SessionStats {
+            total: session_stats.0,
+            total_events: session_stats.1,
+            today: session_stats.2,
+            this_week: session_stats.3,
+            this_month: session_stats.4,
+        },
+        storage: StorageStats {
+            total_segments: storage_stats.0,
+            total_compressed_bytes: storage_stats.1,
+        },
+        credits: CreditStats {
+            total_used: credit_stats.0,
+            users_at_limit: credit_stats.1,
+        },
+        top_projects: top_projects
+            .into_iter()
+            .map(|(name, owner_email, session_count, event_count)| TopProject {
+                name,
+                owner_email,
+                session_count,
+                event_count,
+            })
+            .collect(),
+        recent_users: recent_users
+            .into_iter()
+            .map(|(id, email, display_name, plan, created_at, project_count, session_count)| {
+                RecentUser {
+                    id,
+                    email,
+                    display_name,
+                    plan,
+                    created_at,
+                    project_count,
+                    session_count,
+                }
+            })
+            .collect(),
+        sessions_per_day: sessions_per_day
+            .into_iter()
+            .map(|(date, count)| SessionsPerDay { date, count })
+            .collect(),
+        geo_breakdown: geo_breakdown
+            .into_iter()
+            .map(|(country, count)| GeoBreakdown { country, count })
+            .collect(),
+        device_breakdown: device_breakdown
+            .into_iter()
+            .map(|(device_type, count)| DeviceBreakdown { device_type, count })
+            .collect(),
+    }))
+}
+
+pub fn router() -> Router<AppState> {
+    Router::new().route("/api/v1/admin/stats", get(get_admin_stats))
+}
