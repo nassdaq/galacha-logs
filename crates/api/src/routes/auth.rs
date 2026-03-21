@@ -216,12 +216,13 @@ async fn github_callback(
     // 6. Redirect to frontend callback page with token in query
     let frontend = &state.config.frontend_url;
     let redirect_url = format!(
-        "{}/auth/callback?token={}&user_id={}&email={}&name={}",
+        "{}/auth/callback?token={}&user_id={}&email={}&name={}&avatar_url={}",
         frontend,
         urlencoding::encode(&jwt),
         db_user.id,
         urlencoding::encode(&db_user.email),
         urlencoding::encode(&display_name),
+        urlencoding::encode(&avatar_url),
     );
 
     Ok(Redirect::temporary(&redirect_url))

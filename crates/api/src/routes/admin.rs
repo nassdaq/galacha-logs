@@ -54,6 +54,7 @@ struct RecentUser {
     id: Uuid,
     email: String,
     display_name: Option<String>,
+    avatar_url: Option<String>,
     plan: String,
     created_at: chrono::DateTime<chrono::Utc>,
     project_count: i64,
@@ -190,12 +191,13 @@ async fn get_admin_stats(
     .await?;
 
     // Recent 10 users with project and session counts
-    let recent_users = sqlx::query_as::<_, (Uuid, String, Option<String>, String, chrono::DateTime<chrono::Utc>, i64, i64)>(
+    let recent_users = sqlx::query_as::<_, (Uuid, String, Option<String>, Option<String>, String, chrono::DateTime<chrono::Utc>, i64, i64)>(
         r#"
         SELECT
             u.id,
             u.email,
             u.display_name,
+            u.avatar_url,
             u.plan,
             u.created_at,
             (SELECT COUNT(*) FROM projects p WHERE p.user_id = u.id) AS project_count,
@@ -293,11 +295,12 @@ async fn get_admin_stats(
             .collect(),
         recent_users: recent_users
             .into_iter()
-            .map(|(id, email, display_name, plan, created_at, project_count, session_count)| {
+            .map(|(id, email, display_name, avatar_url, plan, created_at, project_count, session_count)| {
                 RecentUser {
                     id,
                     email,
                     display_name,
+                    avatar_url,
                     plan,
                     created_at,
                     project_count,
