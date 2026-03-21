@@ -42,6 +42,7 @@ export default function AdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [cleaning, setCleaning] = useState(false);
   const [cleanResult, setCleanResult] = useState<string | null>(null);
+  const [confirmClean, setConfirmClean] = useState(false);
 
   useEffect(() => {
     api.getAdminStats()
@@ -97,28 +98,47 @@ export default function AdminPage() {
               {s.credits.total_used} credits used{s.credits.users_at_limit > 0 ? ` · ${s.credits.users_at_limit} at limit` : ""}
             </span>
           )}
-          {s && (
+          {s && !confirmClean && (
             <button
               disabled={cleaning}
-              onClick={async () => {
-                if (!confirm("Delete all zombie sessions? (>60min with <1 event/min, or 0 events). Credits will be refunded.")) return;
-                setCleaning(true);
-                setCleanResult(null);
-                try {
-                  const r = await api.adminCleanupZombies();
-                  setCleanResult(`Cleaned ${r.deleted} zombies`);
-                  // Reload stats
-                  const fresh = await api.getAdminStats();
-                  setStats(fresh);
-                } catch { setCleanResult("Failed"); }
-                setCleaning(false);
-              }}
+              onClick={() => { setConfirmClean(true); setTimeout(() => setConfirmClean(false), 5000); }}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium transition-all disabled:opacity-50"
               style={{ backgroundColor: "rgba(239,68,68,0.1)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.2)" }}
             >
               <Trash2 className="w-3 h-3" />
-              {cleaning ? "Cleaning…" : "Clean Zombies"}
+              Clean Zombies
             </button>
+          )}
+          {s && confirmClean && (
+            <div className="flex items-center gap-2">
+              <span className="text-[11px]" style={{ color: "#ef4444" }}>Delete all zombies?</span>
+              <button
+                disabled={cleaning}
+                onClick={async () => {
+                  setCleaning(true);
+                  setCleanResult(null);
+                  setConfirmClean(false);
+                  try {
+                    const r = await api.adminCleanupZombies();
+                    setCleanResult(`Cleaned ${r.deleted} zombie${r.deleted !== 1 ? "s" : ""}`);
+                    const fresh = await api.getAdminStats();
+                    setStats(fresh);
+                  } catch { setCleanResult("Failed"); }
+                  setCleaning(false);
+                }}
+                className="px-3 py-1.5 rounded-lg text-[11px] font-medium disabled:opacity-50"
+                style={{ backgroundColor: "#ef4444", color: "#fff" }}
+              >
+                {cleaning ? "Cleaning…" : "Yes, clean"}
+              </button>
+              <button
+                onClick={() => setConfirmClean(false)}
+                className="px-3 py-1.5 rounded-lg text-[11px] font-medium"
+                style={{ color: "var(--t-text-faint)", border: "1px solid var(--t-separator)" }}
+              >
+                Cancel
+              </button>
+            </div>
           )}
         </div>
       </div>
