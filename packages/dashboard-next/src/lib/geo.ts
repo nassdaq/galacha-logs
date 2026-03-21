@@ -118,3 +118,57 @@ export function formatCountry(timezone: string | undefined): string | null {
   if (!info) return null;
   return `${info.flag} ${info.country}`;
 }
+
+/**
+ * Convert an ISO 3166-1 alpha-2 country code to a flag emoji.
+ * Works by converting each letter to a Regional Indicator Symbol.
+ * e.g. "US" → 🇺🇸, "TZ" → 🇹🇿, "DE" → 🇩🇪
+ */
+export function codeToFlag(code: string | undefined | null): string {
+  if (!code || code.length !== 2) return "";
+  const upper = code.toUpperCase();
+  return String.fromCodePoint(
+    ...Array.from(upper).map((c) => 0x1f1e6 + c.charCodeAt(0) - 65),
+  );
+}
+
+/**
+ * Map a country name to its ISO 3166-1 alpha-2 code.
+ * Falls back to first 2 chars uppercased if not found.
+ */
+const COUNTRY_NAME_TO_CODE: Record<string, string> = {
+  "tanzania": "TZ", "kenya": "KE", "nigeria": "NG", "south africa": "ZA",
+  "egypt": "EG", "morocco": "MA", "ghana": "GH", "ethiopia": "ET",
+  "uganda": "UG", "rwanda": "RW", "zambia": "ZM", "zimbabwe": "ZW",
+  "mozambique": "MZ", "algeria": "DZ", "tunisia": "TN", "senegal": "SN",
+  "ivory coast": "CI", "cameroon": "CM", "democratic republic of the congo": "CD",
+  "angola": "AO", "mali": "ML", "burkina faso": "BF", "niger": "NE",
+  "malawi": "MW", "chad": "TD", "somalia": "SO", "congo": "CG",
+  "united states": "US", "canada": "CA", "mexico": "MX", "brazil": "BR",
+  "argentina": "AR", "colombia": "CO", "peru": "PE", "chile": "CL",
+  "united kingdom": "GB", "france": "FR", "germany": "DE", "spain": "ES",
+  "italy": "IT", "netherlands": "NL", "belgium": "BE", "switzerland": "CH",
+  "austria": "AT", "sweden": "SE", "norway": "NO", "denmark": "DK",
+  "finland": "FI", "poland": "PL", "czech republic": "CZ", "czechia": "CZ",
+  "romania": "RO", "greece": "GR", "turkey": "TR", "russia": "RU",
+  "portugal": "PT", "ireland": "IE", "ukraine": "UA", "hungary": "HU",
+  "japan": "JP", "china": "CN", "hong kong": "HK", "singapore": "SG",
+  "south korea": "KR", "india": "IN", "uae": "AE",
+  "united arab emirates": "AE", "saudi arabia": "SA", "thailand": "TH",
+  "indonesia": "ID", "philippines": "PH", "malaysia": "MY", "taiwan": "TW",
+  "pakistan": "PK", "bangladesh": "BD", "sri lanka": "LK", "vietnam": "VN",
+  "israel": "IL", "lebanon": "LB", "australia": "AU", "new zealand": "NZ",
+};
+
+/**
+ * Get flag emoji for a country name.
+ * e.g. "Tanzania" → "🇹🇿", "United States" → "🇺🇸"
+ */
+export function countryNameToFlag(name: string | undefined | null): string {
+  if (!name || name === "Unknown") return "🌍";
+  const code = COUNTRY_NAME_TO_CODE[name.toLowerCase()];
+  if (code) return codeToFlag(code);
+  // If name looks like a 2-letter code already, try it
+  if (name.length === 2) return codeToFlag(name);
+  return "🌍";
+}

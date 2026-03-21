@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { api } from "@/lib/api";
 import type { AdminStats } from "@/lib/types";
+import { countryNameToFlag } from "@/lib/geo";
 import {
   Users,
   FolderOpen,
@@ -509,10 +510,10 @@ export default function AdminPage() {
                 {stats.geo_breakdown.map((g, i) => (
                   <div key={i} className="flex items-center gap-3">
                     <span
-                      className="text-[12px] w-28 shrink-0 truncate"
+                      className="text-[12px] w-32 shrink-0 truncate"
                       style={{ color: "var(--t-text)" }}
                     >
-                      {g.country}
+                      {countryNameToFlag(g.country)} {g.country}
                     </span>
                     <div
                       className="flex-1 h-5 rounded-full overflow-hidden"

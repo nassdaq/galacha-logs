@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Session } from "@/lib/types";
 import { Monitor, Smartphone, Tablet, ChevronLeft, ChevronRight } from "lucide-react";
 import { parseUserAgent, formatScreen } from "@/lib/device";
-import { timezoneToCountry } from "@/lib/geo";
+import { timezoneToCountry, countryNameToFlag, codeToFlag } from "@/lib/geo";
 import { prefetchSegments } from "@/components/ReplayPlayer";
 
 interface Props {
@@ -51,8 +51,14 @@ function getLocation(meta: Record<string, unknown>): string | null {
   const country = meta.country as string | undefined;
   const code = meta.countryCode as string | undefined;
 
-  if (city && country) return `${city}, ${code || country}`;
-  if (country) return code || country;
+  if (city && country) {
+    const flag = code ? codeToFlag(code) : countryNameToFlag(country);
+    return `${flag} ${city}, ${code || country}`;
+  }
+  if (country) {
+    const flag = code ? codeToFlag(code) : countryNameToFlag(country);
+    return `${flag} ${code || country}`;
+  }
 
   // 2. Timezone fallback (from SDK — always present in session_meta)
   const tz = meta.timezone as string | undefined;
