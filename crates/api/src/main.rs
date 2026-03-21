@@ -62,7 +62,7 @@ async fn main() {
     // CORS
     let cors = CorsLayer::new()
         .allow_origin(tower_http::cors::Any)
-        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_methods([Method::GET, Method::POST, Method::DELETE, Method::OPTIONS])
         .allow_headers([
             "content-type".parse().unwrap(),
             "authorization".parse().unwrap(),
