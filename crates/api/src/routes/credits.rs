@@ -110,17 +110,32 @@ async fn purchase_sessions(
     let amount = calculate_price(body.sessions);
     let payment_type = body.payment_type.as_deref().unwrap_or("mobile");
 
-    // Strip phone to digits for email/name fallback
+    // Get real user info from DB
+    let user_row: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT email, display_name FROM users WHERE id = $1"
+    )
+    .bind(auth.user_id)
+    .fetch_optional(&state.pool)
+    .await?;
+
+    let (user_email, user_name) = user_row.unwrap_or_default();
     let phone_digits = body.phone.chars().filter(|c| c.is_ascii_digit()).collect::<String>();
-    let fallback_email = format!("{}@galacha.me", phone_digits);
-    let fallback_name = format!("{}user", phone_digits);
+
+    // Card: use real email/name. Mobile: use phone-based fallback
+    let (cust_email, cust_firstname) = if payment_type == "card" {
+        (
+            if user_email.is_empty() { format!("{}@galacha.me", phone_digits) } else { user_email },
+            user_name.unwrap_or_else(|| format!("{}user", phone_digits)),
+        )
+    } else {
+        (format!("{}@galacha.me", phone_digits), format!("{}user", phone_digits))
+    };
 
     let webhook_url = format!(
         "{}/webhooks/payment",
         std::env::var("API_PUBLIC_URL").unwrap_or_else(|_| "https://api.galacha.me".to_string())
     );
 
-    // Create Snippe payment
     let frontend_url = std::env::var("FRONTEND_URL").unwrap_or_else(|_| "https://galacha.me".to_string());
     let client = reqwest::Client::new();
 
@@ -128,18 +143,16 @@ async fn purchase_sessions(
         "amount": amount,
         "currency": "TZS"
     });
-    // Card payments need redirect URLs
     if payment_type == "card" {
         details["redirect_url"] = serde_json::json!(format!("{}/upgrade?status=success", frontend_url));
         details["cancel_url"] = serde_json::json!(format!("{}/upgrade?status=cancelled", frontend_url));
     }
 
     let mut customer = serde_json::json!({
-        "firstname": fallback_name,
-        "lastname": "Galacha",
-        "email": fallback_email
+        "firstname": cust_firstname,
+        "lastname": "User",
+        "email": cust_email
     });
-    // Card payments need address fields
     if payment_type == "card" {
         customer["address"] = serde_json::json!("Tanzania");
         customer["city"] = serde_json::json!("Dar es Salaam");
