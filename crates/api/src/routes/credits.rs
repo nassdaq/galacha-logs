@@ -38,6 +38,8 @@ struct PurchaseRequest {
     sessions: i32,       // how many sessions to buy
     phone: String,       // mobile money phone number
     payment_type: Option<String>, // "mobile" | "card" | "dynamic-qr"
+    email: Option<String>,       // for card payments
+    name: Option<String>,        // for card payments
 }
 
 #[derive(Serialize)]
@@ -121,11 +123,15 @@ async fn purchase_sessions(
     let (user_email, user_name) = user_row.unwrap_or_default();
     let phone_digits = body.phone.chars().filter(|c| c.is_ascii_digit()).collect::<String>();
 
-    // Card: use real email/name. Mobile: use phone-based fallback
+    // Card: use provided email/name from form, fallback to DB, then phone-based
     let (cust_email, cust_firstname) = if payment_type == "card" {
         (
-            if user_email.is_empty() { format!("{}@galacha.me", phone_digits) } else { user_email },
-            user_name.unwrap_or_else(|| format!("{}user", phone_digits)),
+            body.email.clone()
+                .filter(|e| !e.is_empty())
+                .unwrap_or_else(|| if user_email.is_empty() { format!("{}@galacha.me", phone_digits) } else { user_email }),
+            body.name.clone()
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| user_name.unwrap_or_else(|| format!("{}user", phone_digits))),
         )
     } else {
         (format!("{}@galacha.me", phone_digits), format!("{}user", phone_digits))
