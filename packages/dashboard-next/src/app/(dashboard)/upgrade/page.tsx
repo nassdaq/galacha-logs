@@ -36,12 +36,12 @@ function calcPrice(sessions: number): number {
   return Math.round(sessions * getRate(sessions));
 }
 
-const QUICK = [250, 500, 1_000, 5_000, 10_000, 25_000, 50_000];
+const QUICK = [5_000, 10_000, 25_000, 50_000];
 
 export default function UpgradePage() {
   const [credits, setCredits] = useState<CreditsResponse | null>(null);
-  const [sessions, setSessions] = useState(1_000);
-  const [inputVal, setInputVal] = useState("1,000");
+  const [sessions, setSessions] = useState(5_000);
+  const [inputVal, setInputVal] = useState("5,000");
   const [phone, setPhone] = useState("");
   const [purchasing, setPurchasing] = useState(false);
   const [result, setResult] = useState<{
@@ -139,39 +139,41 @@ export default function UpgradePage() {
             How many sessions?
           </h3>
 
-          <div className="flex items-center gap-3 mb-4">
-            <input
-              type="text"
-              inputMode="numeric"
-              value={inputVal}
-              onChange={(e) => handleInputChange(e.target.value)}
-              className="flex-1 px-4 py-3 rounded-xl text-[22px] font-bold text-center outline-none"
-              style={{ ...mono, backgroundColor: "var(--t-well-bg)", color: "var(--t-text)", border: sessions > 0 && sessions < 250 ? "1px solid #e53e3e" : "1px solid var(--t-panel-border)" }}
-              placeholder="1,000"
-            />
-            <span className="text-[12px] shrink-0" style={{ color: "var(--t-text-faint)" }}>sessions</span>
-          </div>
+          <div className="max-w-[280px]">
+            <div className="flex items-center gap-2 mb-3">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={inputVal}
+                onChange={(e) => handleInputChange(e.target.value)}
+                className="w-[160px] px-3 py-2.5 rounded-xl text-[20px] font-bold text-center outline-none"
+                style={{ ...mono, backgroundColor: "var(--t-well-bg)", color: "var(--t-text)", border: sessions > 0 && sessions < 250 ? "1px solid #e53e3e" : "1px solid var(--t-panel-border)" }}
+                placeholder="5,000"
+              />
+              <span className="text-[12px]" style={{ color: "var(--t-text-faint)" }}>sessions</span>
+            </div>
 
-          {sessions > 0 && sessions < 250 && (
-            <p className="text-[11px] mb-3" style={{ color: "#e53e3e" }}>Minimum 250 sessions</p>
-          )}
+            {sessions > 0 && sessions < 250 && (
+              <p className="text-[11px] mb-2" style={{ color: "#e53e3e" }}>Minimum 250 sessions</p>
+            )}
 
-          {/* Quick picks */}
-          <div className="flex flex-wrap gap-1.5">
-            {QUICK.map((n) => (
-              <button
-                key={n}
-                onClick={() => handleQuick(n)}
-                className="px-3 py-1.5 rounded-lg text-[11px] font-medium transition-all duration-150"
-                style={{
-                  backgroundColor: sessions === n ? "rgba(167,139,250,0.12)" : "var(--t-well-bg)",
-                  color: sessions === n ? "var(--t-glow)" : "var(--t-text-muted)",
-                  border: sessions === n ? "1px solid var(--t-glow)" : "1px solid transparent",
-                }}
-              >
-                {n.toLocaleString()}
-              </button>
-            ))}
+            {/* Quick picks */}
+            <div className="flex gap-1.5">
+              {QUICK.map((n) => (
+                <button
+                  key={n}
+                  onClick={() => handleQuick(n)}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all duration-150"
+                  style={{
+                    backgroundColor: sessions === n ? "rgba(167,139,250,0.12)" : "var(--t-well-bg)",
+                    color: sessions === n ? "var(--t-glow)" : "var(--t-text-muted)",
+                    border: sessions === n ? "1px solid var(--t-glow)" : "1px solid transparent",
+                  }}
+                >
+                  {n >= 1000 ? `${n / 1000}K` : n}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
