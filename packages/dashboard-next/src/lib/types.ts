@@ -64,6 +64,19 @@ export interface ApiError {
   message?: string;
 }
 
+export interface AdminStats {
+  users: { total: number; this_month: number; github_users: number; email_users: number };
+  projects: { total: number; this_month: number };
+  sessions: { total: number; total_events: number; today: number; this_week: number; this_month: number };
+  storage: { total_segments: number; total_compressed_bytes: number };
+  credits: { total_used: number; users_at_limit: number };
+  top_projects: Array<{ name: string; owner_email: string; session_count: number; event_count: number }>;
+  recent_users: Array<{ id: string; email: string; display_name: string | null; plan: string; created_at: string; project_count: number; session_count: number }>;
+  sessions_per_day: Array<{ date: string; count: number }>;
+  geo_breakdown: Array<{ country: string; count: number }>;
+  device_breakdown: Array<{ device_type: string; count: number }>;
+}
+
 /** Discriminate rrweb events (numeric type) from custom events (string type) */
 export function isRrwebEvent(e: unknown): boolean {
   return typeof e === "object" && e !== null && typeof (e as Record<string, unknown>).type === "number";

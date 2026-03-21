@@ -5,6 +5,7 @@ import type {
   SessionsResponse,
   SessionDetail,
   CreditsResponse,
+  AdminStats,
 } from "./types";
 
 const API_BASE =
@@ -163,6 +164,11 @@ class ApiClient {
   // Credits
   async getCredits(): Promise<CreditsResponse> {
     return this.request<CreditsResponse>("/credits");
+  }
+
+  // Admin
+  async getAdminStats(): Promise<AdminStats> {
+    return this.request<AdminStats>("/admin/stats");
   }
 }
 

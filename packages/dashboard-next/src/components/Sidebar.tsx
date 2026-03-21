@@ -9,6 +9,7 @@ import {
   Play,
   Settings,
   LogOut,
+  Shield,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -18,6 +19,7 @@ const navItems = [
   { label: "Projects", href: "/projects", icon: FolderOpen },
   { label: "Sessions", href: "/sessions", icon: Play },
   { label: "Settings", href: "/settings", icon: Settings },
+  { label: "Admin", href: "/admin", icon: Shield },
 ];
 
 export default function Sidebar() {
