@@ -12,6 +12,8 @@ pub struct Config {
     pub github_client_secret: String,
     pub frontend_url: String,
     pub admin_user_id: String,
+    pub snippe_api_key: String,
+    pub snippe_webhook_secret: String,
 }
 
 impl Config {
@@ -40,6 +42,8 @@ impl Config {
             frontend_url: env::var("FRONTEND_URL")
                 .unwrap_or_else(|_| "http://localhost:4321".to_string()),
             admin_user_id: env::var("ADMIN_USER_ID").unwrap_or_default(),
+            snippe_api_key: env::var("SNIPPE_API_KEY").unwrap_or_default(),
+            snippe_webhook_secret: env::var("SNIPPE_WEBHOOK_SECRET").unwrap_or_default(),
         }
     }
 }

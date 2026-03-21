@@ -30,6 +30,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 dotenvy = "0.15"
 rand = "0.8"
 hex = "0.4"
+hmac = "0.12"
+sha2 = "0.10"
 maxminddb = { version = "0.24", features = ["mmap"] }
 reqwest = { version = "0.12", features = ["json"] }
 urlencoding = "2"
