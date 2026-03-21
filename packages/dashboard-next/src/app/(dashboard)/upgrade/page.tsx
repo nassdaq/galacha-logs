@@ -3,42 +3,56 @@
 import { useState, useEffect } from "react";
 import { api } from "@/lib/api";
 import type { CreditsResponse } from "@/lib/types";
-import { ArrowLeft, Zap, Check } from "lucide-react";
+import { ArrowLeft, Zap, Check, Mail } from "lucide-react";
 import Link from "next/link";
 
 const mono = { fontFamily: "Montserrat, system-ui, sans-serif" };
 
-const TIERS = [
-  { sessions: 1_000, label: "1,000", tier: "Starter", rate: 4, jp: "初" },
-  { sessions: 5_000, label: "5,000", tier: "Starter", rate: 4, jp: "初" },
-  { sessions: 10_000, label: "10,000", tier: "Growth", rate: 3, jp: "成" },
-  { sessions: 50_000, label: "50,000", tier: "Scale", rate: 2, jp: "拡" },
-];
-
-function calcPrice(sessions: number): number {
+function calcPrice(sessions: number): { total: number; breakdown: { tier: string; sessions: number; rate: number; subtotal: number }[] } {
+  const breakdown: { tier: string; sessions: number; rate: number; subtotal: number }[] = [];
   let remaining = sessions;
-  let total = 0;
-  const starter = Math.min(remaining, 8_000);
-  total += starter * 4;
-  remaining -= starter;
-  if (remaining <= 0) return total;
-  const growth = Math.min(remaining, 40_000);
-  total += growth * 3;
-  remaining -= growth;
-  if (remaining <= 0) return total;
-  total += remaining * 2;
-  return total;
+
+  // Starter: first 8,000 at TZS 4
+  if (remaining > 0) {
+    const n = Math.min(remaining, 8_000);
+    breakdown.push({ tier: "Starter", sessions: n, rate: 4, subtotal: n * 4 });
+    remaining -= n;
+  }
+
+  // Growth: next 40,000 at TZS 3
+  if (remaining > 0) {
+    const n = Math.min(remaining, 40_000);
+    breakdown.push({ tier: "Growth", sessions: n, rate: 3, subtotal: n * 3 });
+    remaining -= n;
+  }
+
+  // Scale: rest at TZS 2
+  if (remaining > 0) {
+    breakdown.push({ tier: "Scale", sessions: remaining, rate: 2, subtotal: remaining * 2 });
+  }
+
+  return { total: breakdown.reduce((s, b) => s + b.subtotal, 0), breakdown };
 }
+
+function getTierName(sessions: number): string {
+  if (sessions <= 8_000) return "Starter";
+  if (sessions <= 48_000) return "Growth";
+  return "Scale";
+}
+
+const QUICK = [500, 1_000, 5_000, 10_000, 25_000, 50_000];
 
 export default function UpgradePage() {
   const [credits, setCredits] = useState<CreditsResponse | null>(null);
-  const [selected, setSelected] = useState(1); // index into TIERS
+  const [sessions, setSessions] = useState(1_000);
+  const [inputVal, setInputVal] = useState("1,000");
   const [phone, setPhone] = useState("");
   const [purchasing, setPurchasing] = useState(false);
   const [result, setResult] = useState<{
     status: string;
     reference: string;
     amount: number;
+    sessions: number;
     payment_url?: string;
   } | null>(null);
   const [error, setError] = useState("");
@@ -47,11 +61,30 @@ export default function UpgradePage() {
     api.getCredits().then(setCredits).catch(() => {});
   }, []);
 
-  const tier = TIERS[selected];
-  const price = calcPrice(tier.sessions);
+  const isCustom = sessions > 99_999;
+  const { total, breakdown } = calcPrice(sessions);
+
+  const handleInputChange = (val: string) => {
+    const raw = val.replace(/[^0-9]/g, "");
+    const num = parseInt(raw) || 0;
+    setInputVal(num > 0 ? num.toLocaleString() : "");
+    setSessions(num);
+  };
+
+  const handleQuick = (n: number) => {
+    setSessions(n);
+    setInputVal(n.toLocaleString());
+  };
 
   const handlePurchase = async () => {
-    if (!phone || phone.length < 10) {
+    if (sessions < 500) {
+      setError("Minimum 500 sessions");
+      return;
+    }
+    if (sessions > 99_999) {
+      return; // custom — shouldn't reach here
+    }
+    if (!phone || phone.length < 9) {
       setError("Enter a valid phone number");
       return;
     }
@@ -60,7 +93,7 @@ export default function UpgradePage() {
     try {
       const formatted = phone.startsWith("+") ? phone : phone.startsWith("0") ? "+255" + phone.slice(1) : "+255" + phone;
       const resp = await api.purchaseSessions({
-        sessions: tier.sessions,
+        sessions,
         phone: formatted,
         payment_type: "mobile",
       });
@@ -68,6 +101,7 @@ export default function UpgradePage() {
         status: resp.status,
         reference: resp.reference,
         amount: resp.amount,
+        sessions,
         payment_url: resp.payment_url,
       });
     } catch (err) {
@@ -77,6 +111,7 @@ export default function UpgradePage() {
     }
   };
 
+  // ── Success screen ──
   if (result) {
     return (
       <div className="animate-fade-in flex flex-col items-center justify-center flex-1 min-h-0">
@@ -91,10 +126,13 @@ export default function UpgradePage() {
             Payment Initiated
           </h2>
           <p className="text-[13px] mb-1" style={{ color: "var(--t-text-muted)" }}>
-            Check your phone for the USSD prompt to confirm payment.
+            Check your phone for the USSD prompt to confirm.
+          </p>
+          <p className="text-[12px] mb-1" style={{ color: "var(--t-text)" }}>
+            {result.sessions.toLocaleString()} sessions · TZS {result.amount.toLocaleString()}
           </p>
           <p className="text-[11px] mb-6" style={{ color: "var(--t-text-faint)" }}>
-            TZS {result.amount.toLocaleString()} · Ref: {result.reference.slice(0, 8)}…
+            Ref: {result.reference.slice(0, 12)}…
           </p>
           {result.payment_url && (
             <a
@@ -143,7 +181,7 @@ export default function UpgradePage() {
       </div>
 
       <div className="flex flex-col gap-5 flex-1 min-h-0 overflow-y-auto pb-6">
-        {/* Tier selector */}
+        {/* Session count */}
         <div
           className="rounded-2xl p-6"
           style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
@@ -152,152 +190,194 @@ export default function UpgradePage() {
             className="text-[12px] font-medium uppercase tracking-wider mb-4"
             style={{ color: "var(--t-text-muted)" }}
           >
-            Select Package
+            How many sessions?
           </h3>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {TIERS.map((t, i) => {
-              const p = calcPrice(t.sessions);
-              const isSelected = i === selected;
-              return (
-                <button
-                  key={i}
-                  onClick={() => setSelected(i)}
-                  className="relative rounded-xl p-4 text-left transition-all duration-200"
-                  style={{
-                    backgroundColor: isSelected ? "rgba(167,139,250,0.08)" : "var(--t-well-bg)",
-                    border: isSelected ? "1px solid var(--t-glow)" : "1px solid transparent",
-                  }}
-                >
-                  <span
-                    className="absolute top-1.5 right-2 text-[20px] font-bold"
-                    style={{ fontFamily: "'Noto Serif JP',serif", color: isSelected ? "rgba(167,139,250,0.15)" : "rgba(167,139,250,0.06)" }}
-                  >
-                    {t.jp}
-                  </span>
-                  <p className="text-[10px] tracking-[.15em] uppercase mb-1" style={{ color: "var(--t-glow)" }}>
-                    {t.tier}
-                  </p>
-                  <p className="text-[18px] font-bold" style={{ ...mono, color: "var(--t-text)" }}>
-                    {t.label}
-                  </p>
-                  <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>
-                    sessions
-                  </p>
-                  <p className="text-[12px] font-medium mt-2" style={{ color: isSelected ? "var(--t-glow)" : "var(--t-text-muted)" }}>
-                    TZS {p.toLocaleString()}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Payment */}
-        <div
-          className="rounded-2xl p-6"
-          style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
-        >
-          <h3
-            className="text-[12px] font-medium uppercase tracking-wider mb-4"
-            style={{ color: "var(--t-text-muted)" }}
-          >
-            Pay via Mobile Money
-          </h3>
-
-          {/* Summary */}
-          <div
-            className="rounded-xl p-4 mb-4 flex items-center justify-between"
-            style={{ backgroundColor: "var(--t-well-bg)" }}
-          >
-            <div>
-              <p className="text-[14px] font-semibold" style={{ color: "var(--t-text)" }}>
-                {tier.label} sessions
-              </p>
-              <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>
-                TZS {tier.rate}/session · {tier.tier} tier
-              </p>
-            </div>
-            <p className="text-[20px] font-bold" style={{ ...mono, color: "var(--t-glow)" }}>
-              TZS {price.toLocaleString()}
-            </p>
+          {/* Number input */}
+          <div className="flex items-center gap-3 mb-4">
+            <input
+              type="text"
+              inputMode="numeric"
+              value={inputVal}
+              onChange={(e) => handleInputChange(e.target.value)}
+              className="flex-1 px-4 py-3 rounded-xl text-[22px] font-bold text-center outline-none"
+              style={{
+                ...mono,
+                backgroundColor: "var(--t-well-bg)",
+                color: "var(--t-text)",
+                border: sessions < 500 && sessions > 0 ? "1px solid #e53e3e" : "1px solid var(--t-panel-border)",
+              }}
+              placeholder="1,000"
+            />
+            <span className="text-[12px] shrink-0" style={{ color: "var(--t-text-faint)" }}>sessions</span>
           </div>
 
-          {/* Phone input */}
-          <div className="mb-4">
-            <label className="text-[11px] font-medium uppercase tracking-wider mb-1.5 block" style={{ color: "var(--t-text-faint)" }}>
-              Phone Number
-            </label>
-            <div className="flex gap-2">
-              <span
-                className="flex items-center px-3 rounded-lg text-[13px]"
-                style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text-muted)" }}
-              >
-                +255
-              </span>
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="7XXXXXXXX"
-                className="flex-1 px-3 py-2.5 rounded-lg text-[13px] outline-none"
-                style={{
-                  backgroundColor: "var(--t-well-bg)",
-                  color: "var(--t-text)",
-                  border: "1px solid var(--t-panel-border)",
-                }}
-              />
-            </div>
-            <p className="text-[10px] mt-1.5" style={{ color: "var(--t-text-faint)" }}>
-              Airtel Money, M-Pesa, Mixx by Yas, or Halotel
-            </p>
-          </div>
-
-          {error && (
-            <p className="text-[12px] mb-3" style={{ color: "#e53e3e" }}>{error}</p>
+          {sessions > 0 && sessions < 500 && (
+            <p className="text-[11px] mb-3" style={{ color: "#e53e3e" }}>Minimum 500 sessions</p>
           )}
 
-          <button
-            onClick={handlePurchase}
-            disabled={purchasing}
-            className="w-full py-3 rounded-xl text-[13px] font-semibold tracking-wide flex items-center justify-center gap-2 transition-all duration-200 disabled:opacity-50"
-            style={{
-              background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
-              color: "#fff",
-            }}
-          >
-            {purchasing ? (
-              <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-            ) : (
-              <Zap className="w-4 h-4" />
-            )}
-            {purchasing ? "Processing…" : `Pay TZS ${price.toLocaleString()}`}
-          </button>
+          {/* Quick picks */}
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK.map((n) => (
+              <button
+                key={n}
+                onClick={() => handleQuick(n)}
+                className="px-3 py-1.5 rounded-lg text-[11px] font-medium transition-all duration-150"
+                style={{
+                  backgroundColor: sessions === n ? "rgba(167,139,250,0.12)" : "var(--t-well-bg)",
+                  color: sessions === n ? "var(--t-glow)" : "var(--t-text-muted)",
+                  border: sessions === n ? "1px solid var(--t-glow)" : "1px solid transparent",
+                }}
+              >
+                {n.toLocaleString()}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Pricing info */}
+        {/* Price breakdown */}
+        {sessions >= 500 && !isCustom && (
+          <div
+            className="rounded-2xl p-6"
+            style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
+          >
+            <h3
+              className="text-[12px] font-medium uppercase tracking-wider mb-4"
+              style={{ color: "var(--t-text-muted)" }}
+            >
+              Price Breakdown
+            </h3>
+
+            <div className="space-y-2 mb-4">
+              {breakdown.map((b, i) => (
+                <div key={i} className="flex items-center justify-between text-[12px]">
+                  <div>
+                    <span style={{ color: "var(--t-text)" }}>{b.sessions.toLocaleString()} sessions</span>
+                    <span className="ml-2" style={{ color: "var(--t-text-faint)" }}>× TZS {b.rate}</span>
+                    <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded" style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-glow)" }}>
+                      {b.tier}
+                    </span>
+                  </div>
+                  <span style={{ color: "var(--t-text-muted)" }}>TZS {b.subtotal.toLocaleString()}</span>
+                </div>
+              ))}
+            </div>
+
+            <div
+              className="flex items-center justify-between rounded-xl px-4 py-3"
+              style={{ backgroundColor: "var(--t-well-bg)" }}
+            >
+              <span className="text-[13px] font-medium" style={{ color: "var(--t-text)" }}>Total</span>
+              <span className="text-[22px] font-bold" style={{ ...mono, color: "var(--t-glow)" }}>
+                TZS {total.toLocaleString()}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* 100K+ custom */}
+        {isCustom && (
+          <div
+            className="rounded-2xl p-6 text-center"
+            style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
+          >
+            <Mail className="w-8 h-8 mx-auto mb-3" style={{ color: "var(--t-glow)" }} />
+            <h3 className="text-[15px] font-semibold mb-2" style={{ color: "var(--t-text)" }}>
+              Enterprise Volume
+            </h3>
+            <p className="text-[12px] mb-4" style={{ color: "var(--t-text-muted)" }}>
+              100K+ sessions? We&apos;ll set up custom pricing for you.
+            </p>
+            <a
+              href="mailto:hello@galacha.me?subject=Enterprise%20Pricing&body=I%20need%20about%20100K%2B%20sessions%20per%20month"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-[12px] font-medium no-underline"
+              style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}
+            >
+              <Mail className="w-3.5 h-3.5" />
+              Contact Us
+            </a>
+          </div>
+        )}
+
+        {/* Payment — only if valid amount */}
+        {sessions >= 500 && !isCustom && (
+          <div
+            className="rounded-2xl p-6"
+            style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
+          >
+            <h3
+              className="text-[12px] font-medium uppercase tracking-wider mb-4"
+              style={{ color: "var(--t-text-muted)" }}
+            >
+              Pay via Mobile Money
+            </h3>
+
+            {/* Phone input */}
+            <div className="mb-4">
+              <label className="text-[11px] font-medium uppercase tracking-wider mb-1.5 block" style={{ color: "var(--t-text-faint)" }}>
+                Phone Number
+              </label>
+              <div className="flex gap-2">
+                <span
+                  className="flex items-center px-3 rounded-lg text-[13px]"
+                  style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text-muted)" }}
+                >
+                  +255
+                </span>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="7XXXXXXXX"
+                  className="flex-1 px-3 py-2.5 rounded-lg text-[13px] outline-none"
+                  style={{
+                    backgroundColor: "var(--t-well-bg)",
+                    color: "var(--t-text)",
+                    border: "1px solid var(--t-panel-border)",
+                  }}
+                />
+              </div>
+              <p className="text-[10px] mt-1.5" style={{ color: "var(--t-text-faint)" }}>
+                Airtel Money · M-Pesa · Mixx by Yas · Halotel
+              </p>
+            </div>
+
+            {error && (
+              <p className="text-[12px] mb-3" style={{ color: "#e53e3e" }}>{error}</p>
+            )}
+
+            <button
+              onClick={handlePurchase}
+              disabled={purchasing}
+              className="w-full py-3 rounded-xl text-[13px] font-semibold tracking-wide flex items-center justify-center gap-2 transition-all duration-200 disabled:opacity-50"
+              style={{
+                background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
+                color: "#fff",
+              }}
+            >
+              {purchasing ? (
+                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              ) : (
+                <Zap className="w-4 h-4" />
+              )}
+              {purchasing ? "Processing…" : `Pay TZS ${total.toLocaleString()}`}
+            </button>
+          </div>
+        )}
+
+        {/* Tier reference */}
         <div
-          className="rounded-2xl p-6"
+          className="rounded-2xl p-5"
           style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
         >
-          <h3
-            className="text-[12px] font-medium uppercase tracking-wider mb-3"
-            style={{ color: "var(--t-text-muted)" }}
-          >
-            How Pricing Works
-          </h3>
-          <div className="space-y-2 text-[12px]" style={{ color: "var(--t-text-muted)" }}>
-            <p>First <strong style={{ color: "var(--t-text)" }}>2,000</strong> sessions each month are free.</p>
-            <p>Purchased sessions are added to your monthly limit instantly.</p>
-            <p>Unused purchased sessions carry over until month reset.</p>
-          </div>
-          <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+          <div className="grid grid-cols-4 gap-2 text-center">
             {[
-              { range: "2K–10K", rate: "TZS 4", tier: "Starter" },
-              { range: "10K–50K", rate: "TZS 3", tier: "Growth" },
-              { range: "50K+", rate: "TZS 2", tier: "Scale" },
+              { range: "0 – 2K", rate: "Free", label: "Free" },
+              { range: "2K – 10K", rate: "TZS 4", label: "Starter" },
+              { range: "10K – 50K", rate: "TZS 3", label: "Growth" },
+              { range: "50K – 100K", rate: "TZS 2", label: "Scale" },
             ].map((t) => (
-              <div key={t.tier} className="rounded-lg py-2 px-1" style={{ backgroundColor: "var(--t-well-bg)" }}>
+              <div key={t.label} className="rounded-lg py-2" style={{ backgroundColor: "var(--t-well-bg)" }}>
                 <p className="text-[13px] font-semibold" style={{ color: "var(--t-text)" }}>{t.rate}</p>
                 <p className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>{t.range}</p>
               </div>

@@ -233,77 +233,32 @@ export default function LandingPage() {
             <p className="text-[.82rem] mt-3" style={{ color: T.muted }}>Pay only for what you use. Start free.</p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" data-r>
-            {/* Free */}
-            <div
-              className="relative rounded-xl p-5 overflow-hidden transition-all duration-400"
-              style={{ background: `${T.s1}80`, backdropFilter: "blur(20px)", border: `1px solid ${T.glow}15` }}
-            >
-              <span className="absolute top-2 right-3" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "2.2rem", color: `${T.glow}08` }}>無</span>
-              <p className="text-[.65rem] tracking-[.2em] uppercase mb-1" style={{ color: T.glow }}>Free</p>
-              <p className="text-[1.6rem] font-bold mb-1" style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}>
-                TZS 0
-              </p>
-              <p className="text-[.72rem] leading-relaxed" style={{ color: T.muted }}>
-                2,000 sessions/mo
-              </p>
-              <p className="text-[.65rem] mt-2" style={{ color: T.faint }}>No credit card needed</p>
-            </div>
-
-            {/* Starter */}
-            <div
-              className="relative rounded-xl p-5 overflow-hidden transition-all duration-400"
-              style={{ background: `${T.s1}80`, backdropFilter: "blur(20px)", border: `1px solid ${T.glow}06` }}
-              onMouseEnter={(e) => { e.currentTarget.style.borderColor = `${T.glow}15`; }}
-              onMouseLeave={(e) => { e.currentTarget.style.borderColor = `${T.glow}06`; }}
-            >
-              <span className="absolute top-2 right-3" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "2.2rem", color: `${T.glow}08` }}>初</span>
-              <p className="text-[.65rem] tracking-[.2em] uppercase mb-1" style={{ color: T.glow }}>Starter</p>
-              <p className="text-[1.6rem] font-bold mb-1" style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}>
-                TZS 4<span className="text-[.7rem] font-normal" style={{ color: T.muted }}>/session</span>
-              </p>
-              <p className="text-[.72rem] leading-relaxed" style={{ color: T.muted }}>
-                2,001 – 10,000
-              </p>
-              <p className="text-[.65rem] mt-2" style={{ color: T.faint }}>Up to 10K sessions/mo</p>
-            </div>
-
-            {/* Growth */}
-            <div
-              className="relative rounded-xl p-5 overflow-hidden transition-all duration-400"
-              style={{ background: `${T.s1}80`, backdropFilter: "blur(20px)", border: `1px solid ${T.glow}06` }}
-              onMouseEnter={(e) => { e.currentTarget.style.borderColor = `${T.glow}15`; }}
-              onMouseLeave={(e) => { e.currentTarget.style.borderColor = `${T.glow}06`; }}
-            >
-              <span className="absolute top-2 right-3" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "2.2rem", color: `${T.glow}08` }}>成</span>
-              <p className="text-[.65rem] tracking-[.2em] uppercase mb-1" style={{ color: T.glow }}>Growth</p>
-              <p className="text-[1.6rem] font-bold mb-1" style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}>
-                TZS 3<span className="text-[.7rem] font-normal" style={{ color: T.muted }}>/session</span>
-              </p>
-              <p className="text-[.72rem] leading-relaxed" style={{ color: T.muted }}>
-                10,001 – 50,000
-              </p>
-              <p className="text-[.65rem] mt-2" style={{ color: T.faint }}>Up to 50K sessions/mo</p>
-            </div>
-
-            {/* Scale */}
-            <div
-              className="relative rounded-xl p-5 overflow-hidden transition-all duration-400"
-              style={{ background: `${T.s1}80`, backdropFilter: "blur(20px)", border: `1px solid ${T.glow}06` }}
-              onMouseEnter={(e) => { e.currentTarget.style.borderColor = `${T.glow}15`; }}
-              onMouseLeave={(e) => { e.currentTarget.style.borderColor = `${T.glow}06`; }}
-            >
-              <span className="absolute top-2 right-3" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "2.2rem", color: `${T.glow}08` }}>拡</span>
-              <p className="text-[.65rem] tracking-[.2em] uppercase mb-1" style={{ color: T.glow }}>Scale</p>
-              <p className="text-[1.6rem] font-bold mb-1" style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}>
-                TZS 2<span className="text-[.7rem] font-normal" style={{ color: T.muted }}>/session</span>
-              </p>
-              <p className="text-[.72rem] leading-relaxed" style={{ color: T.muted }}>
-                50,001+
-              </p>
-              <p className="text-[.65rem] mt-2" style={{ color: T.faint }}>Unlimited sessions</p>
-            </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3" data-r>
+            {[
+              { jp: "無", tier: "Free", price: "TZS 0", sub: "2,000 sessions/mo", note: "No card needed", highlight: true },
+              { jp: "初", tier: "Starter", price: "TZS 4", sub: "2,001 – 10,000", note: "per session", highlight: false },
+              { jp: "成", tier: "Growth", price: "TZS 3", sub: "10,001 – 50,000", note: "per session", highlight: false },
+              { jp: "拡", tier: "Scale", price: "TZS 2", sub: "50,001 – 100,000", note: "per session", highlight: false },
+              { jp: "企", tier: "Enterprise", price: "Custom", sub: "100,000+", note: "Contact us", highlight: false },
+            ].map((t) => (
+              <div
+                key={t.tier}
+                className="relative rounded-xl p-5 overflow-hidden transition-all duration-400"
+                style={{ background: `${T.s1}80`, backdropFilter: "blur(20px)", border: `1px solid ${t.highlight ? T.glow + "15" : T.glow + "06"}` }}
+                onMouseEnter={(e) => { e.currentTarget.style.borderColor = `${T.glow}15`; }}
+                onMouseLeave={(e) => { e.currentTarget.style.borderColor = t.highlight ? `${T.glow}15` : `${T.glow}06`; }}
+              >
+                <span className="absolute top-2 right-3" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "2.2rem", color: `${T.glow}08` }}>{t.jp}</span>
+                <p className="text-[.65rem] tracking-[.2em] uppercase mb-1" style={{ color: T.glow }}>{t.tier}</p>
+                <p className="text-[1.4rem] font-bold mb-1" style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}>{t.price}</p>
+                <p className="text-[.72rem] leading-relaxed" style={{ color: T.muted }}>{t.sub}</p>
+                <p className="text-[.6rem] mt-2" style={{ color: T.faint }}>{t.note}</p>
+              </div>
+            ))}
           </div>
+          <p className="text-center text-[.72rem] mt-5" data-r style={{ color: T.muted }}>
+            Choose any amount from 500+. The more you buy, the less you pay.
+          </p>
         </section>
 
         {/* ── CTA ── */}
