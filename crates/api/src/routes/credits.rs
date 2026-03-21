@@ -161,8 +161,8 @@ async fn purchase_sessions(
     });
     if payment_type == "card" {
         customer["address"] = serde_json::json!("Tanzania");
-        customer["city"] = serde_json::json!("Dar es Salaam");
-        customer["state"] = serde_json::json!("DSM");
+        customer["city"] = serde_json::json!("Tanzania");
+        customer["state"] = serde_json::json!("TZ");
         customer["postcode"] = serde_json::json!("00000");
         customer["country"] = serde_json::json!("TZ");
     }
