@@ -124,11 +124,15 @@ async fn purchase_sessions(
     // Create Snippe payment
     let client = reqwest::Client::new();
     let snippe_body = serde_json::json!({
-        "amount": amount,
-        "currency": "TZS",
+        "amount": {
+            "value": amount,
+            "currency": "TZS"
+        },
         "payment_type": payment_type,
-        "phone": body.phone,
-        "email": user_email.unwrap_or_default(),
+        "customer": {
+            "phone": body.phone,
+            "email": user_email.unwrap_or_default()
+        },
         "webhook_url": webhook_url,
         "metadata": {
             "user_id": auth.user_id.to_string(),
@@ -151,7 +155,12 @@ async fn purchase_sessions(
         let status = resp.status();
         let error_text = resp.text().await.unwrap_or_default();
         tracing::error!("Snippe API error {}: {}", status, error_text);
-        return Err(AppError::Internal(format!("Payment provider error: {}", status)));
+        // Parse Snippe error message for user
+        let msg = serde_json::from_str::<serde_json::Value>(&error_text)
+            .ok()
+            .and_then(|v| v["message"].as_str().map(|s| s.to_string()))
+            .unwrap_or_else(|| format!("Payment failed ({})", status));
+        return Err(AppError::BadRequest(msg));
     }
 
     let snippe_resp: serde_json::Value = resp
