@@ -56,4 +56,10 @@ impl StorageBackend for LocalStorage {
                 _ => AppError::Internal(format!("Failed to read file: {}", e)),
             })
     }
+
+    async fn delete_segment(&self, path: &str) -> Result<(), AppError> {
+        let full_path = self.full_path(path);
+        let _ = fs::remove_file(&full_path).await; // ignore if already gone
+        Ok(())
+    }
 }

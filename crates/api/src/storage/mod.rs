@@ -13,4 +13,9 @@ pub trait StorageBackend: Send + Sync {
         &self,
         path: &str,
     ) -> impl std::future::Future<Output = Result<Vec<u8>, AppError>> + Send;
+
+    fn delete_segment(
+        &self,
+        path: &str,
+    ) -> impl std::future::Future<Output = Result<(), AppError>> + Send;
 }
