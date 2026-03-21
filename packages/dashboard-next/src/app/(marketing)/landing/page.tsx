@@ -165,7 +165,7 @@ export default function LandingPage() {
           </div>
 
           <div className="relative z-[2] flex gap-12 mt-16" style={{ animation: "fu .6s .34s ease both" }}>
-            {[["200", "無料"], ["<50ms", "遅延"], ["∞", "保持"]].map(([n, l]) => (
+            {[["2,000", "無料"], ["<50ms", "遅延"], ["∞", "保持"]].map(([n, l]) => (
               <div key={l} className="text-center">
                 <span className="block text-[1.8rem] font-bold" style={{ fontFamily: "'Noto Serif JP',serif", color: T.glow, textShadow: `0 0 18px ${T.glow}20` }}>{n}</span>
                 <span className="text-[.58rem] tracking-[.2em] uppercase" style={{ color: T.faint }}>{l}</span>
@@ -230,7 +230,7 @@ export default function LandingPage() {
           <h2 data-r className="relative z-[2]" style={{ fontFamily: "'Noto Serif JP',serif", fontSize: "clamp(1.8rem,5vw,3.2rem)", fontWeight: 900, color: T.text }}>
             見<span style={{ color: T.glow }}>る</span>
           </h2>
-          <p data-r className="relative z-[2] text-[.82rem] mt-3 mb-8" style={{ color: T.faint }}>200 sessions/month free. No card.</p>
+          <p data-r className="relative z-[2] text-[.82rem] mt-3 mb-8" style={{ color: T.faint }}>2,000 sessions/month free. No card.</p>
           <Link href="/register" data-r className="relative z-[2] inline-block px-9 py-3 rounded-xl text-[.82rem] font-semibold tracking-[.06em] no-underline transition-all duration-300" style={{ background: `linear-gradient(135deg,${T.deep},${T.glow})`, color: "#fff", boxShadow: `0 4px 30px ${T.deep}45` }} onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-2px)"; }} onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; }}>
             始める — Start Free
           </Link>
@@ -241,7 +241,7 @@ export default function LandingPage() {
           <div className="inline-flex items-center justify-center w-8 h-8 rounded-lg mb-2.5" style={{ background: `linear-gradient(135deg,${T.deep}40,${T.glow}30)`, border: `1px solid ${T.glow}15` }}>
             <span style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, color: T.glow, fontSize: ".9rem" }}>ガ</span>
           </div>
-          <p className="text-[.65rem] tracking-[.05em]" style={{ color: T.faint }}>Galacha Logs — Dar es Salaam</p>
+          <p className="text-[.65rem] tracking-[.05em]" style={{ color: T.faint }}>Galacha Logs — Tanzania</p>
         </footer>
       </div>
     </>
