@@ -11,7 +11,7 @@ import {
   LogOut,
   Shield,
 } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import ThemeToggle from "@/components/ThemeToggle";
 
 const navItems = [
@@ -25,9 +25,12 @@ const navItems = [
 export default function Sidebar() {
   const pathname = usePathname();
   const user = typeof window !== "undefined" ? getUser() : null;
-  const initials = user?.email
-    ? user.email.slice(0, 2).toUpperCase()
-    : "GL";
+  const initials = user?.name
+    ? user.name.split(" ").map((w) => w[0]).join("").toUpperCase().slice(0, 2)
+    : user?.email
+      ? user.email.slice(0, 2).toUpperCase()
+      : "GL";
+  const avatarUrl = user?.avatar_url;
 
   return (
     <>
@@ -121,6 +124,9 @@ export default function Sidebar() {
           </button>
 
           <Avatar className="w-8 h-8">
+            {avatarUrl && (
+              <AvatarImage src={avatarUrl} alt={user?.name || "avatar"} />
+            )}
             <AvatarFallback
               className="text-[10px] font-medium"
               style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text-muted)" }}
