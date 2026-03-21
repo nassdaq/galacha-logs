@@ -375,7 +375,7 @@ async fn cleanup_zombie_sessions(
     if !zombie_ids.is_empty() {
         // Delete storage files for these sessions
         let seg_paths: Vec<(String,)> = sqlx::query_as(
-            "SELECT storage_path FROM segments WHERE session_id = ANY($1)"
+            "SELECT storage_path FROM session_segments WHERE session_id = ANY($1)"
         )
         .bind(&zombie_ids)
         .fetch_all(&state.pool)
@@ -386,7 +386,7 @@ async fn cleanup_zombie_sessions(
         }
 
         // Delete segments
-        sqlx::query("DELETE FROM segments WHERE session_id = ANY($1)")
+        sqlx::query("DELETE FROM session_segments WHERE session_id = ANY($1)")
             .bind(&zombie_ids)
             .execute(&state.pool)
             .await?;
