@@ -12,28 +12,25 @@ import {
   HardDrive,
   AlertTriangle,
   ShieldAlert,
-  Coins,
 } from "lucide-react";
 
 /* ─── Helpers ─── */
 
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const k = 1024;
-  const sizes = ["B", "KB", "MB", "GB", "TB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${(bytes / Math.pow(k, i)).toFixed(1)} ${sizes[i]}`;
+function fmtBytes(b: number): string {
+  if (b === 0) return "0 B";
+  const k = 1024, s = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.floor(Math.log(b) / Math.log(k));
+  return `${(b / Math.pow(k, i)).toFixed(1)} ${s[i]}`;
 }
 
-function formatNumber(n: number): string {
+function fmtNum(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
   return n.toLocaleString();
 }
 
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+function fmtDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 function shortDate(iso: string): string {
@@ -41,147 +38,74 @@ function shortDate(iso: string): string {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-const montserrat: React.CSSProperties = { fontFamily: "Montserrat, sans-serif" };
-const notoSerif: React.CSSProperties = { fontFamily: "'Noto Serif JP', serif" };
+const mono: React.CSSProperties = { fontFamily: "Montserrat, sans-serif" };
 
-const glassCard: React.CSSProperties = {
+const card: React.CSSProperties = {
   backgroundColor: "var(--t-panel-bg)",
   border: "1px solid var(--t-panel-border)",
-  backdropFilter: "blur(12px)",
 };
 
-/* ─── Skeleton helpers ─── */
+/* ─── Skeleton ─── */
 
-function Skeleton({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
-  return (
-    <div
-      className={`animate-pulse rounded ${className}`}
-      style={{ backgroundColor: "var(--t-skeleton)", ...style }}
-    />
-  );
+function Sk({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
+  return <div className={`animate-pulse rounded ${className}`} style={{ backgroundColor: "var(--t-skeleton)", ...style }} />;
 }
 
-function StatSkeleton() {
+/* ─── Charts ─── */
+
+function BarChart({ data }: { data: AdminStats["sessions_per_day"] }) {
+  const max = Math.max(...data.map((d) => d.count), 1);
+  const W = 600, H = 120;
   return (
-    <div className="rounded-2xl p-5" style={glassCard}>
-      <div className="flex items-center gap-3 mb-3">
-        <Skeleton className="w-10 h-10 rounded-xl" />
-        <Skeleton className="h-3 w-20 rounded" />
-      </div>
-      <Skeleton className="h-8 w-24 rounded mb-1" />
-      <Skeleton className="h-3 w-16 rounded" />
-    </div>
-  );
-}
-
-/* ─── SVG Charts (inline) ─── */
-
-function SessionsBarChart({ data }: { data: AdminStats["sessions_per_day"] }) {
-  const maxCount = Math.max(...data.map((d) => d.count), 1);
-  const barWidth = 100 / data.length;
-  const chartH = 160;
-  const chartW = 600;
-
-  return (
-    <svg viewBox={`0 0 ${chartW} ${chartH + 28}`} className="w-full" preserveAspectRatio="none">
+    <svg viewBox={`0 0 ${W} ${H + 20}`} className="w-full" preserveAspectRatio="none">
       <defs>
-        <linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="var(--t-gradient-from)" stopOpacity="0.9" />
-          <stop offset="100%" stopColor="var(--t-gradient-to)" stopOpacity="0.6" />
+          <stop offset="100%" stopColor="var(--t-gradient-to)" stopOpacity="0.5" />
         </linearGradient>
       </defs>
       {data.map((d, i) => {
-        const h = (d.count / maxCount) * chartH;
-        const x = i * (chartW / data.length) + 1;
-        const w = chartW / data.length - 2;
+        const h = (d.count / max) * H;
+        const x = i * (W / data.length) + 1;
+        const w = W / data.length - 2;
         return (
           <g key={i}>
-            <rect
-              x={x}
-              y={chartH - h}
-              width={Math.max(w, 1)}
-              height={h}
-              rx={2}
-              fill="url(#barGrad)"
-              className="transition-all duration-300"
-            />
-            {/* x-axis label every 5th day */}
-            {i % 5 === 0 && (
-              <text
-                x={x + w / 2}
-                y={chartH + 14}
-                textAnchor="middle"
-                fontSize="9"
-                fill="var(--t-text-faint)"
-              >
+            <rect x={x} y={H - h} width={Math.max(w, 1)} height={h} rx={2} fill="url(#bg)" />
+            {i % 7 === 0 && (
+              <text x={x + w / 2} y={H + 12} textAnchor="middle" fontSize="8" fill="var(--t-text-faint)">
                 {shortDate(d.date)}
               </text>
             )}
           </g>
         );
       })}
-      {/* baseline */}
-      <line x1="0" y1={chartH} x2={chartW} y2={chartH} stroke="var(--t-separator)" strokeWidth="1" />
+      <line x1="0" y1={H} x2={W} y2={H} stroke="var(--t-separator)" strokeWidth="1" />
     </svg>
   );
 }
 
-function DonutChart({ data }: { data: AdminStats["device_breakdown"] }) {
+function Donut({ data }: { data: AdminStats["device_breakdown"] }) {
   const total = data.reduce((s, d) => s + d.count, 0) || 1;
-  const colors = ["#a855f7", "#3b82f6", "#22c55e", "#f59e0b", "#ef4444"];
-  const size = 120;
-  const stroke = 20;
-  const radius = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
-
-  let offset = 0;
-
+  const colors = ["#a855f7", "#3b82f6", "#22c55e", "#f59e0b"];
+  const r = 36, sw = 10, sz = (r + sw) * 2;
+  const circ = 2 * Math.PI * r;
+  let off = 0;
   return (
-    <div className="flex items-center gap-6">
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+    <div className="flex items-center gap-4">
+      <svg width={sz} height={sz} viewBox={`0 0 ${sz} ${sz}`} className="shrink-0">
         {data.map((d, i) => {
-          const pct = d.count / total;
-          const dashLen = pct * circumference;
-          const dashOff = -offset;
-          offset += dashLen;
-          return (
-            <circle
-              key={i}
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              fill="none"
-              stroke={colors[i % colors.length]}
-              strokeWidth={stroke}
-              strokeDasharray={`${dashLen} ${circumference - dashLen}`}
-              strokeDashoffset={dashOff}
-              transform={`rotate(-90 ${size / 2} ${size / 2})`}
-              className="transition-all duration-500"
-            />
-          );
+          const len = (d.count / total) * circ;
+          const o = -off; off += len;
+          return <circle key={i} cx={sz/2} cy={sz/2} r={r} fill="none" stroke={colors[i%colors.length]} strokeWidth={sw} strokeDasharray={`${len} ${circ-len}`} strokeDashoffset={o} transform={`rotate(-90 ${sz/2} ${sz/2})`} />;
         })}
-        <text
-          x={size / 2}
-          y={size / 2}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fontSize="16"
-          fontWeight="700"
-          fill="var(--t-text)"
-          style={montserrat}
-        >
-          {total.toLocaleString()}
-        </text>
+        <text x={sz/2} y={sz/2} textAnchor="middle" dominantBaseline="central" fontSize="13" fontWeight="700" fill="var(--t-text)" style={mono}>{total}</text>
       </svg>
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1.5">
         {data.map((d, i) => (
-          <div key={i} className="flex items-center gap-2 text-[12px]">
-            <div
-              className="w-3 h-3 rounded-sm shrink-0"
-              style={{ backgroundColor: colors[i % colors.length] }}
-            />
+          <div key={i} className="flex items-center gap-1.5 text-[11px]">
+            <div className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: colors[i%colors.length] }} />
             <span style={{ color: "var(--t-text-muted)" }}>{d.device_type}</span>
-            <span style={{ ...montserrat, color: "var(--t-text)" }}>{d.count}</span>
+            <span style={{ ...mono, color: "var(--t-text)" }}>{d.count}</span>
           </div>
         ))}
       </div>
@@ -189,50 +113,31 @@ function DonutChart({ data }: { data: AdminStats["device_breakdown"] }) {
   );
 }
 
-/* ─── Main Page ─── */
+/* ─── Main ─── */
 
 export default function AdminPage() {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    api
-      .getAdminStats()
-      .then((data) => {
-        setStats(data);
-        setLoading(false);
-        requestAnimationFrame(() => setVisible(true));
-      })
-      .catch((err: Error) => {
-        const msg = err.message || "";
-        if (msg.includes("401") || msg.includes("403") || msg.includes("Unauthorized")) {
-          setError("admin_denied");
-        } else {
-          setError(msg);
-        }
+    api.getAdminStats()
+      .then((d) => { setStats(d); setLoading(false); })
+      .catch((e: Error) => {
+        const m = e.message || "";
+        setError(m.includes("401") || m.includes("403") || m.includes("Unauthorized") ? "denied" : m);
         setLoading(false);
       });
   }, []);
 
-  const geoMax = useMemo(
-    () => (stats ? Math.max(...stats.geo_breakdown.map((g) => g.count), 1) : 1),
-    [stats],
-  );
+  const geoMax = useMemo(() => stats ? Math.max(...stats.geo_breakdown.map((g) => g.count), 1) : 1, [stats]);
 
-  /* ── Error: access denied ── */
-  if (error === "admin_denied") {
+  if (error === "denied") {
     return (
       <div className="flex-1 flex items-center justify-center">
         <div className="text-center">
-          <ShieldAlert className="w-14 h-14 mx-auto mb-4" style={{ color: "var(--t-text-faint)" }} />
-          <h2 className="text-lg font-semibold mb-1" style={{ color: "var(--t-text)" }}>
-            Admin access required
-          </h2>
-          <p className="text-sm" style={{ color: "var(--t-text-muted)" }}>
-            You do not have permission to view this page.
-          </p>
+          <ShieldAlert className="w-12 h-12 mx-auto mb-3" style={{ color: "var(--t-text-faint)" }} />
+          <p className="text-sm" style={{ color: "var(--t-text-muted)" }}>Admin access required.</p>
         </div>
       </div>
     );
@@ -242,442 +147,159 @@ export default function AdminPage() {
     return (
       <div className="flex-1 flex items-center justify-center">
         <div className="text-center">
-          <AlertTriangle className="w-14 h-14 mx-auto mb-4" style={{ color: "#ef4444" }} />
-          <h2 className="text-lg font-semibold mb-1" style={{ color: "var(--t-text)" }}>
-            Failed to load admin data
-          </h2>
+          <AlertTriangle className="w-12 h-12 mx-auto mb-3" style={{ color: "#ef4444" }} />
           <p className="text-sm" style={{ color: "var(--t-text-muted)" }}>{error}</p>
         </div>
       </div>
     );
   }
 
-  const statItems = stats
-    ? [
-        {
-          label: "Total Users",
-          value: formatNumber(stats.users.total),
-          sub: `+${stats.users.this_month} this month`,
-          icon: Users,
-          color: "#a855f7",
-          bg: "rgba(168,85,247,0.12)",
-        },
-        {
-          label: "Total Projects",
-          value: formatNumber(stats.projects.total),
-          sub: `+${stats.projects.this_month} this month`,
-          icon: FolderOpen,
-          color: "#3b82f6",
-          bg: "rgba(59,130,246,0.12)",
-        },
-        {
-          label: "Total Sessions",
-          value: formatNumber(stats.sessions.total),
-          sub: `${stats.sessions.today} today`,
-          icon: Play,
-          color: "#22c55e",
-          bg: "rgba(34,197,94,0.12)",
-        },
-        {
-          label: "Total Events",
-          value: formatNumber(stats.sessions.total_events),
-          sub: `${formatNumber(stats.sessions.this_week)} this week`,
-          icon: Zap,
-          color: "#f59e0b",
-          bg: "rgba(245,158,11,0.12)",
-        },
-        {
-          label: "Storage Used",
-          value: formatBytes(stats.storage.total_compressed_bytes),
-          sub: `${formatNumber(stats.storage.total_segments)} segments`,
-          icon: HardDrive,
-          color: "#ef4444",
-          bg: "rgba(239,68,68,0.12)",
-        },
-      ]
-    : [];
+  const s = stats;
 
   return (
-    <div
-      className="flex flex-col pb-8"
-      style={{
-        opacity: loading ? 1 : visible ? 1 : 0,
-        transform: loading ? "none" : visible ? "translateY(0)" : "translateY(12px)",
-        transition: "opacity 0.5s ease, transform 0.5s ease",
-      }}
-    >
-      {/* ═══ Header ═══ */}
-      <div className="flex items-center gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1
-              className="text-2xl md:text-3xl font-bold"
-              style={{ ...notoSerif, color: "var(--t-text)" }}
-            >
-              管理者
-            </h1>
-            <span
-              className="text-[10px] font-bold tracking-widest uppercase px-2.5 py-1 rounded-full"
-              style={{
-                background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
-                color: "#fff",
-              }}
-            >
-              ADMIN
-            </span>
-          </div>
-          <p className="text-[13px] mt-0.5" style={{ color: "var(--t-text-muted)" }}>
-            System Administration
-          </p>
-        </div>
-      </div>
-
-      {/* ═══ Stats Grid ═══ */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4 mb-6">
-        {loading
-          ? Array.from({ length: 5 }).map((_, i) => <StatSkeleton key={i} />)
-          : statItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.label}
-                  className="rounded-2xl p-4 md:p-5 transition-all duration-200"
-                  style={glassCard}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = item.color;
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = "var(--t-panel-border)";
-                  }}
-                >
-                  <div className="flex items-center gap-3 mb-3">
-                    <div
-                      className="w-10 h-10 rounded-xl flex items-center justify-center"
-                      style={{ backgroundColor: item.bg }}
-                    >
-                      <Icon className="w-[18px] h-[18px]" style={{ color: item.color }} />
-                    </div>
-                    <span
-                      className="text-[11px] font-medium uppercase tracking-wider"
-                      style={{ color: "var(--t-text-muted)" }}
-                    >
-                      {item.label}
-                    </span>
-                  </div>
-                  <p
-                    className="text-2xl md:text-3xl font-bold"
-                    style={{ ...montserrat, color: "var(--t-text)" }}
-                  >
-                    {item.value}
-                  </p>
-                  <p className="text-[11px] mt-1" style={{ color: "var(--t-text-faint)" }}>
-                    {item.sub}
-                  </p>
-                </div>
-              );
-            })}
-      </div>
-
-      {/* ═══ Two-column body ═══ */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5">
-        {/* ── Left column ── */}
-        <div className="lg:col-span-7 flex flex-col gap-4 md:gap-5 min-h-0">
-          {/* Sessions Trend */}
-          <div className="rounded-2xl p-5" style={glassCard}>
-            <h3
-              className="text-base font-semibold mb-1"
-              style={{ ...notoSerif, color: "var(--t-text)" }}
-            >
-              セッション推移
-            </h3>
-            <p className="text-[11px] mb-4" style={{ color: "var(--t-text-faint)" }}>
-              Session Trend (last 30 days)
-            </p>
-            {loading ? (
-              <Skeleton className="w-full rounded-lg" style={{ height: 188 }} />
-            ) : stats ? (
-              <SessionsBarChart data={stats.sessions_per_day} />
-            ) : null}
-          </div>
-
-          {/* Top Projects */}
-          <div className="rounded-2xl p-5 flex-1 min-h-0" style={glassCard}>
-            <h3
-              className="text-base font-semibold mb-4"
-              style={{ ...notoSerif, color: "var(--t-text)" }}
-            >
-              トッププロジェクト
-            </h3>
-            {loading ? (
-              <div className="space-y-3">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <div key={i} className="flex items-center gap-3 animate-pulse">
-                    <Skeleton className="w-7 h-7 rounded-lg" />
-                    <Skeleton className="h-3 flex-1 rounded" />
-                    <Skeleton className="h-3 w-16 rounded" />
-                  </div>
-                ))}
-              </div>
-            ) : stats ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-[12px]">
-                  <thead>
-                    <tr style={{ color: "var(--t-text-faint)" }}>
-                      <th className="text-left pb-3 font-medium">#</th>
-                      <th className="text-left pb-3 font-medium">Project</th>
-                      <th className="text-left pb-3 font-medium hidden md:table-cell">Owner</th>
-                      <th className="text-right pb-3 font-medium">Sessions</th>
-                      <th className="text-right pb-3 font-medium">Events</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {stats.top_projects.map((p, i) => (
-                      <tr
-                        key={i}
-                        className="transition-colors duration-150"
-                        style={{ borderBottom: "1px solid var(--t-separator)" }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.backgroundColor = "var(--t-hover)";
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.backgroundColor = "transparent";
-                        }}
-                      >
-                        <td className="py-2.5">
-                          <span
-                            className="inline-flex items-center justify-center w-6 h-6 rounded-md text-[10px] font-bold"
-                            style={{
-                              background:
-                                "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
-                              color: "#fff",
-                              ...montserrat,
-                            }}
-                          >
-                            {i + 1}
-                          </span>
-                        </td>
-                        <td className="py-2.5 font-medium" style={{ color: "var(--t-text)" }}>
-                          {p.name}
-                        </td>
-                        <td
-                          className="py-2.5 hidden md:table-cell"
-                          style={{ color: "var(--t-text-muted)" }}
-                        >
-                          {p.owner_email}
-                        </td>
-                        <td
-                          className="py-2.5 text-right"
-                          style={{ ...montserrat, color: "var(--t-text)" }}
-                        >
-                          {p.session_count.toLocaleString()}
-                        </td>
-                        <td
-                          className="py-2.5 text-right"
-                          style={{ ...montserrat, color: "var(--t-text-muted)" }}
-                        >
-                          {p.event_count.toLocaleString()}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
-          </div>
-        </div>
-
-        {/* ── Right column ── */}
-        <div className="lg:col-span-5 flex flex-col gap-4 md:gap-5 min-h-0">
-          {/* Geographic Distribution */}
-          <div className="rounded-2xl p-5" style={glassCard}>
-            <h3
-              className="text-base font-semibold mb-1"
-              style={{ ...notoSerif, color: "var(--t-text)" }}
-            >
-              地理分布
-            </h3>
-            <p className="text-[11px] mb-4" style={{ color: "var(--t-text-faint)" }}>
-              Geographic Distribution
-            </p>
-            {loading ? (
-              <div className="space-y-3">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Skeleton key={i} className="h-6 w-full rounded" />
-                ))}
-              </div>
-            ) : stats ? (
-              <div className="space-y-2.5">
-                {stats.geo_breakdown.map((g, i) => (
-                  <div key={i} className="flex items-center gap-3">
-                    <span
-                      className="text-[12px] w-32 shrink-0 truncate"
-                      style={{ color: "var(--t-text)" }}
-                    >
-                      {g.country_code ? codeToFlag(g.country_code) : countryNameToFlag(g.country)} {g.country}
-                    </span>
-                    <div
-                      className="flex-1 h-5 rounded-full overflow-hidden"
-                      style={{ backgroundColor: "var(--t-well-bg)" }}
-                    >
-                      <div
-                        className="h-full rounded-full transition-all duration-500"
-                        style={{
-                          width: `${(g.count / geoMax) * 100}%`,
-                          background:
-                            "linear-gradient(90deg, var(--t-gradient-from), var(--t-gradient-to))",
-                          minWidth: "4px",
-                        }}
-                      />
-                    </div>
-                    <span
-                      className="text-[11px] w-10 text-right shrink-0"
-                      style={{ ...montserrat, color: "var(--t-text-muted)" }}
-                    >
-                      {g.count}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </div>
-
-          {/* Device Breakdown */}
-          <div className="rounded-2xl p-5" style={glassCard}>
-            <h3
-              className="text-base font-semibold mb-4"
-              style={{ ...notoSerif, color: "var(--t-text)" }}
-            >
-              デバイス
-            </h3>
-            {loading ? (
-              <div className="flex items-center gap-6">
-                <Skeleton className="w-[120px] h-[120px] rounded-full" />
-                <div className="space-y-2">
-                  <Skeleton className="h-3 w-24 rounded" />
-                  <Skeleton className="h-3 w-20 rounded" />
-                  <Skeleton className="h-3 w-16 rounded" />
-                </div>
-              </div>
-            ) : stats ? (
-              <DonutChart data={stats.device_breakdown} />
-            ) : null}
-          </div>
-
-          {/* Recent Users */}
-          <div className="rounded-2xl p-5 flex-1 min-h-0 flex flex-col" style={glassCard}>
-            <h3
-              className="text-base font-semibold mb-4 shrink-0"
-              style={{ ...notoSerif, color: "var(--t-text)" }}
-            >
-              新規ユーザー
-            </h3>
-            {loading ? (
-              <div className="space-y-3">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="flex items-center gap-3 animate-pulse">
-                    <Skeleton className="w-11 h-11 rounded-full" />
-                    <div className="flex-1">
-                      <Skeleton className="h-3 w-32 rounded mb-1" />
-                      <Skeleton className="h-2.5 w-20 rounded" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : stats ? (
-              <div className="overflow-y-auto flex-1 min-h-0 -mr-2 pr-2 space-y-1">
-                {stats.recent_users.map((u) => (
-                  <div
-                    key={u.id}
-                    className="flex items-center gap-3 py-2.5 px-2 rounded-lg transition-colors duration-150"
-                    style={{ borderBottom: "1px solid var(--t-separator)" }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.backgroundColor = "var(--t-hover)";
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.backgroundColor = "transparent";
-                    }}
-                  >
-                    {/* Avatar */}
-                    {u.avatar_url ? (
-                      <img
-                        src={u.avatar_url}
-                        alt={u.display_name || u.email}
-                        className="w-11 h-11 rounded-full shrink-0 object-cover"
-                        style={{ border: "2px solid var(--t-glow)", boxShadow: "0 0 12px rgba(167,139,250,0.15)" }}
-                      />
-                    ) : (
-                      <div
-                        className="w-11 h-11 rounded-full flex items-center justify-center shrink-0 text-[14px] font-bold"
-                        style={{
-                          background:
-                            "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
-                          color: "#fff",
-                          boxShadow: "0 0 12px rgba(167,139,250,0.15)",
-                        }}
-                      >
-                        {(u.display_name || u.email).charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p
-                          className="text-[12px] font-medium truncate"
-                          style={{ color: "var(--t-text)" }}
-                        >
-                          {u.display_name || u.email}
-                        </p>
-                        <span
-                          className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded-full shrink-0"
-                          style={{
-                            backgroundColor: "var(--t-badge-bg)",
-                            color: "var(--t-badge-text)",
-                          }}
-                        >
-                          {u.plan}
-                        </span>
-                      </div>
-                      <p className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>
-                        {u.email} &middot; {formatDate(u.created_at)}
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-[11px]" style={{ ...montserrat, color: "var(--t-text-muted)" }}>
-                        {u.project_count}P &middot; {u.session_count}S
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </div>
-
-      {/* ═══ Credits Footer ═══ */}
-      <div className="mt-5 rounded-2xl p-4 md:p-5" style={glassCard}>
-        <div className="flex items-center gap-3 flex-wrap">
-          <Coins className="w-5 h-5 shrink-0" style={{ color: "#f59e0b" }} />
-          <span className="text-[13px] font-medium" style={{ color: "var(--t-text)" }}>
-            Credits
+    <div className="flex flex-col gap-4 pb-20 md:pb-8 animate-fade-in">
+      {/* Header — compact */}
+      <div className="flex items-center gap-3">
+        <h1 className="text-xl font-bold" style={{ color: "var(--t-text)" }}>Admin</h1>
+        <span className="text-[9px] font-bold tracking-widest uppercase px-2 py-0.5 rounded-full" style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}>
+          管理者
+        </span>
+        {s && (
+          <span className="ml-auto text-[11px]" style={{ color: "var(--t-text-faint)" }}>
+            {s.credits.total_used} credits used{s.credits.users_at_limit > 0 ? ` · ${s.credits.users_at_limit} at limit` : ""}
           </span>
+        )}
+      </div>
+
+      {/* Stats — horizontal scroll on mobile, grid on desktop */}
+      <div className="flex gap-2.5 overflow-x-auto pb-1 -mx-1 px-1 md:grid md:grid-cols-5 md:overflow-visible scrollbar-none">
+        {loading ? (
+          Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="shrink-0 w-[140px] md:w-auto rounded-xl p-3.5" style={card}>
+              <Sk className="h-3 w-16 rounded mb-2.5" />
+              <Sk className="h-6 w-12 rounded mb-1" />
+              <Sk className="h-2.5 w-14 rounded" />
+            </div>
+          ))
+        ) : s ? (
+          [
+            { label: "Users", val: fmtNum(s.users.total), sub: `+${s.users.this_month} mo`, icon: Users, color: "#a855f7" },
+            { label: "Projects", val: fmtNum(s.projects.total), sub: `+${s.projects.this_month} mo`, icon: FolderOpen, color: "#3b82f6" },
+            { label: "Sessions", val: fmtNum(s.sessions.total), sub: `${s.sessions.today} today`, icon: Play, color: "#22c55e" },
+            { label: "Events", val: fmtNum(s.sessions.total_events), sub: `${fmtNum(s.sessions.this_week)} wk`, icon: Zap, color: "#f59e0b" },
+            { label: "Storage", val: fmtBytes(s.storage.total_compressed_bytes), sub: `${fmtNum(s.storage.total_segments)} seg`, icon: HardDrive, color: "#ef4444" },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.label} className="shrink-0 w-[140px] md:w-auto rounded-xl p-3.5" style={card}>
+                <div className="flex items-center gap-2 mb-2">
+                  <Icon className="w-3.5 h-3.5" style={{ color: item.color }} />
+                  <span className="text-[10px] font-medium uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>{item.label}</span>
+                </div>
+                <p className="text-xl font-bold" style={{ ...mono, color: "var(--t-text)" }}>{item.val}</p>
+                <p className="text-[10px] mt-0.5" style={{ color: "var(--t-text-faint)" }}>{item.sub}</p>
+              </div>
+            );
+          })
+        ) : null}
+      </div>
+
+      {/* Chart */}
+      <div className="rounded-xl p-4" style={card}>
+        <div className="flex items-center justify-between mb-3">
+          <span className="text-[12px] font-medium" style={{ color: "var(--t-text-muted)" }}>Sessions / 30d</span>
+          {s && <span className="text-[11px]" style={{ ...mono, color: "var(--t-text-faint)" }}>{s.sessions.this_month} this month</span>}
+        </div>
+        {loading ? <Sk className="w-full rounded" style={{ height: 140 }} /> : s ? <BarChart data={s.sessions_per_day} /> : null}
+      </div>
+
+      {/* Two-column: Projects + Geo on md+, stacked on mobile */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Projects */}
+        <div className="rounded-xl p-4" style={card}>
+          <span className="text-[12px] font-medium" style={{ color: "var(--t-text-muted)" }}>Top Projects</span>
           {loading ? (
-            <Skeleton className="h-4 w-40 rounded" />
-          ) : stats ? (
-            <>
-              <span className="text-[13px]" style={{ ...montserrat, color: "var(--t-text-muted)" }}>
-                {stats.credits.total_used.toLocaleString()} total used
-              </span>
-              {stats.credits.users_at_limit > 0 && (
-                <span
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full"
-                  style={{ backgroundColor: "rgba(239,68,68,0.15)", color: "#ef4444" }}
-                >
-                  <AlertTriangle className="w-3 h-3" />
-                  {stats.credits.users_at_limit} user{stats.credits.users_at_limit > 1 ? "s" : ""} at
-                  limit
-                </span>
-              )}
-            </>
+            <div className="mt-3 space-y-2.5">{Array.from({ length: 3 }).map((_, i) => <Sk key={i} className="h-5 w-full rounded" />)}</div>
+          ) : s ? (
+            <table className="w-full text-[11px] mt-3">
+              <tbody>
+                {s.top_projects.map((p, i) => (
+                  <tr key={i} style={{ borderBottom: "1px solid var(--t-separator)" }}>
+                    <td className="py-2 w-6" style={{ ...mono, color: "var(--t-text-faint)" }}>{i + 1}</td>
+                    <td className="py-2 font-medium" style={{ color: "var(--t-text)" }}>{p.name}</td>
+                    <td className="py-2 text-right" style={{ ...mono, color: "var(--t-text-muted)" }}>{p.session_count}s</td>
+                    <td className="py-2 text-right pl-2" style={{ ...mono, color: "var(--t-text-faint)" }}>{fmtNum(p.event_count)}e</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+        </div>
+
+        {/* Geo */}
+        <div className="rounded-xl p-4" style={card}>
+          <span className="text-[12px] font-medium" style={{ color: "var(--t-text-muted)" }}>Geography</span>
+          {loading ? (
+            <div className="mt-3 space-y-2.5">{Array.from({ length: 4 }).map((_, i) => <Sk key={i} className="h-4 w-full rounded" />)}</div>
+          ) : s ? (
+            <div className="mt-3 space-y-2">
+              {s.geo_breakdown.map((g, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <span className="text-[11px] w-28 shrink-0 truncate" style={{ color: "var(--t-text)" }}>
+                    {g.country_code ? codeToFlag(g.country_code) : countryNameToFlag(g.country)} {g.country}
+                  </span>
+                  <div className="flex-1 h-3 rounded-full overflow-hidden" style={{ backgroundColor: "var(--t-well-bg)" }}>
+                    <div className="h-full rounded-full" style={{ width: `${(g.count / geoMax) * 100}%`, background: "linear-gradient(90deg, var(--t-gradient-from), var(--t-gradient-to))", minWidth: "3px" }} />
+                  </div>
+                  <span className="text-[10px] w-8 text-right shrink-0" style={{ ...mono, color: "var(--t-text-faint)" }}>{g.count}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Two-column: Devices + Users */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Devices */}
+        <div className="rounded-xl p-4" style={card}>
+          <span className="text-[12px] font-medium mb-3 block" style={{ color: "var(--t-text-muted)" }}>Devices</span>
+          {loading ? (
+            <div className="flex items-center gap-4">
+              <Sk className="w-[92px] h-[92px] rounded-full" />
+              <div className="space-y-2"><Sk className="h-3 w-20 rounded" /><Sk className="h-3 w-16 rounded" /></div>
+            </div>
+          ) : s ? <Donut data={s.device_breakdown} /> : null}
+        </div>
+
+        {/* Users */}
+        <div className="rounded-xl p-4" style={card}>
+          <span className="text-[12px] font-medium mb-3 block" style={{ color: "var(--t-text-muted)" }}>Recent Users</span>
+          {loading ? (
+            <div className="space-y-2.5">{Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-2.5 animate-pulse"><Sk className="w-8 h-8 rounded-full" /><div className="flex-1"><Sk className="h-3 w-28 rounded mb-1" /><Sk className="h-2.5 w-16 rounded" /></div></div>
+            ))}</div>
+          ) : s ? (
+            <div className="space-y-0.5 max-h-[260px] overflow-y-auto">
+              {s.recent_users.map((u) => (
+                <div key={u.id} className="flex items-center gap-2.5 py-2 px-1 rounded-lg" style={{ borderBottom: "1px solid var(--t-separator)" }}>
+                  {u.avatar_url ? (
+                    <img src={u.avatar_url} alt="" className="w-8 h-8 rounded-full shrink-0 object-cover" />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold" style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}>
+                      {(u.display_name || u.email).charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-medium truncate" style={{ color: "var(--t-text)" }}>{u.display_name || u.email}</span>
+                      <span className="text-[8px] font-semibold uppercase px-1.5 py-0.5 rounded-full shrink-0" style={{ backgroundColor: "var(--t-badge-bg)", color: "var(--t-badge-text)" }}>{u.plan}</span>
+                    </div>
+                    <p className="text-[9px]" style={{ color: "var(--t-text-faint)" }}>{fmtDate(u.created_at)} · {u.project_count}P · {u.session_count}S</p>
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : null}
         </div>
       </div>
