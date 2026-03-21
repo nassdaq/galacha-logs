@@ -1,9 +1,10 @@
-use axum::{extract::State, routing::get, Json, Router};
+use axum::{extract::State, routing::{get, delete}, Json, Router};
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::middleware::auth::AuthUser;
+use crate::storage::StorageBackend;
 use crate::AppState;
 
 #[derive(Serialize)]
@@ -325,6 +326,96 @@ async fn get_admin_stats(
     }))
 }
 
+/// Detect zombie sessions: duration > 60 min AND events-per-minute < 1
+/// OR sessions with 0 segments that are older than 1 hour
+async fn cleanup_zombie_sessions(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<Json<serde_json::Value>, AppError> {
+    // Admin check
+    let admin_id = &state.config.admin_user_id;
+    if auth.user_id.to_string() != *admin_id {
+        return Err(AppError::Unauthorized("Admin only".to_string()));
+    }
+
+    // Find zombie sessions:
+    // 1. Duration > 60 min with < 1 event/min (idle tabs)
+    // 2. Sessions older than 1hr with 0 events
+    let zombies: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        r#"
+        SELECT s.id, p.user_id
+        FROM sessions s
+        JOIN projects p ON p.id = s.project_id
+        WHERE
+            (
+                s.end_time IS NOT NULL
+                AND EXTRACT(EPOCH FROM (s.end_time - s.start_time)) > 3600
+                AND s.total_events < EXTRACT(EPOCH FROM (s.end_time - s.start_time)) / 60
+            )
+            OR (
+                s.total_events = 0
+                AND s.start_time < NOW() - INTERVAL '1 hour'
+            )
+        "#,
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    let count = zombies.len();
+
+    // Collect user_ids to refund credits
+    let mut refund_map: std::collections::HashMap<Uuid, i32> = std::collections::HashMap::new();
+    for (_, user_id) in &zombies {
+        *refund_map.entry(*user_id).or_insert(0) += 1;
+    }
+
+    let zombie_ids: Vec<Uuid> = zombies.iter().map(|(id, _)| *id).collect();
+
+    if !zombie_ids.is_empty() {
+        // Delete storage files for these sessions
+        let seg_paths: Vec<(String,)> = sqlx::query_as(
+            "SELECT storage_path FROM segments WHERE session_id = ANY($1)"
+        )
+        .bind(&zombie_ids)
+        .fetch_all(&state.pool)
+        .await?;
+
+        for (path,) in &seg_paths {
+            let _ = state.storage.delete_segment(path).await;
+        }
+
+        // Delete segments
+        sqlx::query("DELETE FROM segments WHERE session_id = ANY($1)")
+            .bind(&zombie_ids)
+            .execute(&state.pool)
+            .await?;
+
+        // Delete sessions
+        sqlx::query("DELETE FROM sessions WHERE id = ANY($1)")
+            .bind(&zombie_ids)
+            .execute(&state.pool)
+            .await?;
+
+        // Refund credits per user
+        for (user_id, refund) in &refund_map {
+            sqlx::query(
+                "UPDATE session_credits SET used_this_month = GREATEST(used_this_month - $1, 0) WHERE user_id = $2"
+            )
+            .bind(refund)
+            .bind(user_id)
+            .execute(&state.pool)
+            .await?;
+        }
+    }
+
+    Ok(Json(serde_json::json!({
+        "deleted": count,
+        "refunded_users": refund_map.len(),
+    })))
+}
+
 pub fn router() -> Router<AppState> {
-    Router::new().route("/api/v1/admin/stats", get(get_admin_stats))
+    Router::new()
+        .route("/api/v1/admin/stats", get(get_admin_stats))
+        .route("/api/v1/admin/cleanup", delete(cleanup_zombie_sessions))
 }

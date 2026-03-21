@@ -178,48 +178,10 @@ async fn get_all_segments_data(
     ))
 }
 
-/// Delete a session + its segments + storage, and refund the credit
-async fn delete_session(
-    State(state): State<AppState>,
-    auth: AuthUser,
-    Path(session_id): Path<Uuid>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    let sess = session::get_by_id(&state.pool, session_id).await?;
-    project::find_by_id(&state.pool, sess.project_id, auth.user_id).await?;
-
-    // Delete segment storage files
-    let segments = segment::list_for_session(&state.pool, session_id).await?;
-    for seg in &segments {
-        let _ = state.storage.delete_segment(&seg.storage_path).await;
-    }
-
-    // Delete segments from DB
-    sqlx::query("DELETE FROM segments WHERE session_id = $1")
-        .bind(session_id)
-        .execute(&state.pool)
-        .await?;
-
-    // Delete session
-    sqlx::query("DELETE FROM sessions WHERE id = $1")
-        .bind(session_id)
-        .execute(&state.pool)
-        .await?;
-
-    // Refund 1 credit
-    sqlx::query(
-        "UPDATE session_credits SET used_this_month = GREATEST(used_this_month - 1, 0) WHERE user_id = $1"
-    )
-    .bind(auth.user_id)
-    .execute(&state.pool)
-    .await?;
-
-    Ok(Json(serde_json::json!({ "deleted": true })))
-}
-
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/sessions", get(list_sessions))
-        .route("/api/v1/sessions/{session_id}", get(get_session).delete(delete_session))
+        .route("/api/v1/sessions/{session_id}", get(get_session))
         .route(
             "/api/v1/sessions/{session_id}/segments/{seq}",
             get(get_segment_data),
