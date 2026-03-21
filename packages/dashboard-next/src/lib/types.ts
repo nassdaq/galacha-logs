@@ -57,6 +57,9 @@ export interface SessionsResponse {
 export interface CreditsResponse {
   credits: number;
   remaining: number;
+  used: number;
+  plan: string;
+  reset_date: string;
 }
 
 export interface ApiError {
