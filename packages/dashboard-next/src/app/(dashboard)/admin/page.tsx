@@ -3,7 +3,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { api } from "@/lib/api";
 import type { AdminStats } from "@/lib/types";
-import { countryNameToFlag } from "@/lib/geo";
+import { countryNameToFlag, codeToFlag } from "@/lib/geo";
 import {
   Users,
   FolderOpen,
@@ -513,7 +513,7 @@ export default function AdminPage() {
                       className="text-[12px] w-32 shrink-0 truncate"
                       style={{ color: "var(--t-text)" }}
                     >
-                      {countryNameToFlag(g.country)} {g.country}
+                      {g.country_code ? codeToFlag(g.country_code) : countryNameToFlag(g.country)} {g.country}
                     </span>
                     <div
                       className="flex-1 h-5 rounded-full overflow-hidden"
@@ -575,7 +575,7 @@ export default function AdminPage() {
               <div className="space-y-3">
                 {Array.from({ length: 4 }).map((_, i) => (
                   <div key={i} className="flex items-center gap-3 animate-pulse">
-                    <Skeleton className="w-9 h-9 rounded-full" />
+                    <Skeleton className="w-11 h-11 rounded-full" />
                     <div className="flex-1">
                       <Skeleton className="h-3 w-32 rounded mb-1" />
                       <Skeleton className="h-2.5 w-20 rounded" />
@@ -602,15 +602,17 @@ export default function AdminPage() {
                       <img
                         src={u.avatar_url}
                         alt={u.display_name || u.email}
-                        className="w-9 h-9 rounded-full shrink-0 object-cover"
+                        className="w-11 h-11 rounded-full shrink-0 object-cover"
+                        style={{ border: "2px solid var(--t-glow)", boxShadow: "0 0 12px rgba(167,139,250,0.15)" }}
                       />
                     ) : (
                       <div
-                        className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-[12px] font-bold"
+                        className="w-11 h-11 rounded-full flex items-center justify-center shrink-0 text-[14px] font-bold"
                         style={{
                           background:
                             "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
                           color: "#fff",
+                          boxShadow: "0 0 12px rgba(167,139,250,0.15)",
                         }}
                       >
                         {(u.display_name || u.email).charAt(0).toUpperCase()}

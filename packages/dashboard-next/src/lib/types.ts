@@ -73,7 +73,7 @@ export interface AdminStats {
   top_projects: Array<{ name: string; owner_email: string; session_count: number; event_count: number }>;
   recent_users: Array<{ id: string; email: string; display_name: string | null; avatar_url: string | null; plan: string; created_at: string; project_count: number; session_count: number }>;
   sessions_per_day: Array<{ date: string; count: number }>;
-  geo_breakdown: Array<{ country: string; count: number }>;
+  geo_breakdown: Array<{ country: string; country_code: string | null; count: number }>;
   device_breakdown: Array<{ device_type: string; count: number }>;
 }
 
