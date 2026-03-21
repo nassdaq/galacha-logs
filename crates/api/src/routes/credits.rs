@@ -90,8 +90,12 @@ async fn purchase_sessions(
     auth: AuthUser,
     Json(body): Json<PurchaseRequest>,
 ) -> Result<Json<PurchaseResponse>, AppError> {
-    if body.sessions < 100 {
-        return Err(AppError::BadRequest("Minimum purchase is 100 sessions".to_string()));
+    if body.sessions < 500 {
+        return Err(AppError::BadRequest("Minimum purchase is 500 sessions".to_string()));
+    }
+
+    if body.sessions > 99_999 {
+        return Err(AppError::BadRequest("For 100K+ sessions contact hello@galacha.me".to_string()));
     }
 
     let api_key = &state.config.snippe_api_key;
