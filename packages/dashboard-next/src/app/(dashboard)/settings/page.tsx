@@ -261,9 +261,18 @@ export default function SettingsPage() {
             ))}
           </div>
 
-          <p className="text-[11px] mt-4 text-center" style={{ color: "var(--t-text-faint)" }}>
-            Usage-based billing. First 2,000 sessions always free.
-          </p>
+          <div className="flex items-center justify-center gap-3 mt-4">
+            <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>
+              First 2,000 sessions always free.
+            </p>
+            <a
+              href="/upgrade"
+              className="px-4 py-1.5 rounded-lg text-[11px] font-medium no-underline transition-colors"
+              style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}
+            >
+              Buy More
+            </a>
+          </div>
         </div>
 
         {/* Danger Zone */}

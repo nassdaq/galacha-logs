@@ -209,6 +209,8 @@ export default function ReplayPlayer({
   const [sessionDetail, setSessionDetail] = useState<SessionDetail | null>(preloadedDetail ?? null);
   const [loading, setLoading] = useState(!hasPreloadedDetail);
   const [error, setError] = useState("");
+  const [creditBlocked, setCreditBlocked] = useState(false);
+  const [creditInfo, setCreditInfo] = useState<{ credits: number; remaining: number; used: number } | null>(null);
   const [rrwebEvents, setRrwebEvents] = useState<unknown[]>(preloadedRrwebEvents ?? []);
   const [metadataEvents, setMetadataEvents] = useState<MetadataEvent[]>(preloadedMetadataEvents ?? []);
   const [currentTime, setCurrentTime] = useState(0);
@@ -238,6 +240,14 @@ export default function ReplayPlayer({
   const userSpeedRef = useRef(1); // the speed the user chose
   const skippingRef = useRef(false);
   const lastEventCastTimeRef = useRef(0); // timestamp of last event-cast
+
+  // Check credits on mount
+  useEffect(() => {
+    api.getCredits().then((c) => {
+      setCreditInfo(c);
+      if (c.remaining <= 0) setCreditBlocked(true);
+    }).catch(() => {});
+  }, []);
 
   // Load session detail (only if not pre-loaded from server)
   useEffect(() => {
@@ -719,6 +729,29 @@ export default function ReplayPlayer({
         <div className="text-center py-8">
           <p className="text-danger mb-4">{error}</p>
           <a href="/dashboard" className="btn-secondary">Back to Dashboard</a>
+        </div>
+      </div>
+    );
+  }
+
+  if (creditBlocked) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="max-w-[340px] w-full mx-4 text-center">
+          <p className="text-[11px] tracking-[.15em] uppercase mb-3" style={{ color: "var(--t-text-faint)" }}>
+            {creditInfo?.used ?? 0}/{creditInfo?.credits ?? 0} sessions used
+          </p>
+          <p className="text-[15px] mb-6" style={{ color: "var(--t-text)" }}>
+            Free tier limit reached.
+          </p>
+          <div className="flex gap-2 justify-center">
+            <a href="/upgrade" className="px-5 py-2 rounded-lg text-[12px] font-medium no-underline" style={{ background: "var(--t-glow)", color: "#fff" }}>
+              Buy More Sessions
+            </a>
+            <a href="/dashboard" className="px-5 py-2 rounded-lg text-[12px] font-medium no-underline" style={{ color: "var(--t-text-muted)", border: "1px solid var(--t-separator)" }}>
+              Back
+            </a>
+          </div>
         </div>
       </div>
     );

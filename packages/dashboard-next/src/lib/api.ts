@@ -166,6 +166,26 @@ class ApiClient {
     return this.request<CreditsResponse>("/credits");
   }
 
+  // Purchase sessions
+  async purchaseSessions(body: {
+    sessions: number;
+    phone: string;
+    payment_type?: string;
+  }): Promise<{
+    reference: string;
+    status: string;
+    amount: number;
+    currency: string;
+    payment_url?: string;
+    payment_qr_code?: string;
+  }> {
+    return this.request("/credits/purchase", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
   // Admin
   async getAdminStats(): Promise<AdminStats> {
     return this.request<AdminStats>("/admin/stats");
