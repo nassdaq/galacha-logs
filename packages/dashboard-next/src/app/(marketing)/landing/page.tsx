@@ -222,6 +222,90 @@ export default function LandingPage() {
           </div>
         </section>
 
+        <Kiri kanji="料" />
+
+        {/* ── PRICING ── */}
+        <section className="px-6 md:px-10 pb-14 max-w-[900px] mx-auto">
+          <div className="text-center mb-10" data-r>
+            <h2 style={{ fontFamily: "'Noto Serif JP',serif", fontSize: "clamp(1.5rem,3.5vw,2.3rem)", fontWeight: 900, color: T.text }}>
+              料<span style={{ color: T.glow }}>金</span>
+            </h2>
+            <p className="text-[.82rem] mt-3" style={{ color: T.muted }}>Pay only for what you use. Start free.</p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" data-r>
+            {/* Free */}
+            <div
+              className="relative rounded-xl p-5 overflow-hidden transition-all duration-400"
+              style={{ background: `${T.s1}80`, backdropFilter: "blur(20px)", border: `1px solid ${T.glow}15` }}
+            >
+              <span className="absolute top-2 right-3" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "2.2rem", color: `${T.glow}08` }}>無</span>
+              <p className="text-[.65rem] tracking-[.2em] uppercase mb-1" style={{ color: T.glow }}>Free</p>
+              <p className="text-[1.6rem] font-bold mb-1" style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}>
+                TZS 0
+              </p>
+              <p className="text-[.72rem] leading-relaxed" style={{ color: T.muted }}>
+                2,000 sessions/mo
+              </p>
+              <p className="text-[.65rem] mt-2" style={{ color: T.faint }}>No credit card needed</p>
+            </div>
+
+            {/* Starter */}
+            <div
+              className="relative rounded-xl p-5 overflow-hidden transition-all duration-400"
+              style={{ background: `${T.s1}80`, backdropFilter: "blur(20px)", border: `1px solid ${T.glow}06` }}
+              onMouseEnter={(e) => { e.currentTarget.style.borderColor = `${T.glow}15`; }}
+              onMouseLeave={(e) => { e.currentTarget.style.borderColor = `${T.glow}06`; }}
+            >
+              <span className="absolute top-2 right-3" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "2.2rem", color: `${T.glow}08` }}>初</span>
+              <p className="text-[.65rem] tracking-[.2em] uppercase mb-1" style={{ color: T.glow }}>Starter</p>
+              <p className="text-[1.6rem] font-bold mb-1" style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}>
+                TZS 4<span className="text-[.7rem] font-normal" style={{ color: T.muted }}>/session</span>
+              </p>
+              <p className="text-[.72rem] leading-relaxed" style={{ color: T.muted }}>
+                2,001 – 10,000
+              </p>
+              <p className="text-[.65rem] mt-2" style={{ color: T.faint }}>Up to 10K sessions/mo</p>
+            </div>
+
+            {/* Growth */}
+            <div
+              className="relative rounded-xl p-5 overflow-hidden transition-all duration-400"
+              style={{ background: `${T.s1}80`, backdropFilter: "blur(20px)", border: `1px solid ${T.glow}06` }}
+              onMouseEnter={(e) => { e.currentTarget.style.borderColor = `${T.glow}15`; }}
+              onMouseLeave={(e) => { e.currentTarget.style.borderColor = `${T.glow}06`; }}
+            >
+              <span className="absolute top-2 right-3" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "2.2rem", color: `${T.glow}08` }}>成</span>
+              <p className="text-[.65rem] tracking-[.2em] uppercase mb-1" style={{ color: T.glow }}>Growth</p>
+              <p className="text-[1.6rem] font-bold mb-1" style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}>
+                TZS 3<span className="text-[.7rem] font-normal" style={{ color: T.muted }}>/session</span>
+              </p>
+              <p className="text-[.72rem] leading-relaxed" style={{ color: T.muted }}>
+                10,001 – 50,000
+              </p>
+              <p className="text-[.65rem] mt-2" style={{ color: T.faint }}>Up to 50K sessions/mo</p>
+            </div>
+
+            {/* Scale */}
+            <div
+              className="relative rounded-xl p-5 overflow-hidden transition-all duration-400"
+              style={{ background: `${T.s1}80`, backdropFilter: "blur(20px)", border: `1px solid ${T.glow}06` }}
+              onMouseEnter={(e) => { e.currentTarget.style.borderColor = `${T.glow}15`; }}
+              onMouseLeave={(e) => { e.currentTarget.style.borderColor = `${T.glow}06`; }}
+            >
+              <span className="absolute top-2 right-3" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "2.2rem", color: `${T.glow}08` }}>拡</span>
+              <p className="text-[.65rem] tracking-[.2em] uppercase mb-1" style={{ color: T.glow }}>Scale</p>
+              <p className="text-[1.6rem] font-bold mb-1" style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}>
+                TZS 2<span className="text-[.7rem] font-normal" style={{ color: T.muted }}>/session</span>
+              </p>
+              <p className="text-[.72rem] leading-relaxed" style={{ color: T.muted }}>
+                50,001+
+              </p>
+              <p className="text-[.65rem] mt-2" style={{ color: T.faint }}>Unlimited sessions</p>
+            </div>
+          </div>
+        </section>
+
         {/* ── CTA ── */}
         <section className="py-24 px-6 text-center relative overflow-hidden">
           <div className="absolute" style={{ top: "45%", left: "50%", width: "40vw", height: "28vw", transform: "translate(-50%,-50%)", background: `radial-gradient(ellipse,${T.glow}0a 0%,${T.deep}05 40%,transparent 70%)`, filter: "blur(60px)", animation: "b1 5s ease-in-out infinite alternate" }} />
@@ -230,7 +314,7 @@ export default function LandingPage() {
           <h2 data-r className="relative z-[2]" style={{ fontFamily: "'Noto Serif JP',serif", fontSize: "clamp(1.8rem,5vw,3.2rem)", fontWeight: 900, color: T.text }}>
             見<span style={{ color: T.glow }}>る</span>
           </h2>
-          <p data-r className="relative z-[2] text-[.82rem] mt-3 mb-8" style={{ color: T.faint }}>2,000 sessions/month free. No card.</p>
+          <p data-r className="relative z-[2] text-[.82rem] mt-3 mb-8" style={{ color: T.faint }}>2,000 sessions/month free. Pay as you grow.</p>
           <Link href="/register" data-r className="relative z-[2] inline-block px-9 py-3 rounded-xl text-[.82rem] font-semibold tracking-[.06em] no-underline transition-all duration-300" style={{ background: `linear-gradient(135deg,${T.deep},${T.glow})`, color: "#fff", boxShadow: `0 4px 30px ${T.deep}45` }} onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-2px)"; }} onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; }}>
             始める — Start Free
           </Link>

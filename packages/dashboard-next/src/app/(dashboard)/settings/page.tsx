@@ -208,7 +208,7 @@ export default function SettingsPage() {
           )}
         </div>
 
-        {/* Plan section */}
+        {/* Pricing Tiers */}
         <div
           className="rounded-2xl p-6"
           style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
@@ -217,32 +217,53 @@ export default function SettingsPage() {
             className="text-[12px] font-medium uppercase tracking-wider mb-5"
             style={{ color: "var(--t-text-muted)" }}
           >
-            Plan
+            Pricing Tiers
           </h3>
 
-          <div
-            className="rounded-xl p-4 flex items-center justify-between"
-            style={{ backgroundColor: "var(--t-well-bg)" }}
-          >
-            <div>
-              <p className="text-[14px] font-semibold" style={{ color: "var(--t-text)" }}>
-                Free Plan
-              </p>
-              <p className="text-[12px] mt-0.5" style={{ color: "var(--t-text-muted)" }}>
-                {credits ? credits.credits.toLocaleString() : "200"} session credits per month
-              </p>
-            </div>
-            <button
-              className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[12px] font-medium transition-colors"
-              style={{
-                background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
-                color: "#fff",
-              }}
-            >
-              Upgrade
-              <ExternalLink className="w-3.5 h-3.5" />
-            </button>
+          <div className="space-y-2">
+            {[
+              { name: "Free", range: "0 – 2,000", price: "TZS 0", active: credits ? credits.used <= 2000 : true, jp: "無" },
+              { name: "Starter", range: "2,001 – 10,000", price: "TZS 4/session", active: credits ? credits.used > 2000 && credits.used <= 10000 : false, jp: "初" },
+              { name: "Growth", range: "10,001 – 50,000", price: "TZS 3/session", active: credits ? credits.used > 10000 && credits.used <= 50000 : false, jp: "成" },
+              { name: "Scale", range: "50,001+", price: "TZS 2/session", active: credits ? credits.used > 50000 : false, jp: "拡" },
+            ].map((tier) => (
+              <div
+                key={tier.name}
+                className="rounded-xl px-4 py-3 flex items-center justify-between"
+                style={{
+                  backgroundColor: tier.active ? "var(--t-glow-faint, rgba(167,139,250,0.06))" : "var(--t-well-bg)",
+                  border: tier.active ? "1px solid var(--t-glow)" : "1px solid transparent",
+                }}
+              >
+                <div className="flex items-center gap-3">
+                  <span
+                    className="text-[14px] font-bold w-6 text-center"
+                    style={{ fontFamily: "'Noto Serif JP',serif", color: tier.active ? "var(--t-glow)" : "var(--t-text-faint)" }}
+                  >
+                    {tier.jp}
+                  </span>
+                  <div>
+                    <p className="text-[13px] font-semibold" style={{ color: "var(--t-text)" }}>
+                      {tier.name}
+                      {tier.active && (
+                        <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full font-medium" style={{ backgroundColor: "var(--t-glow)", color: "#fff" }}>
+                          Current
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>{tier.range} sessions</p>
+                  </div>
+                </div>
+                <p className="text-[13px] font-medium" style={{ color: tier.active ? "var(--t-glow)" : "var(--t-text-muted)" }}>
+                  {tier.price}
+                </p>
+              </div>
+            ))}
           </div>
+
+          <p className="text-[11px] mt-4 text-center" style={{ color: "var(--t-text-faint)" }}>
+            Usage-based billing. First 2,000 sessions always free.
+          </p>
         </div>
 
         {/* Danger Zone */}
