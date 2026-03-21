@@ -43,6 +43,8 @@ export default function UpgradePage() {
   const [sessions, setSessions] = useState(5_000);
   const [inputVal, setInputVal] = useState("5,000");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
   const [payMethod, setPayMethod] = useState<"mobile" | "card">("mobile");
   const [purchasing, setPurchasing] = useState(false);
   const [result, setResult] = useState<{
@@ -77,12 +79,14 @@ export default function UpgradePage() {
   const handlePurchase = async () => {
     if (sessions < 250) { setError("Minimum 250 sessions"); return; }
     if (sessions > 100_000) { return; }
-    if (payMethod === "mobile" && (!phone || phone.length < 9)) { setError("Enter a valid phone number"); return; }
+    if (!phone || phone.length < 9) { setError("Enter a valid phone number"); return; }
+    if (payMethod === "card" && !email) { setError("Email is required for card payments"); return; }
+    if (payMethod === "card" && !name) { setError("Name is required for card payments"); return; }
     setError("");
     setPurchasing(true);
     try {
       const formatted = phone.startsWith("+") ? phone : phone.startsWith("0") ? "+255" + phone.slice(1) : "+255" + phone;
-      const resp = await api.purchaseSessions({ sessions, phone: formatted, payment_type: payMethod });
+      const resp = await api.purchaseSessions({ sessions, phone: formatted, payment_type: payMethod, email: payMethod === "card" ? email : undefined, name: payMethod === "card" ? name : undefined });
       if (payMethod === "card" && resp.payment_url) {
         window.location.href = resp.payment_url;
         return;
@@ -261,11 +265,31 @@ export default function UpgradePage() {
               ))}
             </div>
 
-            {/* Phone input — always shown (Snippe requires it) */}
+            {/* Card: name + email */}
+            {payMethod === "card" && (
+              <div className="grid grid-cols-2 gap-2 mb-3">
+                <div>
+                  <label className="text-[11px] font-medium uppercase tracking-wider mb-1.5 block" style={{ color: "var(--t-text-faint)" }}>Full Name</label>
+                  <input
+                    type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="John Doe"
+                    className="w-full px-3 py-2.5 rounded-lg text-[13px] outline-none"
+                    style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text)", border: "1px solid var(--t-panel-border)" }}
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-medium uppercase tracking-wider mb-1.5 block" style={{ color: "var(--t-text-faint)" }}>Email</label>
+                  <input
+                    type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com"
+                    className="w-full px-3 py-2.5 rounded-lg text-[13px] outline-none"
+                    style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text)", border: "1px solid var(--t-panel-border)" }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Phone */}
             <div className="mb-4">
-              <label className="text-[11px] font-medium uppercase tracking-wider mb-1.5 block" style={{ color: "var(--t-text-faint)" }}>
-                Phone Number
-              </label>
+              <label className="text-[11px] font-medium uppercase tracking-wider mb-1.5 block" style={{ color: "var(--t-text-faint)" }}>Phone Number</label>
               <div className="flex gap-2">
                 <span className="flex items-center px-3 rounded-lg text-[13px]" style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text-muted)" }}>+255</span>
                 <input

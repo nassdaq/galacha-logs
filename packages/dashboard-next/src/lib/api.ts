@@ -171,6 +171,8 @@ class ApiClient {
     sessions: number;
     phone: string;
     payment_type?: string;
+    email?: string;
+    name?: string;
   }): Promise<{
     reference: string;
     status: string;
