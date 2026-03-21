@@ -123,16 +123,13 @@ async fn purchase_sessions(
     // Create Snippe payment
     let client = reqwest::Client::new();
     let snippe_body = serde_json::json!({
-        "amount": {
-            "value": amount,
-            "currency": "TZS"
-        },
+        "amount": amount,
+        "currency": "TZS",
         "payment_type": payment_type,
-        "customer": {
-            "phone": body.phone,
-            "email": fallback_email,
-            "first_name": fallback_name
-        },
+        "phone": body.phone,
+        "email": fallback_email,
+        "first_name": fallback_name,
+        "last_name": "Galacha",
         "webhook_url": webhook_url,
         "metadata": {
             "user_id": auth.user_id.to_string(),
@@ -140,6 +137,8 @@ async fn purchase_sessions(
             "plan": "topup"
         }
     });
+
+    tracing::info!("Snippe request body: {}", serde_json::to_string(&snippe_body).unwrap_or_default());
 
     let resp = client
         .post("https://api.snippe.sh/v1/payments")
