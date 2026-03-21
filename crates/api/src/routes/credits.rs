@@ -53,36 +53,40 @@ struct PurchaseResponse {
 }
 
 fn calculate_price(sessions: i32) -> i64 {
-    // Tiered pricing:
-    // Free:    0 – 2,000     → TZS 0 (already included)
-    // Starter: 2,001 – 10,000 → TZS 4/session
-    // Growth:  10,001 – 50,000 → TZS 3/session
-    // Scale:   50,001+         → TZS 2/session
-    let mut remaining = sessions;
-    let mut total: i64 = 0;
+    // Sliding scale: more sessions = cheaper per session
+    // Interpolate between breakpoints:
+    //   250 → TZS 4.00    1,000 → TZS 3.50
+    //   5,000 → TZS 3.00  10,000 → TZS 2.50
+    //   50,000 → TZS 2.00 100,000 → TZS 1.50
+    let breakpoints: &[(f64, f64)] = &[
+        (250.0, 4.0),
+        (1_000.0, 3.5),
+        (5_000.0, 3.0),
+        (10_000.0, 2.5),
+        (50_000.0, 2.0),
+        (100_000.0, 1.5),
+    ];
 
-    // Starter tier (up to 8,000 sessions at TZS 4)
-    let starter = remaining.min(8_000);
-    total += starter as i64 * 4;
-    remaining -= starter;
+    let s = sessions as f64;
+    let rate = if s <= breakpoints[0].0 {
+        breakpoints[0].1
+    } else if s >= breakpoints[breakpoints.len() - 1].0 {
+        breakpoints[breakpoints.len() - 1].1
+    } else {
+        let mut r = breakpoints[0].1;
+        for i in 0..breakpoints.len() - 1 {
+            let (s_a, r_a) = breakpoints[i];
+            let (s_b, r_b) = breakpoints[i + 1];
+            if s >= s_a && s <= s_b {
+                let t = (s - s_a) / (s_b - s_a);
+                r = r_a + t * (r_b - r_a);
+                break;
+            }
+        }
+        r
+    };
 
-    if remaining <= 0 {
-        return total;
-    }
-
-    // Growth tier (up to 40,000 sessions at TZS 3)
-    let growth = remaining.min(40_000);
-    total += growth as i64 * 3;
-    remaining -= growth;
-
-    if remaining <= 0 {
-        return total;
-    }
-
-    // Scale tier (remaining at TZS 2)
-    total += remaining as i64 * 2;
-
-    total
+    (s * rate).round() as i64
 }
 
 async fn purchase_sessions(
@@ -90,11 +94,11 @@ async fn purchase_sessions(
     auth: AuthUser,
     Json(body): Json<PurchaseRequest>,
 ) -> Result<Json<PurchaseResponse>, AppError> {
-    if body.sessions < 500 {
-        return Err(AppError::BadRequest("Minimum purchase is 500 sessions".to_string()));
+    if body.sessions < 250 {
+        return Err(AppError::BadRequest("Minimum purchase is 250 sessions".to_string()));
     }
 
-    if body.sessions > 99_999 {
+    if body.sessions > 100_000 {
         return Err(AppError::BadRequest("For 100K+ sessions contact hello@galacha.me".to_string()));
     }
 
