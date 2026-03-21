@@ -338,9 +338,9 @@ async fn cleanup_zombie_sessions(
         return Err(AppError::Unauthorized("Admin only".to_string()));
     }
 
-    // Find zombie sessions:
-    // 1. Duration > 60 min with < 1 event/min (idle tabs)
-    // 2. Sessions older than 1hr with 0 events
+    // Find zombie sessions — missing basic metadata (no browser, no screen, no location)
+    // A real session always has userAgent + screenWidth + country from the SDK.
+    // Also catch: 0 events and older than 1 hour
     let zombies: Vec<(Uuid, Uuid)> = sqlx::query_as(
         r#"
         SELECT s.id, p.user_id
@@ -348,9 +348,10 @@ async fn cleanup_zombie_sessions(
         JOIN projects p ON p.id = s.project_id
         WHERE
             (
-                s.end_time IS NOT NULL
-                AND EXTRACT(EPOCH FROM (s.end_time - s.start_time)) > 3600
-                AND s.total_events < EXTRACT(EPOCH FROM (s.end_time - s.start_time)) / 60
+                s.metadata->>'userAgent' IS NULL
+                AND s.metadata->>'screenWidth' IS NULL
+                AND (s.metadata->>'country' IS NULL OR s.metadata->>'country' = '')
+                AND s.start_time < NOW() - INTERVAL '10 minutes'
             )
             OR (
                 s.total_events = 0
