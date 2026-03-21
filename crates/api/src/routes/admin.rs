@@ -70,6 +70,7 @@ struct SessionsPerDay {
 #[derive(Serialize)]
 struct GeoBreakdown {
     country: String,
+    country_code: Option<String>,
     count: i64,
 }
 
@@ -226,13 +227,14 @@ async fn get_admin_stats(
     .await?;
 
     // Geo breakdown (top 10 countries)
-    let geo_breakdown = sqlx::query_as::<_, (String, i64)>(
+    let geo_breakdown = sqlx::query_as::<_, (String, Option<String>, i64)>(
         r#"
         SELECT
             COALESCE(metadata->>'country', 'Unknown') AS country,
+            metadata->>'countryCode' AS country_code,
             COUNT(*) AS count
         FROM sessions
-        GROUP BY country
+        GROUP BY country, country_code
         ORDER BY count DESC
         LIMIT 10
         "#,
@@ -314,7 +316,7 @@ async fn get_admin_stats(
             .collect(),
         geo_breakdown: geo_breakdown
             .into_iter()
-            .map(|(country, count)| GeoBreakdown { country, count })
+            .map(|(country, country_code, count)| GeoBreakdown { country, country_code, count })
             .collect(),
         device_breakdown: device_breakdown
             .into_iter()
