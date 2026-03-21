@@ -121,15 +121,38 @@ async fn purchase_sessions(
     );
 
     // Create Snippe payment
+    let frontend_url = std::env::var("FRONTEND_URL").unwrap_or_else(|_| "https://galacha.me".to_string());
     let client = reqwest::Client::new();
-    let snippe_body = serde_json::json!({
+
+    let mut details = serde_json::json!({
         "amount": amount,
-        "currency": "TZS",
+        "currency": "TZS"
+    });
+    // Card payments need redirect URLs
+    if payment_type == "card" {
+        details["redirect_url"] = serde_json::json!(format!("{}/upgrade?status=success", frontend_url));
+        details["cancel_url"] = serde_json::json!(format!("{}/upgrade?status=cancelled", frontend_url));
+    }
+
+    let mut customer = serde_json::json!({
+        "firstname": fallback_name,
+        "lastname": "Galacha",
+        "email": fallback_email
+    });
+    // Card payments need address fields
+    if payment_type == "card" {
+        customer["address"] = serde_json::json!("Tanzania");
+        customer["city"] = serde_json::json!("Dar es Salaam");
+        customer["state"] = serde_json::json!("DSM");
+        customer["postcode"] = serde_json::json!("00000");
+        customer["country"] = serde_json::json!("TZ");
+    }
+
+    let snippe_body = serde_json::json!({
         "payment_type": payment_type,
-        "phone": body.phone,
-        "email": fallback_email,
-        "first_name": fallback_name,
-        "last_name": "Galacha",
+        "details": details,
+        "phone_number": body.phone.trim_start_matches('+'),
+        "customer": customer,
         "webhook_url": webhook_url,
         "metadata": {
             "user_id": auth.user_id.to_string(),

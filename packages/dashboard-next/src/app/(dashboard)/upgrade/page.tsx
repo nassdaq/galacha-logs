@@ -43,6 +43,7 @@ export default function UpgradePage() {
   const [sessions, setSessions] = useState(5_000);
   const [inputVal, setInputVal] = useState("5,000");
   const [phone, setPhone] = useState("");
+  const [payMethod, setPayMethod] = useState<"mobile" | "card">("mobile");
   const [purchasing, setPurchasing] = useState(false);
   const [result, setResult] = useState<{
     status: string;
@@ -76,12 +77,16 @@ export default function UpgradePage() {
   const handlePurchase = async () => {
     if (sessions < 250) { setError("Minimum 250 sessions"); return; }
     if (sessions > 100_000) { return; }
-    if (!phone || phone.length < 9) { setError("Enter a valid phone number"); return; }
+    if (payMethod === "mobile" && (!phone || phone.length < 9)) { setError("Enter a valid phone number"); return; }
     setError("");
     setPurchasing(true);
     try {
       const formatted = phone.startsWith("+") ? phone : phone.startsWith("0") ? "+255" + phone.slice(1) : "+255" + phone;
-      const resp = await api.purchaseSessions({ sessions, phone: formatted, payment_type: "mobile" });
+      const resp = await api.purchaseSessions({ sessions, phone: formatted, payment_type: payMethod });
+      if (payMethod === "card" && resp.payment_url) {
+        window.location.href = resp.payment_url;
+        return;
+      }
       setResult({ status: resp.status, reference: resp.reference, amount: resp.amount, sessions, payment_url: resp.payment_url });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Payment failed");
@@ -238,12 +243,29 @@ export default function UpgradePage() {
         {/* Payment */}
         {sessions >= 250 && !isCustom && (
           <div className="rounded-2xl p-6" style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}>
-            <h3 className="text-[12px] font-medium uppercase tracking-wider mb-4" style={{ color: "var(--t-text-muted)" }}>
-              Pay via Mobile Money
-            </h3>
+            {/* Method toggle */}
+            <div className="flex gap-1 mb-5 p-1 rounded-lg" style={{ backgroundColor: "var(--t-well-bg)" }}>
+              {(["mobile", "card"] as const).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setPayMethod(m)}
+                  className="flex-1 py-2 rounded-md text-[11px] font-medium uppercase tracking-wider transition-all duration-150"
+                  style={{
+                    backgroundColor: payMethod === m ? "rgba(167,139,250,0.12)" : "transparent",
+                    color: payMethod === m ? "var(--t-glow)" : "var(--t-text-faint)",
+                    border: payMethod === m ? "1px solid var(--t-glow)" : "1px solid transparent",
+                  }}
+                >
+                  {m === "mobile" ? "Mobile Money" : "Card"}
+                </button>
+              ))}
+            </div>
 
+            {/* Phone input — always shown (Snippe requires it) */}
             <div className="mb-4">
-              <label className="text-[11px] font-medium uppercase tracking-wider mb-1.5 block" style={{ color: "var(--t-text-faint)" }}>Phone Number</label>
+              <label className="text-[11px] font-medium uppercase tracking-wider mb-1.5 block" style={{ color: "var(--t-text-faint)" }}>
+                Phone Number
+              </label>
               <div className="flex gap-2">
                 <span className="flex items-center px-3 rounded-lg text-[13px]" style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text-muted)" }}>+255</span>
                 <input
@@ -252,7 +274,9 @@ export default function UpgradePage() {
                   style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text)", border: "1px solid var(--t-panel-border)" }}
                 />
               </div>
-              <p className="text-[10px] mt-1.5" style={{ color: "var(--t-text-faint)" }}>Airtel Money · M-Pesa · Mixx by Yas · Halotel</p>
+              <p className="text-[10px] mt-1.5" style={{ color: "var(--t-text-faint)" }}>
+                {payMethod === "mobile" ? "Airtel Money · M-Pesa · Mixx by Yas · Halotel" : "Visa · Mastercard"}
+              </p>
             </div>
 
             {error && <p className="text-[12px] mb-3" style={{ color: "#e53e3e" }}>{error}</p>}
@@ -263,7 +287,7 @@ export default function UpgradePage() {
               style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}
             >
               {purchasing ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Zap className="w-4 h-4" />}
-              {purchasing ? "Processing…" : `Pay TZS ${total.toLocaleString()}`}
+              {purchasing ? "Processing…" : payMethod === "card" ? `Pay TZS ${total.toLocaleString()} with Card` : `Pay TZS ${total.toLocaleString()}`}
             </button>
           </div>
         )}
