@@ -738,116 +738,28 @@ export default function ReplayPlayer({
     const used = creditInfo ? creditInfo.credits - creditInfo.remaining : 0;
     const total = creditInfo?.credits ?? 0;
     return (
-      <div className="flex items-center justify-center min-h-[70vh]">
-        <style>{`
-          @keyframes credit-pulse { 0%,100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.08); opacity: 1; } }
-          @keyframes credit-ring { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-          @keyframes credit-fade-up { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-          @keyframes credit-shake { 0%,100% { transform: translateX(0); } 10%,30%,50%,70%,90% { transform: translateX(-3px); } 20%,40%,60%,80% { transform: translateX(3px); } }
-        `}</style>
-        <div
-          className="relative max-w-md w-full mx-4 rounded-2xl p-8 text-center overflow-hidden"
-          style={{
-            backgroundColor: "var(--t-panel-bg)",
-            border: "1px solid rgba(239,68,68,0.2)",
-            backdropFilter: "blur(16px)",
-            boxShadow: "0 0 60px rgba(239,68,68,0.08), 0 8px 32px rgba(0,0,0,0.3)",
-            animation: "credit-fade-up 0.5s ease both",
-          }}
-        >
-          {/* Animated ring background */}
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ opacity: 0.06 }}>
-            <div
-              className="w-[300px] h-[300px] rounded-full"
-              style={{
-                border: "3px solid #ef4444",
-                animation: "credit-ring 12s linear infinite",
-              }}
-            />
-          </div>
-
-          {/* Icon */}
-          <div
-            className="relative mx-auto mb-5 w-20 h-20 rounded-full flex items-center justify-center"
-            style={{
-              background: "rgba(239,68,68,0.1)",
-              animation: "credit-pulse 2.5s ease-in-out infinite",
-            }}
-          >
-            <svg className="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="8" x2="12" y2="12" />
-              <line x1="12" y1="16" x2="12.01" y2="16" />
-            </svg>
-          </div>
-
-          {/* Title */}
-          <h2
-            className="text-xl font-bold mb-2 relative z-10"
-            style={{ fontFamily: "'Noto Serif JP', serif", color: "var(--t-text)", animation: "credit-shake 0.6s 0.3s ease both" }}
-          >
-            クレジット<span style={{ color: "#ef4444" }}>不足</span>
-          </h2>
-          <p className="text-sm mb-5 relative z-10" style={{ color: "var(--t-text-muted)" }}>
-            You&apos;ve used all your session replay credits.
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="max-w-[340px] w-full mx-4 text-center">
+          <p className="text-[11px] tracking-[.15em] uppercase mb-3" style={{ color: "var(--t-text-faint)" }}>
+            {used}/{total} credits used
           </p>
-
-          {/* Credit meter */}
-          <div className="relative z-10 rounded-xl p-4 mb-6" style={{ backgroundColor: "var(--t-well-bg)" }}>
-            <div className="flex justify-between text-[11px] mb-2">
-              <span style={{ color: "var(--t-text-faint)" }}>Credits used</span>
-              <span style={{ fontFamily: "Montserrat", color: "#ef4444", fontWeight: 600 }}>{used} / {total}</span>
-            </div>
-            <div className="h-2 rounded-full overflow-hidden" style={{ backgroundColor: "var(--t-surface-3)" }}>
-              <div
-                className="h-full rounded-full"
-                style={{ width: "100%", background: "linear-gradient(90deg, #ef4444, #f87171)", animation: "credit-pulse 2s ease-in-out infinite" }}
-              />
-            </div>
-          </div>
-
-          {/* Session info - show events count */}
-          {sessionDetail && (
-            <div className="relative z-10 rounded-xl p-3 mb-6 text-left" style={{ backgroundColor: "var(--t-well-bg)", border: "1px solid var(--t-separator)" }}>
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))" }}>
-                  <svg className="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[12px] font-medium truncate" style={{ fontFamily: "Roboto Mono", color: "var(--t-text)" }}>
-                    Session {sessionId.slice(0, 8)}
-                  </p>
-                  <p className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>
-                    {sessionDetail.session.total_events} events &middot; {sessionDetail.segments?.length || 0} segments
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Actions */}
-          <div className="flex gap-3 relative z-10">
+          <p className="text-[15px] mb-6" style={{ color: "var(--t-text)" }}>
+            No credits remaining to replay sessions.
+          </p>
+          <div className="flex gap-2 justify-center">
             <a
               href="/settings"
-              className="flex-1 py-2.5 rounded-xl text-[13px] font-semibold text-center no-underline transition-all duration-200"
-              style={{
-                background: "linear-gradient(135deg, #ef4444, #f87171)",
-                color: "#fff",
-                boxShadow: "0 4px 20px rgba(239,68,68,0.3)",
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-1px)"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; }}
+              className="px-5 py-2 rounded-lg text-[12px] font-medium no-underline"
+              style={{ background: "var(--t-glow)", color: "#fff" }}
             >
-              Upgrade Plan
+              Upgrade
             </a>
             <a
               href="/dashboard"
-              className="flex-1 py-2.5 rounded-xl text-[13px] font-medium text-center no-underline transition-all duration-200"
+              className="px-5 py-2 rounded-lg text-[12px] font-medium no-underline"
               style={{ color: "var(--t-text-muted)", border: "1px solid var(--t-separator)" }}
-              onMouseEnter={(e) => { e.currentTarget.style.borderColor = "var(--t-text-faint)"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--t-separator)"; }}
             >
-              Go Back
+              Back
             </a>
           </div>
         </div>
