@@ -43,7 +43,7 @@ export default function RegisterForm() {
         className="text-[1.4rem] font-bold mb-1.5 tracking-tight"
         style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}
       >
-        始め<span style={{ color: T.glow }}>ましょう</span>
+        Get <span style={{ color: T.glow }}>started</span>
       </h2>
       <p className="text-[.8rem] mb-7" style={{ color: T.muted }}>
         Start recording sessions in minutes.

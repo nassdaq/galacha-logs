@@ -43,7 +43,7 @@ export default function LoginForm() {
         className="text-[1.4rem] font-bold mb-1.5 tracking-tight"
         style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}
       >
-        お帰り<span style={{ color: T.glow }}>なさい</span>
+        Welcome <span style={{ color: T.glow }}>back</span>
       </h2>
       <p className="text-[.8rem] mb-7" style={{ color: T.muted }}>
         Sign in to your Galacha Logs account.
