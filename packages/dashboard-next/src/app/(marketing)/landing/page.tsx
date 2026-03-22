@@ -139,10 +139,6 @@ export default function LandingPage() {
           {/* Watermark */}
           <div className="absolute pointer-events-none select-none" style={{ top: "50%", left: "50%", transform: "translate(-50%,-50%)", fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "clamp(14rem,32vw,24rem)", color: `${T.glow}03`, lineHeight: 1 }}>ガ</div>
 
-          <p className="relative z-[2] mb-5" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 200, fontSize: ".75rem", letterSpacing: ".5em", color: T.glow, animation: "fu .6s ease both" }}>
-            セッション再生
-          </p>
-
           <h1 className="relative z-[2] mb-2" style={{ fontFamily: "'Noto Serif JP',serif", fontSize: "clamp(3rem,9vw,7rem)", fontWeight: 900, lineHeight: .92, animation: "fu .6s .08s ease both" }}>
             <span style={{ background: `linear-gradient(180deg,#fff 0%,${T.glow} 55%,${T.deep} 100%)`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text", filter: `drop-shadow(0 0 35px ${T.glow}30)` }}>
               Galacha
@@ -155,17 +151,8 @@ export default function LandingPage() {
             Two lines of code. Every session recorded.
           </p>
 
-          <div className="relative z-[2] flex gap-3 justify-center" style={{ animation: "fu .6s .26s ease both" }}>
-            <Link href="/register" className="px-7 py-2.5 rounded-xl text-[.82rem] font-semibold tracking-[.06em] no-underline transition-all duration-300" style={{ background: `linear-gradient(135deg,${T.deep},${T.glow})`, color: "#fff", boxShadow: `0 4px 30px ${T.deep}45` }} onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.boxShadow = `0 8px 40px ${T.deep}60`; }} onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = `0 4px 30px ${T.deep}45`; }}>
-              始める
-            </Link>
-            <Link href="/login" className="px-7 py-2.5 rounded-xl text-[.82rem] font-medium tracking-[.06em] no-underline transition-all duration-300" style={{ color: T.glow, border: `1px solid ${T.glow}25`, backdropFilter: "blur(12px)" }} onMouseEnter={(e) => { e.currentTarget.style.borderColor = T.glow; e.currentTarget.style.background = `${T.glow}08`; }} onMouseLeave={(e) => { e.currentTarget.style.borderColor = `${T.glow}25`; e.currentTarget.style.background = "transparent"; }}>
-              ログイン
-            </Link>
-          </div>
-
           <div className="relative z-[2] flex gap-12 mt-16" style={{ animation: "fu .6s .34s ease both" }}>
-            {[["2,000", "無料"], ["<50ms", "遅延"], ["∞", "保持"]].map(([n, l]) => (
+            {[["2,000", "Free"], ["<50ms", "Latency"], ["∞", "Retention"]].map(([n, l]) => (
               <div key={l} className="text-center">
                 <span className="block text-[1.8rem] font-bold" style={{ fontFamily: "'Noto Serif JP',serif", color: T.glow, textShadow: `0 0 18px ${T.glow}20` }}>{n}</span>
                 <span className="text-[.58rem] tracking-[.2em] uppercase" style={{ color: T.faint }}>{l}</span>
@@ -174,32 +161,32 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <Kiri kanji="機能" />
+        <Kiri kanji="—" />
 
         {/* ── FEATURES ── */}
         <section className="px-6 md:px-10 pb-14 max-w-[900px] mx-auto">
           <div className="text-center mb-10" data-r>
             <h2 style={{ fontFamily: "'Noto Serif JP',serif", fontSize: "clamp(1.5rem,3.5vw,2.3rem)", fontWeight: 900, color: T.text }}>
-              全<span style={{ color: T.glow }}>機能</span>
+              All <span style={{ color: T.glow }}>Features</span>
             </h2>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3" data-r>
-            <Feat jp="録" title="Recording" sub="Every DOM mutation, click, scroll. 15KB SDK, zero latency." />
-            <Feat jp="再" title="Replay" sub="Pixel-perfect reconstruction. Full CSS, responsive viewport." />
-            <Feat jp="誤" title="Errors" sub="JS errors + failed requests pinned on timeline. Click to jump." />
-            <Feat jp="網" title="Network" sub="Every fetch/XHR with status, duration, method. Color-coded." />
-            <Feat jp="飛" title="Smart Skip" sub="Idle periods auto-skip at 16x. Visual indicator on screen." />
-            <Feat jp="守" title="Privacy" sub="Inputs masked. No cookies. No third-party. Self-hosted option." />
+            <Feat jp="R" title="Recording" sub="Every DOM mutation, click, scroll. 15KB SDK, zero latency." />
+            <Feat jp="P" title="Replay" sub="Pixel-perfect reconstruction. Full CSS, responsive viewport." />
+            <Feat jp="E" title="Errors" sub="JS errors + failed requests pinned on timeline. Click to jump." />
+            <Feat jp="N" title="Network" sub="Every fetch/XHR with status, duration, method. Color-coded." />
+            <Feat jp="S" title="Smart Skip" sub="Idle periods auto-skip at 16x. Visual indicator on screen." />
+            <Feat jp="P" title="Privacy" sub="Inputs masked. No cookies. No third-party. Self-hosted option." />
           </div>
         </section>
 
-        <Kiri kanji="始" />
+        <Kiri kanji="—" />
 
         {/* ── CODE ── */}
         <section className="px-6 md:px-10 pb-14 max-w-[600px] mx-auto">
           <div className="text-center mb-10" data-r>
             <h2 style={{ fontFamily: "'Noto Serif JP',serif", fontSize: "clamp(1.5rem,3.5vw,2.3rem)", fontWeight: 900, color: T.text }}>
-              二<span style={{ color: T.glow }}>行</span>
+              Two <span style={{ color: T.glow }}>Lines</span>
             </h2>
           </div>
           <div data-r className="rounded-2xl overflow-hidden" style={{ background: `${T.s1}90`, backdropFilter: "blur(24px)", border: `1px solid ${T.glow}08` }}>
@@ -222,20 +209,20 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <Kiri kanji="料" />
+        <Kiri kanji="—" />
 
         {/* ── PRICING ── */}
         <section className="px-6 md:px-10 pb-14 max-w-[900px] mx-auto">
           <div className="text-center mb-10" data-r>
             <h2 style={{ fontFamily: "'Noto Serif JP',serif", fontSize: "clamp(1.5rem,3.5vw,2.3rem)", fontWeight: 900, color: T.text }}>
-              料<span style={{ color: T.glow }}>金</span>
+              Pri<span style={{ color: T.glow }}>cing</span>
             </h2>
             <p className="text-[.82rem] mt-3" style={{ color: T.muted }}>Pay only for what you use. Start free.</p>
           </div>
 
           {/* Free tier highlight */}
           <div data-r className="relative rounded-xl p-6 overflow-hidden mb-4 text-center" style={{ background: `${T.s1}80`, backdropFilter: "blur(20px)", border: `1px solid ${T.glow}15` }}>
-            <span className="absolute top-2 right-4" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "3rem", color: `${T.glow}06` }}>無</span>
+            <span className="absolute top-2 right-4" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "3rem", color: `${T.glow}06` }}>F</span>
             <p className="text-[.65rem] tracking-[.3em] uppercase mb-1" style={{ color: T.glow }}>Free forever</p>
             <p className="text-[2rem] font-bold" style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}>2,000 <span className="text-[.9rem] font-normal" style={{ color: T.muted }}>sessions/mo</span></p>
             <p className="text-[.7rem] mt-1" style={{ color: T.faint }}>No credit card. No limits on features.</p>
@@ -265,18 +252,17 @@ export default function LandingPage() {
         {/* ── CTA ── */}
         <section className="py-24 px-6 text-center relative overflow-hidden">
           <div className="absolute" style={{ top: "45%", left: "50%", width: "40vw", height: "28vw", transform: "translate(-50%,-50%)", background: `radial-gradient(ellipse,${T.glow}0a 0%,${T.deep}05 40%,transparent 70%)`, filter: "blur(60px)", animation: "b1 5s ease-in-out infinite alternate" }} />
-          <div className="absolute pointer-events-none select-none" style={{ top: "50%", left: "50%", transform: "translate(-50%,-50%)", fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "clamp(10rem,25vw,18rem)", color: `${T.glow}03`, lineHeight: 1 }}>見</div>
+          <div className="absolute pointer-events-none select-none" style={{ top: "50%", left: "50%", transform: "translate(-50%,-50%)", fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "clamp(10rem,25vw,18rem)", color: `${T.glow}03`, lineHeight: 1 }}>G</div>
 
           <h2 data-r className="relative z-[2]" style={{ fontFamily: "'Noto Serif JP',serif", fontSize: "clamp(1.8rem,5vw,3.2rem)", fontWeight: 900, color: T.text }}>
-            見<span style={{ color: T.glow }}>る</span>
+            Ready to <span style={{ color: T.glow }}>Start?</span>
           </h2>
           <p data-r className="relative z-[2] text-[.82rem] mt-3 mb-8" style={{ color: T.faint }}>2,000 sessions/month free. Pay as you grow.</p>
           <Link href="/register" data-r className="relative z-[2] inline-block px-9 py-3 rounded-xl text-[.82rem] font-semibold tracking-[.06em] no-underline transition-all duration-300" style={{ background: `linear-gradient(135deg,${T.deep},${T.glow})`, color: "#fff", boxShadow: `0 4px 30px ${T.deep}45` }} onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-2px)"; }} onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; }}>
-            始める — Start Free
+            Start Free
           </Link>
         </section>
 
-        {/* ── FOOTER ── */}
         {/* ── FOOTER ── */}
         <footer className="py-6 px-6 text-center" style={{ borderTop: `1px solid ${T.glow}06` }}>
           <div className="inline-flex items-center justify-center w-8 h-8 rounded-lg mb-2.5" style={{ background: `linear-gradient(135deg,${T.deep}40,${T.glow}30)`, border: `1px solid ${T.glow}15` }}>

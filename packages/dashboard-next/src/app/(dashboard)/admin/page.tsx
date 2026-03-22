@@ -88,7 +88,7 @@ export default function AdminPage() {
       <div className="flex items-center justify-between mb-4 shrink-0">
         <div className="flex items-center gap-3">
           <h1 className="text-[18px] md:text-[22px] font-semibold tracking-tight" style={{ ...mono, color: "var(--t-text)" }}>
-            Admin <span style={{ color: "var(--t-glow)" }}>管理者</span>
+            Admin <span style={{ color: "var(--t-glow)" }}>Panel</span>
           </h1>
         </div>
         <div className="flex items-center gap-3">
