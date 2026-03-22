@@ -77,7 +77,7 @@ export default function AuthLayout({
             <span style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "1.15rem", color: T.text, letterSpacing: ".06em" }}>Galacha</span>
           </a>
           <p className="text-[.65rem] tracking-[.3em] uppercase" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 200, color: `${T.glow}80` }}>
-            セッション再生
+            Session Replay
           </p>
         </div>
 

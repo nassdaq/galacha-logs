@@ -4,11 +4,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/theme";
 
 export const metadata: Metadata = {
-  title: "Galacha Logs — ガ Session Replay",
+  title: "Galacha Logs — Session Replay",
   description: "See what your users see. Session replay for developers. Drop two lines of code, watch every click, scroll, and error.",
   metadataBase: new URL("https://galacha.me"),
   openGraph: {
-    title: "Galacha Logs — ガ Session Replay",
+    title: "Galacha Logs — Session Replay",
     description: "See what your users see. Session replay for developers.",
     url: "https://galacha.me",
     siteName: "Galacha Logs",
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Galacha Logs — ガ Session Replay",
+    title: "Galacha Logs — Session Replay",
     description: "See what your users see. Session replay for developers.",
   },
 };
