@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { clearAuth } from "@/lib/auth";
+import { clearAuth, getUser } from "@/lib/auth";
 import {
   LayoutDashboard,
   FolderOpen,
@@ -12,17 +12,26 @@ import {
   Shield,
 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
+import { useMemo } from "react";
 
-const navItems = [
+const ADMIN_ID = process.env.NEXT_PUBLIC_ADMIN_USER_ID || "b476dfe0-c6bd-42dc-95c8-098091a9daf2";
+
+const baseNavItems = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Projects", href: "/projects", icon: FolderOpen },
   { label: "Sessions", href: "/sessions", icon: Play },
   { label: "Settings", href: "/settings", icon: Settings },
-  { label: "Admin", href: "/admin", icon: Shield },
 ];
 
 export default function Sidebar() {
   const pathname = usePathname();
+  const isAdmin = useMemo(() => {
+    const user = getUser();
+    return user?.user_id === ADMIN_ID;
+  }, []);
+  const navItems = isAdmin
+    ? [...baseNavItems, { label: "Admin", href: "/admin", icon: Shield }]
+    : baseNavItems;
 
   return (
     <>
