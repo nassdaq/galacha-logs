@@ -80,10 +80,11 @@ class ApiClient {
     projectId: string,
     page = 1,
     limit = 20,
+    search?: string,
   ): Promise<SessionsResponse> {
-    return this.request<SessionsResponse>(
-      `/sessions?project_id=${projectId}&page=${page}&limit=${limit}`,
-    );
+    let url = `/sessions?project_id=${projectId}&page=${page}&limit=${limit}`;
+    if (search) url += `&search=${encodeURIComponent(search)}`;
+    return this.request<SessionsResponse>(url);
   }
 
   async getSession(id: string): Promise<SessionDetail> {

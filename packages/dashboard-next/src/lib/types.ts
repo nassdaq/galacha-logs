@@ -50,6 +50,7 @@ export interface SessionDetail {
 export interface SessionsResponse {
   sessions: Session[];
   total: number;
+  total_events: number;
   page: number;
   limit: number;
 }
