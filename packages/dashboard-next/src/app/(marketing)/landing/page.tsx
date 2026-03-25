@@ -82,6 +82,7 @@ function Feat({ jp, title, sub }: { jp: string; title: string; sub: string }) {
 }
 
 export default function LandingPage() {
+
   useEffect(() => {
     const els = document.querySelectorAll("[data-r]");
     const obs = new IntersectionObserver(
@@ -151,8 +152,13 @@ export default function LandingPage() {
             Two lines of code. Every session recorded.
           </p>
 
-          <div className="relative z-[2] flex gap-12 mt-16" style={{ animation: "fu .6s .34s ease both" }}>
-            {[["2,000", "Free"], ["<50ms", "Latency"], ["∞", "Retention"]].map(([n, l]) => (
+          <div className="relative z-[2] flex gap-8 sm:gap-12 mt-16" style={{ animation: "fu .6s .34s ease both" }}>
+            {[
+              ["2,000", "Free/mo"],
+              ["15KB", "SDK Size"],
+              ["2", "Lines of Code"],
+              ["<50ms", "Latency"],
+            ].map(([n, l]) => (
               <div key={l} className="text-center">
                 <span className="block text-[1.8rem] font-bold" style={{ fontFamily: "'Noto Serif JP',serif", color: T.glow, textShadow: `0 0 18px ${T.glow}20` }}>{n}</span>
                 <span className="text-[.58rem] tracking-[.2em] uppercase" style={{ color: T.faint }}>{l}</span>

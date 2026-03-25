@@ -31,9 +31,7 @@ export default function DashboardPage() {
       const sessData: SessionsResponse = await api.getSessions(projectId, page, PAGE_SIZE);
       setSessions(sessData.sessions);
       setTotalSessions(sessData.total);
-      setTotalEvents(
-        sessData.sessions.reduce((sum, s) => sum + s.total_events, 0)
-      );
+      setTotalEvents(sessData.total_events);
       setSessionsPage(page);
     } catch {
       // handled by API client
@@ -67,6 +65,27 @@ export default function DashboardPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // No projects — show create prompt instead of empty dashboard
+  if (!loading && projects.length === 0) {
+    return (
+      <div className="animate-fade-in flex flex-col flex-1 min-h-0">
+        <DashboardHeader />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center max-w-[360px] mx-4">
+            <div className="w-14 h-14 rounded-2xl mx-auto mb-5 flex items-center justify-center" style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", opacity: 0.9 }}>
+              <span className="text-white text-[22px] font-bold">G</span>
+            </div>
+            <h2 className="text-[18px] font-semibold mb-2" style={{ color: "var(--t-text)" }}>Create your first project</h2>
+            <p className="text-[13px] mb-6" style={{ color: "var(--t-text-muted)" }}>
+              Add a project to start recording sessions. You&apos;ll get an API key to drop into your site.
+            </p>
+            <ProjectForm onCreated={loadData} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="animate-fade-in flex flex-col flex-1 min-h-0">

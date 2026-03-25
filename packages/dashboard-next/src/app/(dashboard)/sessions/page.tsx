@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import type { Project, Session, SessionsResponse } from "@/lib/types";
@@ -14,6 +14,7 @@ import {
   ChevronRight,
   Play,
   Filter,
+  Search,
 } from "lucide-react";
 
 const PAGE_SIZE = 20;
@@ -64,11 +65,14 @@ export default function SessionsPage() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeSearch, setActiveSearch] = useState("");
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const loadSessions = useCallback(async (projectId: string, p: number) => {
+  const loadSessions = useCallback(async (projectId: string, p: number, search?: string) => {
     setSessionsLoading(true);
     try {
-      const data: SessionsResponse = await api.getSessions(projectId, p, PAGE_SIZE);
+      const data: SessionsResponse = await api.getSessions(projectId, p, PAGE_SIZE, search);
       setSessions(data.sessions);
       setTotalSessions(data.total);
       setPage(p);
@@ -100,13 +104,25 @@ export default function SessionsPage() {
   const handleProjectChange = (projectId: string) => {
     setSelectedProjectId(projectId);
     setPage(1);
-    loadSessions(projectId, 1);
+    loadSessions(projectId, 1, activeSearch || undefined);
   };
 
   const handlePageChange = (p: number) => {
     if (selectedProjectId) {
-      loadSessions(selectedProjectId, p);
+      loadSessions(selectedProjectId, p, activeSearch || undefined);
     }
+  };
+
+  const handleSearch = (value: string) => {
+    setSearchQuery(value);
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = setTimeout(() => {
+      setActiveSearch(value);
+      setPage(1);
+      if (selectedProjectId) {
+        loadSessions(selectedProjectId, 1, value || undefined);
+      }
+    }, 400);
   };
 
   const totalPages = Math.max(1, Math.ceil(totalSessions / PAGE_SIZE));
@@ -157,19 +173,32 @@ export default function SessionsPage() {
         className="rounded-2xl p-5 flex-1 flex flex-col min-h-0"
         style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
       >
-        {/* Panel header */}
-        <div className="flex items-center justify-between mb-4 shrink-0">
+        {/* Panel header + search */}
+        <div className="flex items-center justify-between mb-4 shrink-0 gap-3">
           <h3
-            className="text-[12px] font-medium uppercase tracking-wider"
+            className="text-[12px] font-medium uppercase tracking-wider shrink-0"
             style={{ color: "var(--t-text-muted)" }}
           >
             {selectedProjectId
               ? `${projects.find((p) => p.id === selectedProjectId)?.name || "Project"} Sessions`
               : "All Sessions"}
           </h3>
-          <span className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>
-            {totalSessions > 0 ? `${totalSessions} total` : ""}
-          </span>
+          <div className="flex items-center gap-3">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "var(--t-text-faint)" }} />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => handleSearch(e.target.value)}
+                placeholder="Search by identifier..."
+                className="pl-8 pr-3 py-1.5 rounded-lg text-[12px] outline-none w-[180px]"
+                style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text)", border: "1px solid var(--t-panel-border)" }}
+              />
+            </div>
+            <span className="text-[11px] shrink-0" style={{ color: "var(--t-text-faint)" }}>
+              {totalSessions > 0 ? `${totalSessions} total` : ""}
+            </span>
+          </div>
         </div>
 
         {loading ? (
