@@ -56,7 +56,7 @@ async fn main() {
     tracing::info!("Migrations complete");
 
     let storage = Arc::new(LocalStorage::new(&config.storage_path));
-    let rate_limiter = RateLimiter::new(100, 60); // 100 requests per 60 seconds per API key
+    let rate_limiter = RateLimiter::new(1000, 60); // 1000 requests per 60 seconds per API key
     let geoip = Arc::new(GeoIpLookup::new(&config.geoip_db_path));
 
     // CORS
