@@ -132,6 +132,18 @@ export function init(config: GalachaConfig): void {
   window.addEventListener('beforeunload', onBeforeUnload);
   teardowns.push(() => window.removeEventListener('beforeunload', onBeforeUnload));
 
+  // Auto-identify if identifier provided in config
+  if (config.identifier) {
+    session.identify(config.identifier, config.traits);
+    const identifyEvt: IdentifyEvent = {
+      type: CustomEventType.Identify,
+      timestamp: now(),
+      userId: config.identifier,
+      traits: config.traits,
+    };
+    buffer.push(identifyEvt);
+  }
+
   // Start periodic flush
   buffer.start();
 

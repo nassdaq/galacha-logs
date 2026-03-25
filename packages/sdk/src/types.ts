@@ -27,6 +27,10 @@ export interface GalachaConfig {
     scroll?: number;
     input?: 'last' | 'all';
   };
+  /** Optional user identifier (email, userId, etc.) — shorthand for calling identify() */
+  identifier?: string;
+  /** Optional user traits to attach (e.g. { plan: 'pro', name: 'John' }) */
+  traits?: Record<string, string | number | boolean>;
 }
 
 export interface ResolvedConfig {
