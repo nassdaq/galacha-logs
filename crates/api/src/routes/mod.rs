@@ -5,6 +5,7 @@ pub mod events;
 pub mod sessions;
 pub mod credits;
 pub mod webhooks;
+pub mod public;
 
 use axum::Router;
 use crate::AppState;
@@ -18,4 +19,5 @@ pub fn create_router() -> Router<AppState> {
         .merge(sessions::router())
         .merge(credits::router())
         .merge(webhooks::router())
+        .merge(public::router())
 }

@@ -21,12 +21,14 @@ pub struct SessionListQuery {
     pub project_id: Uuid,
     pub page: Option<i64>,
     pub limit: Option<i64>,
+    pub search: Option<String>,
 }
 
 #[derive(Serialize)]
 struct SessionListResponse {
     sessions: Vec<session::Session>,
     total: i64,
+    total_events: i64,
     page: i64,
     limit: i64,
 }
@@ -48,12 +50,28 @@ async fn list_sessions(
     let page = query.page.unwrap_or(1).max(1);
     let limit = query.limit.unwrap_or(20).min(100);
 
-    let (sessions, total) =
-        session::list_for_project(&state.pool, query.project_id, page, limit).await?;
+    let (sessions, total) = if let Some(ref search) = query.search {
+        if !search.is_empty() {
+            session::list_for_project_search(&state.pool, query.project_id, page, limit, search).await?
+        } else {
+            session::list_for_project(&state.pool, query.project_id, page, limit).await?
+        }
+    } else {
+        session::list_for_project(&state.pool, query.project_id, page, limit).await?
+    };
+
+    // Get total events for this project
+    let total_events: (i64,) = sqlx::query_as(
+        "SELECT COALESCE(SUM(event_count), 0) FROM sessions WHERE project_id = $1"
+    )
+    .bind(query.project_id)
+    .fetch_one(&state.pool)
+    .await?;
 
     Ok(Json(SessionListResponse {
         sessions,
         total,
+        total_events: total_events.0,
         page,
         limit,
     }))
