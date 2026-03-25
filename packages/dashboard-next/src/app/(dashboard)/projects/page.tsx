@@ -298,6 +298,8 @@ export default function ProjectsPage() {
 <script>
   Galacha.init({
     projectKey: '${selectedProject.api_key}',
+    // identifier: 'user@email.com',  // optional
+    // traits: { plan: 'pro' },        // optional
   });
 </script>`}
                   </pre>
