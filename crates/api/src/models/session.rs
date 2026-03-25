@@ -158,6 +158,37 @@ pub async fn list_for_project(
     Ok((sessions, total.0))
 }
 
+pub async fn list_for_project_search(
+    pool: &PgPool,
+    project_id: Uuid,
+    page: i64,
+    limit: i64,
+    search: &str,
+) -> Result<(Vec<Session>, i64)> {
+    let offset = (page - 1) * limit;
+    let pattern = format!("%{}%", search);
+
+    let total: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM sessions WHERE project_id = $1 AND (user_identifier ILIKE $2 OR metadata::text ILIKE $2)"
+    )
+    .bind(project_id)
+    .bind(&pattern)
+    .fetch_one(pool)
+    .await?;
+
+    let sessions = sqlx::query_as::<_, Session>(
+        "SELECT * FROM sessions WHERE project_id = $1 AND (user_identifier ILIKE $2 OR metadata::text ILIKE $2) ORDER BY start_time DESC LIMIT $3 OFFSET $4"
+    )
+    .bind(project_id)
+    .bind(&pattern)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(pool)
+    .await?;
+
+    Ok((sessions, total.0))
+}
+
 pub async fn get_by_id(pool: &PgPool, id: Uuid) -> Result<Session, AppError> {
     sqlx::query_as::<_, Session>("SELECT * FROM sessions WHERE id = $1")
         .bind(id)
