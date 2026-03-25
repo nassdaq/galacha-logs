@@ -105,7 +105,14 @@ export default function ProjectDetailPage() {
   const hasNext = page < totalPages;
 
   const snippet = project
-    ? `<script src="https://sdk.galacha.me/sdk/latest/galacha.umd.js"></script>\n<script>\n  Galacha.init({\n    projectKey: '${project.api_key}',\n  });\n</script>`
+    ? `<script src="https://sdk.galacha.me/sdk/latest/galacha.umd.js"></script>
+<script>
+  Galacha.init({
+    projectKey: '${project.api_key}',
+    // identifier: 'user@email.com',  // optional
+    // traits: { plan: 'pro' },        // optional
+  });
+</script>`
     : "";
 
   const handleCopySnippet = async () => {
