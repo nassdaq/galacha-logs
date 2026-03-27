@@ -22,6 +22,8 @@ import {
   UserPlus,
   X,
   Mail,
+  CreditCard,
+  Laptop,
 } from "lucide-react";
 
 const PAGE_SIZE = 15;
@@ -72,6 +74,7 @@ export default function ProjectDetailPage() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [totalSessions, setTotalSessions] = useState(0);
   const [totalEvents, setTotalEvents] = useState(0);
+  const [credits, setCredits] = useState<{ credits: number; remaining: number } | null>(null);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [sessionsLoading, setSessionsLoading] = useState(false);
@@ -103,9 +106,13 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     (async () => {
       try {
-        const data = await api.getProjects();
-        const found = data.projects.find((p) => p.id === projectId);
+        const [projData, credData] = await Promise.all([
+          api.getProjects(),
+          api.getCredits().catch(() => null),
+        ]);
+        const found = projData.projects.find((p) => p.id === projectId);
         if (found) setProject(found);
+        if (credData) setCredits(credData);
         await loadSessions(1);
       } catch {
         // handled
@@ -262,26 +269,86 @@ export default function ProjectDetailPage() {
             )}
           </div>
 
-          {/* Quick stats */}
-          <div className="grid grid-cols-2 gap-3">
-            {[
-              { label: "Sessions", value: loading ? "—" : totalSessions.toLocaleString(), icon: Play, color: "var(--t-glow)" },
-              { label: "Events", value: loading ? "—" : totalEvents.toLocaleString(), icon: Code, color: "#f59e0b" },
-            ].map((s) => (
-              <div
-                key={s.label}
-                className="rounded-xl p-4 flex items-center gap-3"
-                style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
-              >
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: "var(--t-well-bg)" }}>
-                  <s.icon className="w-4 h-4" style={{ color: s.color }} />
+          {/* Quick stats + Credits + OS */}
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              {[
+                { label: "Sessions", value: loading ? "—" : totalSessions.toLocaleString(), icon: Play, color: "var(--t-glow)" },
+                { label: "Events", value: loading ? "—" : totalEvents.toLocaleString(), icon: Code, color: "#f59e0b" },
+              ].map((s) => (
+                <div
+                  key={s.label}
+                  className="rounded-xl p-4 flex items-center gap-3"
+                  style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
+                >
+                  <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: "var(--t-well-bg)" }}>
+                    <s.icon className="w-4 h-4" style={{ color: s.color }} />
+                  </div>
+                  <div>
+                    <p className="text-[18px] font-semibold" style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}>{s.value}</p>
+                    <p className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>{s.label}</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-[18px] font-semibold" style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}>{s.value}</p>
-                  <p className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>{s.label}</p>
+              ))}
+            </div>
+
+            {/* Credits bar */}
+            {credits && (
+              <div className="rounded-xl p-4" style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <CreditCard className="w-3.5 h-3.5" style={{ color: "var(--t-glow)" }} />
+                    <span className="text-[11px] font-medium" style={{ color: "var(--t-text-muted)" }}>Credits</span>
+                  </div>
+                  <span className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>
+                    {(credits.credits - credits.remaining).toLocaleString()} / {credits.credits.toLocaleString()} used
+                  </span>
                 </div>
+                <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: "var(--t-well-bg)" }}>
+                  <div
+                    className="h-full rounded-full transition-all"
+                    style={{
+                      width: `${Math.min(100, ((credits.credits - credits.remaining) / credits.credits) * 100)}%`,
+                      background: credits.remaining > 0 ? "linear-gradient(90deg, var(--t-gradient-from), var(--t-gradient-to))" : "#e53e3e",
+                    }}
+                  />
+                </div>
+                {credits.remaining <= 0 && (
+                  <Link href="/upgrade" className="text-[10px] mt-1.5 inline-block no-underline" style={{ color: "var(--t-glow)" }}>
+                    Upgrade →
+                  </Link>
+                )}
               </div>
-            ))}
+            )}
+
+            {/* OS breakdown from current sessions */}
+            {sessions.length > 0 && (() => {
+              const osCounts: Record<string, number> = {};
+              sessions.forEach((s) => {
+                const info = parseUserAgent(s.metadata?.userAgent as string | undefined);
+                const os = info.os !== "Unknown" ? info.os : "Other";
+                osCounts[os] = (osCounts[os] || 0) + 1;
+              });
+              const sorted = Object.entries(osCounts).sort((a, b) => b[1] - a[1]);
+              const total = sessions.length;
+              return (
+                <div className="rounded-xl p-4" style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}>
+                  <div className="flex items-center gap-2 mb-2.5">
+                    <Laptop className="w-3.5 h-3.5" style={{ color: "#22c55e" }} />
+                    <span className="text-[11px] font-medium" style={{ color: "var(--t-text-muted)" }}>Platforms</span>
+                  </div>
+                  <div className="flex gap-3 flex-wrap">
+                    {sorted.map(([os, count]) => (
+                      <div key={os} className="flex items-center gap-1.5">
+                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: os === "Windows" ? "#0ea5e9" : os === "macOS" ? "#a855f7" : os === "Linux" ? "#f59e0b" : os === "Android" ? "#22c55e" : os === "iOS" ? "#6366f1" : "var(--t-text-faint)" }} />
+                        <span className="text-[11px]" style={{ color: "var(--t-text)" }}>{os}</span>
+                        <span className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>{Math.round((count / total) * 100)}%</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Team */}
