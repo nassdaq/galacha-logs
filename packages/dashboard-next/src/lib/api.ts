@@ -76,6 +76,16 @@ class ApiClient {
     });
   }
 
+  // GitHub search
+  async searchGithubUsers(q: string): Promise<{ login: string; avatar_url: string; html_url: string }[]> {
+    return this.request(`/github/search?q=${encodeURIComponent(q)}`);
+  }
+
+  // Delete session
+  async deleteSession(sessionId: string): Promise<void> {
+    await this.request(`/sessions/${sessionId}`, { method: "DELETE" });
+  }
+
   // Team members
   async getProjectMembers(projectId: string): Promise<{ members: ProjectMember[] }> {
     return this.request<{ members: ProjectMember[] }>(`/projects/${projectId}/members`);
