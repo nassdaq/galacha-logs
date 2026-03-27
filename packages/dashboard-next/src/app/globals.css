@@ -18,23 +18,23 @@
 
 /* ── Theme CSS variables: Light (default) ─── */
 :root {
-  --background: #ffffff;
-  --foreground: #111111;
+  --background: #fafafa;
+  --foreground: #18181b;
   --card: #ffffff;
-  --card-foreground: #111111;
+  --card-foreground: #18181b;
   --popover: #ffffff;
-  --popover-foreground: #111111;
+  --popover-foreground: #18181b;
   --primary: #7c3aed;
   --primary-foreground: #ffffff;
-  --secondary: #f0f0f4;
-  --secondary-foreground: #111111;
-  --muted: #f8f8fa;
-  --muted-foreground: #9ca3af;
-  --accent: #f0f0f4;
-  --accent-foreground: #111111;
+  --secondary: #ebebf0;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f6;
+  --muted-foreground: #a1a1aa;
+  --accent: #ebebf0;
+  --accent-foreground: #18181b;
   --destructive: #e53e3e;
-  --border: #e4e4ea;
-  --input: #e4e4ea;
+  --border: #e2e2ea;
+  --input: #e2e2ea;
   --ring: #7c3aed;
   --chart-1: #7c3aed;
   --chart-2: #a78bfa;
@@ -42,65 +42,70 @@
   --chart-4: #38a169;
   --chart-5: #d69e2e;
   --radius: 0.75rem;
-  --sidebar: #fafafa;
-  --sidebar-foreground: #111111;
+  --sidebar: #f5f5f7;
+  --sidebar-foreground: #18181b;
   --sidebar-primary: #7c3aed;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f0f0f4;
-  --sidebar-accent-foreground: #111111;
-  --sidebar-border: #e4e4ea;
+  --sidebar-accent: #ebebf0;
+  --sidebar-accent-foreground: #18181b;
+  --sidebar-border: #e2e2ea;
   --sidebar-ring: #7c3aed;
 
-  /* ── Theme-aware custom tokens ── */
-  --t-surface-0: #ffffff;
-  --t-surface-1: #f8f8fa;
-  --t-surface-2: #f0f0f4;
-  --t-surface-3: #e4e4ea;
-  --t-surface-4: #d4d4dc;
-  --t-text: #111111;
-  --t-text-secondary: #666666;
-  --t-text-muted: #999999;
-  --t-text-faint: #bbbbbb;
+  /* ── 60-30-10 Theme tokens (light) ── */
+  /* 60% — Page background */
+  --t-surface-0: #fafafa;
+  --t-surface-1: #f4f4f6;
+  --t-surface-2: #ebebf0;
+  --t-surface-3: #dddde5;
+  --t-surface-4: #c8c8d2;
+  /* 30% — Cards, panels */
   --t-panel-bg: #ffffff;
-  --t-panel-border: #e4e4ea;
-  --t-well-bg: #f0f0f4;
-  --t-separator: #f0f0f4;
-  --t-hover: rgba(0, 0, 0, 0.03);
+  --t-panel-border: #e2e2ea;
+  --t-well-bg: #f0f0f5;
+  --t-separator: #ebebf0;
+  --t-hover: rgba(124, 58, 237, 0.03);
+  /* 10% — Accent */
   --t-glow: #7c3aed;
   --t-glow-bright: #a78bfa;
-  --t-glow-bg: rgba(124, 58, 237, 0.06);
-  --t-scrollbar: #d4d4dc;
-  --t-scrollbar-hover: #9ca3af;
-  --t-selection-bg: rgba(124, 58, 237, 0.12);
-  --t-selection-color: #000;
-  --t-skeleton: #f0f0f4;
-  --t-badge-bg: rgba(124, 58, 237, 0.08);
-  --t-badge-text: #7c3aed;
+  --t-glow-bg: rgba(124, 58, 237, 0.05);
   --t-gradient-from: #7c3aed;
   --t-gradient-to: #a78bfa;
+  /* Text hierarchy */
+  --t-text: #18181b;
+  --t-text-secondary: #52525b;
+  --t-text-muted: #a1a1aa;
+  --t-text-faint: #c4c4cc;
+  /* Utility */
+  --t-scrollbar: #c8c8d2;
+  --t-scrollbar-hover: #a1a1aa;
+  --t-selection-bg: rgba(124, 58, 237, 0.12);
+  --t-selection-color: #000;
+  --t-skeleton: #ebebf0;
+  --t-badge-bg: rgba(124, 58, 237, 0.06);
+  --t-badge-text: #7c3aed;
   --t-bar-glow-opacity: 0.15;
-  --t-donut-track: #f0f0f4;
+  --t-donut-track: #ebebf0;
   --t-donut-glow: rgba(124, 58, 237, 0.2);
-  --t-chart-empty: #f0f0f4;
-  --t-glass-shine: rgba(255, 255, 255, 0.5);
+  --t-chart-empty: #ebebf0;
+  --t-glass-shine: rgba(255, 255, 255, 0.6);
 }
 
 /* ── Theme CSS variables: Dark ─── */
 .dark {
-  --background: #0a0a0f;
-  --foreground: #e5e7eb;
-  --card: #111118;
-  --card-foreground: #e5e7eb;
-  --popover: #111118;
-  --popover-foreground: #e5e7eb;
+  --background: #09090b;
+  --foreground: #f0f0f5;
+  --card: #13131a;
+  --card-foreground: #f0f0f5;
+  --popover: #13131a;
+  --popover-foreground: #f0f0f5;
   --primary: #a78bfa;
-  --primary-foreground: #0a0a0f;
-  --secondary: #1a1a24;
-  --secondary-foreground: #e5e7eb;
-  --muted: #1a1a24;
-  --muted-foreground: #6b7280;
-  --accent: #1a1a24;
-  --accent-foreground: #e5e7eb;
+  --primary-foreground: #09090b;
+  --secondary: #16161d;
+  --secondary-foreground: #f0f0f5;
+  --muted: #16161d;
+  --muted-foreground: #71717a;
+  --accent: #16161d;
+  --accent-foreground: #f0f0f5;
   --destructive: #f87171;
   --border: #25252f;
   --input: #25252f;
@@ -110,47 +115,52 @@
   --chart-3: #6366f1;
   --chart-4: #4ade80;
   --chart-5: #fbbf24;
-  --sidebar: #0d0d14;
-  --sidebar-foreground: #e5e7eb;
+  --sidebar: #0c0c12;
+  --sidebar-foreground: #f0f0f5;
   --sidebar-primary: #a78bfa;
-  --sidebar-primary-foreground: #0a0a0f;
-  --sidebar-accent: #1a1a24;
-  --sidebar-accent-foreground: #e5e7eb;
-  --sidebar-border: #1a1a24;
+  --sidebar-primary-foreground: #09090b;
+  --sidebar-accent: #16161d;
+  --sidebar-accent-foreground: #f0f0f5;
+  --sidebar-border: rgba(167, 139, 250, 0.06);
   --sidebar-ring: #a78bfa;
 
-  /* ── Theme-aware custom tokens (dark) ── */
-  --t-surface-0: #0a0a0f;
-  --t-surface-1: #111118;
-  --t-surface-2: #1a1a24;
-  --t-surface-3: #25252f;
-  --t-surface-4: #35353f;
-  --t-text: #e5e7eb;
-  --t-text-secondary: #9ca3af;
-  --t-text-muted: #6b7280;
-  --t-text-faint: #4b5563;
-  --t-panel-bg: #111118;
-  --t-panel-border: rgba(255, 255, 255, 0.06);
+  /* ── 60-30-10 Theme tokens (dark) ── */
+  /* 60% — Page background (dominant neutral) */
+  --t-surface-0: #09090b;
+  --t-surface-1: #0f0f13;
+  --t-surface-2: #16161d;
+  --t-surface-3: #1e1e28;
+  --t-surface-4: #2a2a36;
+  /* 30% — Cards, panels, sidebar (secondary surface) */
+  --t-panel-bg: #13131a;
+  --t-panel-border: rgba(167, 139, 250, 0.08);
   --t-well-bg: #1a1a24;
-  --t-separator: rgba(255, 255, 255, 0.04);
-  --t-hover: rgba(255, 255, 255, 0.03);
+  --t-separator: rgba(255, 255, 255, 0.05);
+  --t-hover: rgba(167, 139, 250, 0.04);
+  /* 10% — Accent (purple, used sparingly) */
   --t-glow: #a78bfa;
   --t-glow-bright: #c4b5fd;
-  --t-glow-bg: rgba(167, 139, 250, 0.08);
-  --t-scrollbar: #25252f;
-  --t-scrollbar-hover: #35353f;
-  --t-selection-bg: rgba(167, 139, 250, 0.2);
-  --t-selection-color: #fff;
-  --t-skeleton: #1a1a24;
-  --t-badge-bg: rgba(167, 139, 250, 0.12);
-  --t-badge-text: #a78bfa;
+  --t-glow-bg: rgba(167, 139, 250, 0.06);
   --t-gradient-from: #7c3aed;
   --t-gradient-to: #a78bfa;
-  --t-bar-glow-opacity: 0.3;
+  /* Text hierarchy */
+  --t-text: #f0f0f5;
+  --t-text-secondary: #a1a1aa;
+  --t-text-muted: #71717a;
+  --t-text-faint: #52525b;
+  /* Utility */
+  --t-scrollbar: #1e1e28;
+  --t-scrollbar-hover: #2a2a36;
+  --t-selection-bg: rgba(167, 139, 250, 0.2);
+  --t-selection-color: #fff;
+  --t-skeleton: #16161d;
+  --t-badge-bg: rgba(167, 139, 250, 0.10);
+  --t-badge-text: #a78bfa;
+  --t-bar-glow-opacity: 0.25;
   --t-donut-track: #1a1a24;
-  --t-donut-glow: rgba(167, 139, 250, 0.4);
-  --t-chart-empty: #1a1a24;
-  --t-glass-shine: rgba(255, 255, 255, 0.12);
+  --t-donut-glow: rgba(167, 139, 250, 0.35);
+  --t-chart-empty: #16161d;
+  --t-glass-shine: rgba(255, 255, 255, 0.08);
 }
 
 /* shadcn → tailwind mapping */
