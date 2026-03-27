@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
+
+const HeroCanvas = dynamic(() => import("@/components/HeroCanvas"), { ssr: false });
 
 const T = {
   bg: "#0a0a0f",
@@ -102,6 +105,9 @@ export default function LandingPage() {
         @keyframes b2{0%{transform:translate(0,0) scale(1)}100%{transform:translate(4vw,-3vh) scale(1.08)}}
         @keyframes b3{0%{transform:translate(0,0) scale(1)}100%{transform:translate(-2vw,2vh) scale(1.15)}}
         @keyframes fu{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+        @keyframes marquee{0%{transform:translateX(0)}100%{transform:translateX(-20%)}}
+        .animate-marquee{animation:marquee 20s linear infinite}
+        .animate-marquee:hover{animation-play-state:paused}
         [data-r]{opacity:0;transform:translateY(20px);transition:all .6s cubic-bezier(.25,.46,.45,.94)}
         [data-r].vis{opacity:1;transform:translateY(0)}
         ::selection{background:${T.glow}30;color:#fff}
@@ -118,81 +124,125 @@ export default function LandingPage() {
       <div style={{ background: T.bg, fontFamily: "system-ui,sans-serif", color: T.muted, lineHeight: 1.7 }}>
 
         {/* ── NAV ── */}
-        <nav className="fixed top-0 left-0 right-0 z-[1000] flex items-center justify-between px-6 md:px-10 py-3.5" style={{ background: `${T.bg}e8`, backdropFilter: "blur(16px)", borderBottom: `1px solid ${T.glow}04` }}>
+        <nav className="fixed top-0 left-0 right-0 z-[1000] flex items-center justify-between px-6 md:px-10 py-3.5">
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: `linear-gradient(135deg,${T.deep},${T.glow})` }}>
               <span style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: ".85rem", color: "#fff", lineHeight: 1 }}>ガ</span>
             </div>
             <span style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: ".95rem", color: T.text, letterSpacing: ".06em" }}>Galacha</span>
           </div>
-          <div className="flex items-center gap-5">
-            <Link href="/login" className="text-[.72rem] font-medium tracking-[.1em] uppercase transition-colors duration-200" style={{ color: T.muted }} onMouseEnter={(e) => { e.currentTarget.style.color = T.glow; }} onMouseLeave={(e) => { e.currentTarget.style.color = T.muted; }}>
-              Sign In
-            </Link>
-            <Link href="/register" className="px-4 py-1.5 rounded-lg text-[.72rem] font-semibold tracking-[.08em] uppercase transition-all duration-200" style={{ background: `linear-gradient(135deg,${T.deep},${T.glow})`, color: "#fff" }} onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-1px)"; e.currentTarget.style.boxShadow = `0 4px 20px ${T.deep}50`; }} onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "none"; }}>
-              Start Free
-            </Link>
-          </div>
+          <Link href="/login" className="text-[.72rem] font-medium tracking-[.1em] uppercase transition-colors duration-200" style={{ color: T.muted }} onMouseEnter={(e) => { e.currentTarget.style.color = T.glow; }} onMouseLeave={(e) => { e.currentTarget.style.color = T.muted; }}>
+            Sign In
+          </Link>
         </nav>
 
-        {/* ── HERO ── */}
-        <section className="relative min-h-screen flex flex-col items-center justify-center text-center px-6 pt-24 pb-12 overflow-hidden">
-          {/* Watermark */}
-          <div className="absolute pointer-events-none select-none" style={{ top: "50%", left: "50%", transform: "translate(-50%,-50%)", fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "clamp(14rem,32vw,24rem)", color: `${T.glow}03`, lineHeight: 1 }}>ガ</div>
+        {/* ── HERO — Interactive particle field ── */}
+        <section className="relative min-h-screen flex flex-col items-center justify-center text-center px-6 pt-24 pb-16 overflow-hidden">
+          <HeroCanvas />
 
-          <h1 className="relative z-[2] mb-2" style={{ fontFamily: "'Noto Serif JP',serif", fontSize: "clamp(3rem,9vw,7rem)", fontWeight: 900, lineHeight: .92, animation: "fu .6s .08s ease both" }}>
-            <span style={{ background: `linear-gradient(180deg,#fff 0%,${T.glow} 55%,${T.deep} 100%)`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text", filter: `drop-shadow(0 0 35px ${T.glow}30)` }}>
-              Galacha
-            </span>
-          </h1>
+          {/* Content */}
+          <div className="relative z-[2]" style={{ animation: "fu .6s ease both" }}>
+            <p className="mb-5 text-[.7rem] font-medium tracking-[.4em] uppercase" style={{ color: `${T.glow}90` }}>Session Replay</p>
 
-          <p className="relative z-[2] mb-8" style={{ fontFamily: "'Noto Serif JP',serif", fontWeight: 700, fontSize: ".8rem", color: T.faint, letterSpacing: ".28em", animation: "fu .6s .14s ease both" }}>SESSION REPLAY</p>
+            <h1 className="mb-4" style={{ fontSize: "clamp(2.8rem,8vw,5.5rem)", fontWeight: 700, lineHeight: 1.05, letterSpacing: "-0.03em" }}>
+              <span style={{
+                background: `linear-gradient(180deg, #fff 0%, ${T.glow}cc 60%, ${T.deep}80 100%)`,
+                WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text",
+              }}>
+                Know exactly why<br />users leave
+              </span>
+            </h1>
 
-          <p className="relative z-[2] max-w-sm mb-8 text-[.9rem]" style={{ color: T.muted, animation: "fu .6s .2s ease both" }}>
-            Two lines of code. Every session recorded.
-          </p>
+            <p className="max-w-lg mx-auto mb-10 text-[1rem] leading-relaxed" style={{ color: T.muted }}>
+              Drop two lines of code. Watch every session back. Fix what&apos;s broken before anyone complains. Built in Africa, priced for everyone.
+            </p>
 
-          <div className="relative z-[2] flex gap-8 sm:gap-12 mt-16" style={{ animation: "fu .6s .34s ease both" }}>
+            <div className="flex justify-center mb-16" style={{ animation: "fu .6s .15s ease both" }}>
+              <Link href="/register" className="px-8 py-3 rounded-full text-[.85rem] font-semibold no-underline transition-all duration-300" style={{
+                background: `linear-gradient(135deg, ${T.deep}, ${T.glow})`,
+                color: "#fff",
+                boxShadow: `0 0 30px ${T.deep}40, inset 0 1px 0 rgba(255,255,255,0.1)`,
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.boxShadow = `0 0 50px ${T.deep}60, inset 0 1px 0 rgba(255,255,255,0.15)`; }}
+              onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = `0 0 30px ${T.deep}40, inset 0 1px 0 rgba(255,255,255,0.1)`; }}
+              >
+                Start Free
+              </Link>
+            </div>
+          </div>
+
+          {/* Stats bar */}
+          <div className="relative z-[2] flex gap-10 sm:gap-14" style={{ animation: "fu .6s .25s ease both" }}>
             {[
               ["2,000", "Free/mo"],
-              ["15KB", "SDK Size"],
-              ["2", "Lines of Code"],
+              ["15KB", "SDK"],
+              ["2", "Lines"],
               ["<50ms", "Latency"],
             ].map(([n, l]) => (
               <div key={l} className="text-center">
-                <span className="block text-[1.8rem] font-bold" style={{ fontFamily: "'Noto Serif JP',serif", color: T.glow, textShadow: `0 0 18px ${T.glow}20` }}>{n}</span>
-                <span className="text-[.58rem] tracking-[.2em] uppercase" style={{ color: T.faint }}>{l}</span>
+                <span className="block text-[1.6rem] font-bold tracking-tight" style={{ color: "#fff" }}>{n}</span>
+                <span className="text-[.6rem] tracking-[.2em] uppercase" style={{ color: T.faint }}>{l}</span>
               </div>
             ))}
           </div>
         </section>
 
-        <Kiri kanji="—" />
-
-        {/* ── FEATURES ── */}
-        <section className="px-6 md:px-10 pb-14 max-w-[900px] mx-auto">
-          <div className="text-center mb-10" data-r>
-            <h2 style={{ fontFamily: "'Noto Serif JP',serif", fontSize: "clamp(1.5rem,3.5vw,2.3rem)", fontWeight: 900, color: T.text }}>
-              All <span style={{ color: T.glow }}>Features</span>
-            </h2>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3" data-r>
-            <Feat jp="R" title="Recording" sub="Every DOM mutation, click, scroll. 15KB SDK, zero latency." />
-            <Feat jp="P" title="Replay" sub="Pixel-perfect reconstruction. Full CSS, responsive viewport." />
-            <Feat jp="E" title="Errors" sub="JS errors + failed requests pinned on timeline. Click to jump." />
-            <Feat jp="N" title="Network" sub="Every fetch/XHR with status, duration, method. Color-coded." />
-            <Feat jp="S" title="Smart Skip" sub="Idle periods auto-skip at 16x. Visual indicator on screen." />
-            <Feat jp="P" title="Privacy" sub="Inputs masked. No cookies. No third-party. Self-hosted option." />
+        {/* ── TRUSTED BY — infinite marquee ── */}
+        <section className="pb-20 overflow-hidden" data-r>
+          <p className="text-center text-[.6rem] tracking-[.3em] uppercase mb-6 px-6" style={{ color: T.faint }}>Trusted by companies building the future</p>
+          <div className="relative" style={{ maskImage: "linear-gradient(90deg, transparent, black 15%, black 85%, transparent)", WebkitMaskImage: "linear-gradient(90deg, transparent, black 15%, black 85%, transparent)" }}>
+            <div className="flex gap-5 animate-marquee" style={{ width: "max-content" }}>
+              {[...Array(5)].map((_, setIdx) => (
+                <div key={setIdx} className="flex gap-5 shrink-0">
+                  {[
+                    { name: "Briq", href: "https://briq.tz", logo: <img src="/logos/briq-Dxd2DhIH.png" alt="Briq" className="h-6" style={{ filter: "grayscale(1) brightness(2)" }} /> },
+                    { name: "Snippe", href: "https://snippe.sh", logo: <><img src="/logos/snippe.webp" alt="Snippe" className="h-6" style={{ filter: "grayscale(1) brightness(1.5)" }} /><span className="text-[.75rem] font-medium" style={{ color: T.faint }}>Snippe</span></> },
+                    { name: "Finjournal", href: "https://finjournal.co", logo: <span className="text-[.9rem] font-bold tracking-tight" style={{ color: T.text }}>Fin<span style={{ opacity: 0.5 }}>journal</span></span> },
+                  ].map((c) => (
+                    <a
+                      key={`${setIdx}-${c.name}`}
+                      href={c.href}
+                      target="_blank"
+                      rel="noopener"
+                      className="flex items-center gap-2.5 px-5 py-2.5 rounded-xl shrink-0 transition-all duration-300 no-underline"
+                      style={{ border: `1px solid ${T.glow}08`, background: `${T.s1}60` }}
+                      onMouseEnter={(e) => { e.currentTarget.style.borderColor = `${T.glow}20`; e.currentTarget.style.background = `${T.glow}06`; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.borderColor = `${T.glow}08`; e.currentTarget.style.background = `${T.s1}60`; }}
+                    >
+                      {c.logo}
+                    </a>
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
-        <Kiri kanji="—" />
+        {/* ── FEATURES ── */}
+        <section className="px-6 md:px-10 pb-20 max-w-[900px] mx-auto">
+          <div className="text-center mb-3" data-r>
+            <p className="text-[.65rem] tracking-[.3em] uppercase mb-2" style={{ color: T.glow }}>Everything you need</p>
+            <h2 style={{ fontSize: "clamp(1.5rem,3.5vw,2.3rem)", fontWeight: 700, color: T.text, letterSpacing: "-0.02em" }}>
+              Stop guessing. Start watching.
+            </h2>
+            <p className="text-[.85rem] mt-2 max-w-md mx-auto" style={{ color: T.muted }}>Every tool to understand what your users actually do.</p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 mt-8" data-r>
+            <Feat jp="⦿" title="Full Recording" sub="Every click, scroll, resize, and DOM change. 15KB SDK that won't slow your site down." />
+            <Feat jp="▶" title="Pixel-Perfect Replay" sub="Watch sessions exactly as your users experienced them. Full CSS, responsive, real-time." />
+            <Feat jp="⚡" title="Error Tracking" sub="JS errors and failed network requests pinned right on the timeline. Click to jump." />
+            <Feat jp="↔" title="Network Inspector" sub="Every API call with status, timing, and payload. See exactly what failed and why." />
+            <Feat jp="»" title="Smart Skip" sub="Dead time auto-skips at 16x speed. You only watch what matters." />
+            <Feat jp="◑" title="Privacy First" sub="All inputs masked by default. No cookies. No third-party tracking. Your data stays yours." />
+          </div>
+        </section>
 
         {/* ── CODE ── */}
-        <section className="px-6 md:px-10 pb-14 max-w-[600px] mx-auto">
-          <div className="text-center mb-10" data-r>
-            <h2 style={{ fontFamily: "'Noto Serif JP',serif", fontSize: "clamp(1.5rem,3.5vw,2.3rem)", fontWeight: 900, color: T.text }}>
-              Two <span style={{ color: T.glow }}>Lines</span>
+        <section className="px-6 md:px-10 pb-20 max-w-[600px] mx-auto">
+          <div className="text-center mb-8" data-r>
+            <p className="text-[.65rem] tracking-[.3em] uppercase mb-2" style={{ color: T.glow }}>Setup in 30 seconds</p>
+            <h2 style={{ fontSize: "clamp(1.5rem,3.5vw,2.3rem)", fontWeight: 700, color: T.text, letterSpacing: "-0.02em" }}>
+              Two lines. That&apos;s it.
             </h2>
           </div>
           <div data-r className="rounded-2xl overflow-hidden" style={{ background: `${T.s1}90`, backdropFilter: "blur(24px)", border: `1px solid ${T.glow}08` }}>
@@ -215,15 +265,14 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <Kiri kanji="—" />
-
         {/* ── PRICING ── */}
-        <section className="px-6 md:px-10 pb-14 max-w-[900px] mx-auto">
-          <div className="text-center mb-10" data-r>
-            <h2 style={{ fontFamily: "'Noto Serif JP',serif", fontSize: "clamp(1.5rem,3.5vw,2.3rem)", fontWeight: 900, color: T.text }}>
-              Pri<span style={{ color: T.glow }}>cing</span>
+        <section className="px-6 md:px-10 pb-20 max-w-[900px] mx-auto">
+          <div className="text-center mb-8" data-r>
+            <p className="text-[.65rem] tracking-[.3em] uppercase mb-2" style={{ color: T.glow }}>Pricing</p>
+            <h2 style={{ fontSize: "clamp(1.5rem,3.5vw,2.3rem)", fontWeight: 700, color: T.text, letterSpacing: "-0.02em" }}>
+              Cheaper than losing customers
             </h2>
-            <p className="text-[.82rem] mt-3" style={{ color: T.muted }}>Pay only for what you use. Start free.</p>
+            <p className="text-[.85rem] mt-2 max-w-md mx-auto" style={{ color: T.muted }}>No subscriptions. No surprises. Pay per session, starting at free.</p>
           </div>
 
           {/* Free tier highlight */}
@@ -260,10 +309,10 @@ export default function LandingPage() {
           <div className="absolute" style={{ top: "45%", left: "50%", width: "40vw", height: "28vw", transform: "translate(-50%,-50%)", background: `radial-gradient(ellipse,${T.glow}0a 0%,${T.deep}05 40%,transparent 70%)`, filter: "blur(60px)", animation: "b1 5s ease-in-out infinite alternate" }} />
           <div className="absolute pointer-events-none select-none" style={{ top: "50%", left: "50%", transform: "translate(-50%,-50%)", fontFamily: "'Noto Serif JP',serif", fontWeight: 900, fontSize: "clamp(10rem,25vw,18rem)", color: `${T.glow}03`, lineHeight: 1 }}>G</div>
 
-          <h2 data-r className="relative z-[2]" style={{ fontFamily: "'Noto Serif JP',serif", fontSize: "clamp(1.8rem,5vw,3.2rem)", fontWeight: 900, color: T.text }}>
-            Ready to <span style={{ color: T.glow }}>Start?</span>
+          <h2 data-r className="relative z-[2]" style={{ fontSize: "clamp(1.8rem,5vw,3.2rem)", fontWeight: 700, color: T.text, letterSpacing: "-0.02em" }}>
+            Your users are telling you<br /><span style={{ color: T.glow }}>something right now</span>
           </h2>
-          <p data-r className="relative z-[2] text-[.82rem] mt-3 mb-8" style={{ color: T.faint }}>2,000 sessions/month free. Pay as you grow.</p>
+          <p data-r className="relative z-[2] text-[.85rem] mt-3 mb-8 max-w-sm mx-auto" style={{ color: T.faint }}>2,000 sessions free every month. No credit card. Start recording in 30 seconds.</p>
           <Link href="/register" data-r className="relative z-[2] inline-block px-9 py-3 rounded-xl text-[.82rem] font-semibold tracking-[.06em] no-underline transition-all duration-300" style={{ background: `linear-gradient(135deg,${T.deep},${T.glow})`, color: "#fff", boxShadow: `0 4px 30px ${T.deep}45` }} onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-2px)"; }} onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; }}>
             Start Free
           </Link>
