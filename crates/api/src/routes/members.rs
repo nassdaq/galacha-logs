@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{delete, get, post},
     Json, Router,
 };
@@ -84,8 +84,58 @@ async fn remove_member(
     Ok(Json(serde_json::json!({ "removed": true })))
 }
 
+/// GET /api/v1/github/search?q=username — search GitHub users
+async fn search_github_users(
+    _auth: AuthUser,
+    Query(query): Query<GithubSearchQuery>,
+) -> Result<Json<Vec<GithubUserResult>>, AppError> {
+    let q = query.q.trim();
+    if q.len() < 2 {
+        return Ok(Json(vec![]));
+    }
+
+    let http = reqwest::Client::new();
+    let res = http
+        .get(format!("https://api.github.com/search/users?q={}&per_page=5", urlencoding::encode(q)))
+        .header("User-Agent", "Galacha-Logs")
+        .header("Accept", "application/vnd.github.v3+json")
+        .send()
+        .await
+        .map_err(|e| AppError::Internal(format!("GitHub search failed: {}", e)))?;
+
+    if !res.status().is_success() {
+        return Ok(Json(vec![]));
+    }
+
+    let body: serde_json::Value = res.json().await.unwrap_or_default();
+    let items = body["items"].as_array().cloned().unwrap_or_default();
+
+    let results: Vec<GithubUserResult> = items.iter().filter_map(|u| {
+        Some(GithubUserResult {
+            login: u["login"].as_str()?.to_string(),
+            avatar_url: u["avatar_url"].as_str().unwrap_or_default().to_string(),
+            html_url: u["html_url"].as_str().unwrap_or_default().to_string(),
+        })
+    }).collect();
+
+    Ok(Json(results))
+}
+
+#[derive(Deserialize)]
+struct GithubSearchQuery {
+    q: String,
+}
+
+#[derive(Serialize)]
+struct GithubUserResult {
+    login: String,
+    avatar_url: String,
+    html_url: String,
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/projects/{project_id}/members", post(invite_member).get(list_members))
         .route("/api/v1/projects/{project_id}/members/{email}", delete(remove_member))
+        .route("/api/v1/github/search", get(search_github_users))
 }
