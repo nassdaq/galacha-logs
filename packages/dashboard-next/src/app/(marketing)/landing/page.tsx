@@ -190,14 +190,14 @@ export default function LandingPage() {
         {/* ── TRUSTED BY — infinite marquee ── */}
         <section className="pb-20 overflow-hidden" data-r>
           <p className="text-center text-[.6rem] tracking-[.3em] uppercase mb-6 px-6" style={{ color: T.faint }}>Trusted by companies building the future</p>
-          <div className="relative" style={{ maskImage: "linear-gradient(90deg, transparent, black 15%, black 85%, transparent)", WebkitMaskImage: "linear-gradient(90deg, transparent, black 15%, black 85%, transparent)" }}>
+          <div className="relative" style={{ maskImage: "linear-gradient(90deg, transparent 10%, black 35%, black 65%, transparent 90%)", WebkitMaskImage: "linear-gradient(90deg, transparent 10%, black 35%, black 65%, transparent 90%)" }}>
             <div className="flex gap-5 animate-marquee" style={{ width: "max-content" }}>
               {[...Array(5)].map((_, setIdx) => (
                 <div key={setIdx} className="flex gap-5 shrink-0">
                   {[
                     { name: "Briq", href: "https://briq.tz", logo: <img src="/logos/briq-Dxd2DhIH.png" alt="Briq" className="h-6" style={{ filter: "grayscale(1) brightness(2)" }} /> },
                     { name: "Snippe", href: "https://snippe.sh", logo: <><img src="/logos/snippe.webp" alt="Snippe" className="h-6" style={{ filter: "grayscale(1) brightness(1.5)" }} /><span className="text-[.75rem] font-medium" style={{ color: T.faint }}>Snippe</span></> },
-                    { name: "Finjournal", href: "https://finjournal.co", logo: <span className="text-[.9rem] font-bold tracking-tight" style={{ color: T.text }}>Fin<span style={{ opacity: 0.5 }}>journal</span></span> },
+                    { name: "Finjournal", href: "https://finjournal.com", logo: <span className="text-[.9rem] font-bold tracking-tight" style={{ color: T.text }}>Fin<span style={{ opacity: 0.5 }}>journal</span></span> },
                   ].map((c) => (
                     <a
                       key={`${setIdx}-${c.name}`}
