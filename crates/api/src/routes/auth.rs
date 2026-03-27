@@ -211,8 +211,8 @@ async fn github_callback(
     )
     .await?;
 
-    // 5. Auto-accept any pending team invites for this email
-    let accepted = member::auto_accept_pending(&state.pool, db_user.id, &email).await.unwrap_or(0);
+    // 5. Auto-accept any pending team invites (match by email OR GitHub username)
+    let accepted = member::auto_accept_pending(&state.pool, db_user.id, &email, Some(&gh_user.login)).await.unwrap_or(0);
     if accepted > 0 {
         tracing::info!(user_id = %db_user.id, email = %email, accepted, "Auto-accepted pending team invites");
     }

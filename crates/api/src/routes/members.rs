@@ -15,6 +15,7 @@ use crate::AppState;
 struct InviteRequest {
     email: String,
     role: Option<String>,
+    github_login: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -49,7 +50,7 @@ async fn invite_member(
         return Err(AppError::BadRequest("Role must be 'viewer' or 'editor'".to_string()));
     }
 
-    let m = member::invite(&state.pool, project_id, &body.email, &role).await?;
+    let m = member::invite(&state.pool, project_id, &body.email, &role, body.github_login.as_deref()).await?;
 
     Ok(Json(InviteResponse { member: m }))
 }
