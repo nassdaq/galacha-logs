@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
-import type { Project, Session, SessionsResponse } from "@/lib/types";
+import type { Project, ProjectMember, Session, SessionsResponse } from "@/lib/types";
 import { parseUserAgent, formatScreen } from "@/lib/device";
 import { timezoneToCountry } from "@/lib/geo";
 import {
@@ -17,6 +17,10 @@ import {
   Copy,
   Check,
   Code,
+  Users,
+  UserPlus,
+  X,
+  Mail,
 } from "lucide-react";
 
 const PAGE_SIZE = 15;
@@ -69,6 +73,11 @@ export default function ProjectDetailPage() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [members, setMembers] = useState<ProjectMember[]>([]);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState("viewer");
+  const [inviting, setInviting] = useState(false);
+  const [inviteError, setInviteError] = useState("");
   const [snippetCopied, setSnippetCopied] = useState(false);
 
   const loadSessions = useCallback(async (p: number) => {
@@ -99,6 +108,37 @@ export default function ProjectDetailPage() {
       }
     })();
   }, [projectId, loadSessions]);
+
+  const loadMembers = useCallback(async () => {
+    try {
+      const data = await api.getProjectMembers(projectId);
+      setMembers(data.members);
+    } catch { /* ignore */ }
+  }, [projectId]);
+
+  useEffect(() => { loadMembers(); }, [loadMembers]);
+
+  const handleInvite = async () => {
+    if (!inviteEmail || !inviteEmail.includes("@")) { setInviteError("Enter a valid email"); return; }
+    setInviting(true);
+    setInviteError("");
+    try {
+      await api.inviteProjectMember(projectId, inviteEmail, inviteRole);
+      setInviteEmail("");
+      await loadMembers();
+    } catch (e) {
+      setInviteError(e instanceof Error ? e.message : "Failed to invite");
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  const handleRemove = async (email: string) => {
+    try {
+      await api.removeProjectMember(projectId, email);
+      await loadMembers();
+    } catch { /* ignore */ }
+  };
 
   const totalPages = Math.max(1, Math.ceil(totalSessions / PAGE_SIZE));
   const hasPrev = page > 1;
@@ -211,6 +251,81 @@ export default function ProjectDetailPage() {
                 {loading ? "—" : totalSessions.toLocaleString()}
               </p>
               <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>Total Sessions</p>
+            </div>
+          </div>
+
+          {/* Team */}
+          <div
+            className="rounded-2xl p-5"
+            style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-[12px] font-medium uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--t-text-muted)" }}>
+                <Users className="w-3.5 h-3.5" /> Team ({members.length})
+              </h3>
+            </div>
+
+            {/* Invite form */}
+            <div className="flex gap-2 mb-3">
+              <div className="flex-1 flex gap-1.5">
+                <input
+                  type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="teammate@email.com"
+                  className="flex-1 px-2.5 py-1.5 rounded-lg text-[12px] outline-none min-w-0"
+                  style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text)", border: "1px solid var(--t-panel-border)" }}
+                  onKeyDown={(e) => e.key === "Enter" && handleInvite()}
+                />
+                <select
+                  value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}
+                  className="px-2 py-1.5 rounded-lg text-[11px] outline-none"
+                  style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text-muted)", border: "1px solid var(--t-panel-border)" }}
+                >
+                  <option value="viewer">Viewer</option>
+                  <option value="editor">Editor</option>
+                </select>
+              </div>
+              <button
+                onClick={handleInvite} disabled={inviting}
+                className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium flex items-center gap-1 transition-colors disabled:opacity-50"
+                style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}
+              >
+                <UserPlus className="w-3 h-3" /> Invite
+              </button>
+            </div>
+            {inviteError && <p className="text-[11px] mb-2" style={{ color: "#e53e3e" }}>{inviteError}</p>}
+
+            {/* Members list */}
+            <div className="space-y-1">
+              {members.map((m) => (
+                <div key={m.id} className="flex items-center justify-between py-1.5 px-1 rounded-lg" style={{ borderBottom: "1px solid var(--t-separator)" }}>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Mail className="w-3 h-3 shrink-0" style={{ color: "var(--t-text-faint)" }} />
+                    <span className="text-[12px] truncate" style={{ color: "var(--t-text)" }}>{m.email}</span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded font-medium" style={{ color: "var(--t-badge-text)", backgroundColor: "var(--t-badge-bg)" }}>
+                      {m.role}
+                    </span>
+                    {!m.accepted_at && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded" style={{ color: "#f59e0b", backgroundColor: "rgba(245,158,11,0.1)" }}>
+                        pending
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => handleRemove(m.email)}
+                    className="w-5 h-5 rounded flex items-center justify-center shrink-0 transition-colors"
+                    style={{ color: "var(--t-text-faint)" }}
+                    onMouseEnter={(e) => { e.currentTarget.style.color = "#e53e3e"; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.color = "var(--t-text-faint)"; }}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+              {members.length === 0 && (
+                <p className="text-[11px] text-center py-2" style={{ color: "var(--t-text-faint)" }}>
+                  No team members yet
+                </p>
+              )}
             </div>
           </div>
         </div>

@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import { getUser } from "@/lib/auth";
 import type { Project } from "@/lib/types";
 import ProjectForm from "@/components/ProjectForm";
 import {
@@ -149,6 +150,8 @@ export default function ProjectsPage() {
               <div className="flex-1 overflow-y-auto min-h-0 -mr-2 pr-2">
                 {projects.map((project, idx) => {
                   const isSelected = selectedProject?.id === project.id;
+                  const currentUser = getUser();
+                  const isShared = currentUser && project.user_id !== currentUser.user_id;
 
                   return (
                     <button
@@ -183,11 +186,13 @@ export default function ProjectsPage() {
                       </div>
 
                       <div className="flex-1 min-w-0">
-                        <p
-                          className="text-[14px] font-medium truncate"
-                          style={{ color: "var(--t-text)" }}
-                        >
+                        <p className="text-[14px] font-medium truncate flex items-center gap-1.5" style={{ color: "var(--t-text)" }}>
                           {project.name}
+                          {isShared && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded font-medium" style={{ color: "var(--t-glow)", backgroundColor: "rgba(139,92,246,0.1)" }}>
+                              Shared
+                            </span>
+                          )}
                         </p>
                         <p className="text-[11px] flex items-center gap-1.5" style={{ color: "var(--t-text-faint)" }}>
                           <Calendar className="w-3 h-3" />
