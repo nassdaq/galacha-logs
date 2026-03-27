@@ -29,6 +29,46 @@ pub struct AppState {
     pub geoip: Arc<GeoIpLookup>,
 }
 
+/// Delete sessions older than 5 min that have no userAgent in metadata (zombies).
+async fn cleanup_zombie_sessions(pool: &sqlx::PgPool, storage: &Arc<LocalStorage>) -> Result<usize, Box<dyn std::error::Error + Send + Sync>> {
+    use storage::StorageBackend;
+
+    let rows: Vec<(uuid::Uuid, uuid::Uuid)> = sqlx::query_as(
+        "SELECT id, project_id FROM sessions WHERE metadata->>'userAgent' IS NULL AND start_time < NOW() - INTERVAL '5 minutes'"
+    )
+    .fetch_all(pool)
+    .await?;
+
+    if rows.is_empty() {
+        return Ok(0);
+    }
+
+    let ids: Vec<uuid::Uuid> = rows.iter().map(|r| r.0).collect();
+
+    // Delete storage files
+    for (sid, pid) in &rows {
+        let path = format!("{}/{}/events.json.gz", pid, sid);
+        let _ = storage.delete_segment(&path).await;
+        // Also try legacy segment paths
+        for i in 0..10 {
+            let legacy = format!("{}/{}/{}.json.gz", pid, sid, i);
+            let _ = storage.delete_segment(&legacy).await;
+        }
+    }
+
+    // Delete from DB
+    sqlx::query("DELETE FROM session_segments WHERE session_id = ANY($1)")
+        .bind(&ids)
+        .execute(pool)
+        .await?;
+    sqlx::query("DELETE FROM sessions WHERE id = ANY($1)")
+        .bind(&ids)
+        .execute(pool)
+        .await?;
+
+    Ok(ids.len())
+}
+
 #[tokio::main]
 async fn main() {
     dotenvy::dotenv().ok();
@@ -77,6 +117,22 @@ async fn main() {
         rate_limiter,
         geoip,
     };
+
+    // Background: clean zombie sessions (no metadata after 5 min) every 10 min
+    {
+        let pool = state.pool.clone();
+        let storage = state.storage.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(tokio::time::Duration::from_secs(600)).await;
+                match cleanup_zombie_sessions(&pool, &storage).await {
+                    Ok(n) if n > 0 => tracing::info!("Cleaned up {} zombie sessions", n),
+                    Err(e) => tracing::error!("Zombie cleanup failed: {:?}", e),
+                    _ => {}
+                }
+            }
+        });
+    }
 
     let app = routes::create_router()
         .with_state(state)
