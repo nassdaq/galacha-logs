@@ -82,8 +82,19 @@ pub async fn remove(pool: &PgPool, project_id: Uuid, email: &str) -> Result<(), 
 }
 
 /// Auto-accept all pending invites for a user when they sign up/login.
-/// Matches by email OR github_login (the GitHub display name stored in users.name).
-pub async fn auto_accept_pending(pool: &PgPool, user_id: Uuid, email: &str, github_name: Option<&str>) -> Result<u64, AppError> {
+/// Matches by email OR github_login. Notifies project owners.
+pub async fn auto_accept_pending(pool: &PgPool, user_id: Uuid, email: &str, github_name: Option<&str>, user_display_name: Option<&str>) -> Result<u64, AppError> {
+    // Find pending invites before accepting
+    let pending: Vec<(Uuid,)> = sqlx::query_as(
+        "SELECT project_id FROM project_members
+         WHERE accepted_at IS NULL
+         AND (email = $1 OR ($2::text IS NOT NULL AND github_login = $2))"
+    )
+    .bind(email)
+    .bind(github_name)
+    .fetch_all(pool)
+    .await?;
+
     let result = sqlx::query(
         "UPDATE project_members SET user_id = $1, accepted_at = NOW()
          WHERE accepted_at IS NULL
@@ -94,6 +105,25 @@ pub async fn auto_accept_pending(pool: &PgPool, user_id: Uuid, email: &str, gith
     .bind(github_name)
     .execute(pool)
     .await?;
+
+    // Notify project owners
+    let display = user_display_name.unwrap_or(email);
+    for (project_id,) in &pending {
+        // Get project owner
+        let owner: Option<(Uuid, String)> = sqlx::query_as(
+            "SELECT user_id, name FROM projects WHERE id = $1"
+        )
+        .bind(project_id)
+        .fetch_optional(pool)
+        .await?;
+
+        if let Some((owner_id, project_name)) = owner {
+            if owner_id != user_id {
+                let msg = format!("{} joined your project \"{}\"", display, project_name);
+                let _ = super::notification::create(pool, owner_id, "member_joined", &msg, Some(*project_id)).await;
+            }
+        }
+    }
 
     Ok(result.rows_affected())
 }
