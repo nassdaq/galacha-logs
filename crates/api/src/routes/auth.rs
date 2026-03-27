@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::AppError;
 use crate::middleware::auth::create_token;
 use crate::models::credit;
+use crate::models::member;
 use crate::models::user::{self, CreateUserRequest, LoginRequest};
 use crate::AppState;
 
@@ -210,7 +211,13 @@ async fn github_callback(
     )
     .await?;
 
-    // 5. Create JWT
+    // 5. Auto-accept any pending team invites for this email
+    let accepted = member::auto_accept_pending(&state.pool, db_user.id, &email).await.unwrap_or(0);
+    if accepted > 0 {
+        tracing::info!(user_id = %db_user.id, email = %email, accepted, "Auto-accepted pending team invites");
+    }
+
+    // 6. Create JWT
     let jwt = create_token(db_user.id, &state.config.jwt_secret)?;
 
     // 6. Redirect to frontend callback page with token in query

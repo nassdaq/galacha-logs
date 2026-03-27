@@ -1,10 +1,16 @@
-use axum::{extract::State, routing::{get, post}, Json, Router};
+use axum::{extract::{Query, State}, routing::{get, post}, Json, Router};
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::middleware::auth::AuthUser;
 use crate::models::credit;
 use crate::AppState;
+
+#[derive(Deserialize)]
+struct CreditQuery {
+    project_id: Option<Uuid>,
+}
 
 #[derive(Serialize)]
 struct CreditResponse {
@@ -18,8 +24,18 @@ struct CreditResponse {
 async fn get_credits(
     State(state): State<AppState>,
     auth: AuthUser,
+    Query(query): Query<CreditQuery>,
 ) -> Result<Json<CreditResponse>, AppError> {
-    let credits = credit::get_for_user(&state.pool, auth.user_id).await?;
+    // If project_id is provided, return the project OWNER's credits (for shared projects)
+    let target_user_id = if let Some(pid) = query.project_id {
+        // Verify caller has access to the project
+        let proj = crate::models::project::find_by_id(&state.pool, pid, auth.user_id).await?;
+        proj.user_id // return owner's credits, not the viewer's
+    } else {
+        auth.user_id
+    };
+
+    let credits = credit::get_for_user(&state.pool, target_user_id).await?;
     let remaining = (credits.monthly_limit - credits.used_this_month).max(0);
 
     Ok(Json(CreditResponse {
