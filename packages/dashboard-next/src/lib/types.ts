@@ -30,6 +30,16 @@ export interface Session {
   created_at: string;
 }
 
+export interface ProjectMember {
+  id: string;
+  project_id: string;
+  user_id: string | null;
+  email: string;
+  role: string;
+  invited_at: string;
+  accepted_at: string | null;
+}
+
 export interface SessionDetail {
   session: Session;
 }

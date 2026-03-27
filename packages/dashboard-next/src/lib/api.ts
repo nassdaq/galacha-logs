@@ -2,6 +2,7 @@ import { getToken, clearAuth } from "./auth";
 import type {
   AuthResponse,
   Project,
+  ProjectMember,
   SessionsResponse,
   SessionDetail,
   CreditsResponse,
@@ -72,6 +73,24 @@ class ApiClient {
     return this.request<{ project: Project }>("/projects", {
       method: "POST",
       body: JSON.stringify({ name }),
+    });
+  }
+
+  // Team members
+  async getProjectMembers(projectId: string): Promise<{ members: ProjectMember[] }> {
+    return this.request<{ members: ProjectMember[] }>(`/projects/${projectId}/members`);
+  }
+
+  async inviteProjectMember(projectId: string, email: string, role = "viewer"): Promise<{ member: ProjectMember }> {
+    return this.request<{ member: ProjectMember }>(`/projects/${projectId}/members`, {
+      method: "POST",
+      body: JSON.stringify({ email, role }),
+    });
+  }
+
+  async removeProjectMember(projectId: string, email: string): Promise<void> {
+    await this.request(`/projects/${projectId}/members/${encodeURIComponent(email)}`, {
+      method: "DELETE",
     });
   }
 
@@ -163,8 +182,9 @@ class ApiClient {
   }
 
   // Credits
-  async getCredits(): Promise<CreditsResponse> {
-    return this.request<CreditsResponse>("/credits");
+  async getCredits(projectId?: string): Promise<CreditsResponse> {
+    const params = projectId ? `?project_id=${projectId}` : "";
+    return this.request<CreditsResponse>(`/credits${params}`);
   }
 
   // Purchase sessions
