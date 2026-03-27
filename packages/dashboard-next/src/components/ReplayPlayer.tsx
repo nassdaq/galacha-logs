@@ -219,10 +219,10 @@ export default function ReplayPlayer({
   const [speed, setSpeed] = useState(1);
   const [skipping, setSkipping] = useState(false);
   const [recordedTheme, setRecordedTheme] = useState<"dark" | "light" | null>(null);
-  // Always start true — prevents "No replay data" flash before loadSegments kicks in
+  // Always start true — prevents "No replay data" flash before events load
   const [segmentsLoading, setSegmentsLoading] = useState(true);
-  const [loadedSegments, setLoadedSegments] = useState(hasPreloadedEvents ? preloadedDetail!.segments.length : 0);
-  const [totalSegments, setTotalSegments] = useState(hasPreloadedEvents ? preloadedDetail!.segments.length : 0);
+  const [loadedSegments, setLoadedSegments] = useState(hasPreloadedEvents ? 1 : 0);
+  const [totalSegments, setTotalSegments] = useState(hasPreloadedEvents ? 1 : 0);
   const [downloadProgress, setDownloadProgress] = useState<{ loaded: number; total: number | null } | null>(null);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [hoverX, setHoverX] = useState(0);
@@ -267,12 +267,7 @@ export default function ReplayPlayer({
     setSegmentsLoading(true);
 
     try {
-      setTotalSegments(sessionDetail.segments.length);
-
-      if (sessionDetail.segments.length === 0) {
-        setSegmentsLoading(false);
-        return;
-      }
+      setTotalSegments(1);
 
       // 1. Check cache (memory → sessionStorage)
       let allEvents = getCachedSegments(sessionId);
@@ -291,6 +286,11 @@ export default function ReplayPlayer({
         }
       }
 
+      if (!allEvents || allEvents.length === 0) {
+        setSegmentsLoading(false);
+        return;
+      }
+
       const { rrweb, metadata } = splitEvents(allEvents);
 
       rrweb.sort((a, b) => (a as { timestamp: number }).timestamp - (b as { timestamp: number }).timestamp);
@@ -298,9 +298,9 @@ export default function ReplayPlayer({
 
       setRrwebEvents(rrweb);
       setMetadataEvents(metadata);
-      setLoadedSegments(sessionDetail.segments.length);
+      setLoadedSegments(1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load segments");
+      setError(err instanceof Error ? err.message : "Failed to load events");
     } finally {
       setSegmentsLoading(false);
     }

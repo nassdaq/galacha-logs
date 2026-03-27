@@ -79,7 +79,7 @@ export default function AdminPage() {
     { label: "Projects", value: fmtN(s.projects.total), sub: `+${s.projects.this_month} this month`, icon: FolderOpen, color: "#3b82f6" },
     { label: "Sessions", value: fmtN(s.sessions.total), sub: `${s.sessions.today} today`, icon: Play, color: "#22c55e" },
     { label: "Events", value: fmtN(s.sessions.total_events), sub: `${fmtN(s.sessions.this_week)} this week`, icon: Zap, color: "#f59e0b" },
-    { label: "Storage", value: fmtB(s.storage.total_compressed_bytes), sub: `${fmtN(s.storage.total_segments)} segments`, icon: HardDrive, color: "#ef4444" },
+    { label: "Storage", value: fmtB(s.storage.total_compressed_bytes), sub: `${fmtN(s.sessions.total)} sessions`, icon: HardDrive, color: "#ef4444" },
   ] : [];
 
   return (
