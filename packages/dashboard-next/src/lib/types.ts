@@ -30,21 +30,8 @@ export interface Session {
   created_at: string;
 }
 
-export interface Segment {
-  id: string;
-  session_id: string;
-  sequence_num: number;
-  start_time: string;
-  end_time: string | null;
-  storage_path: string;
-  event_count: number;
-  compressed_size: number;
-  created_at: string;
-}
-
 export interface SessionDetail {
   session: Session;
-  segments: Segment[];
 }
 
 export interface SessionsResponse {
