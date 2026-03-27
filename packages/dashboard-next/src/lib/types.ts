@@ -38,6 +38,7 @@ export interface ProjectMember {
   role: string;
   invited_at: string;
   accepted_at: string | null;
+  github_login: string | null;
 }
 
 export interface SessionDetail {

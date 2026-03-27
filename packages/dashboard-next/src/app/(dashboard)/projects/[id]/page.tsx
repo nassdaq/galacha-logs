@@ -136,8 +136,9 @@ export default function ProjectDetailPage() {
     setInviting(true);
     setInviteError("");
     try {
-      await api.inviteProjectMember(projectId, inviteEmail, inviteRole);
+      await api.inviteProjectMember(projectId, inviteEmail, inviteRole, inviteGhLogin || undefined);
       setInviteEmail("");
+      setInviteGhLogin(null);
       await loadMembers();
     } catch (e) {
       setInviteError(e instanceof Error ? e.message : "Failed to invite");
@@ -168,9 +169,11 @@ export default function ProjectDetailPage() {
     }, 400);
   };
 
+  const [inviteGhLogin, setInviteGhLogin] = useState<string | null>(null);
+
   const selectGhUser = (login: string) => {
-    // GitHub noreply email format
     setInviteEmail(`${login}@users.noreply.github.com`);
+    setInviteGhLogin(login);
     setGhResults([]);
   };
 
@@ -416,7 +419,9 @@ export default function ProjectDetailPage() {
                 <div key={m.id} className="flex items-center justify-between py-1.5 px-1 rounded-lg" style={{ borderBottom: "1px solid var(--t-separator)" }}>
                   <div className="flex items-center gap-2 min-w-0">
                     <Mail className="w-3 h-3 shrink-0" style={{ color: "var(--t-text-faint)" }} />
-                    <span className="text-[12px] truncate" style={{ color: "var(--t-text)" }}>{m.email}</span>
+                    <span className="text-[12px] truncate" style={{ color: "var(--t-text)" }}>
+                      {m.github_login ? `@${m.github_login}` : m.email}
+                    </span>
                     <span className="text-[10px] px-1.5 py-0.5 rounded font-medium" style={{ color: "var(--t-badge-text)", backgroundColor: "var(--t-badge-bg)" }}>
                       {m.role}
                     </span>

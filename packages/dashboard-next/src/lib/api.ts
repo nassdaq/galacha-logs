@@ -91,10 +91,10 @@ class ApiClient {
     return this.request<{ members: ProjectMember[] }>(`/projects/${projectId}/members`);
   }
 
-  async inviteProjectMember(projectId: string, email: string, role = "viewer"): Promise<{ member: ProjectMember }> {
+  async inviteProjectMember(projectId: string, email: string, role = "viewer", github_login?: string): Promise<{ member: ProjectMember }> {
     return this.request<{ member: ProjectMember }>(`/projects/${projectId}/members`, {
       method: "POST",
-      body: JSON.stringify({ email, role }),
+      body: JSON.stringify({ email, role, github_login }),
     });
   }
 
