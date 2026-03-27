@@ -10,6 +10,7 @@ import {
   Shield,
 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
+import NotificationBell from "@/components/NotificationBell";
 import { useMemo } from "react";
 
 const ADMIN_ID = process.env.NEXT_PUBLIC_ADMIN_USER_ID || "b476dfe0-c6bd-42dc-95c8-098091a9daf2";
@@ -95,6 +96,7 @@ export default function Sidebar() {
 
         {/* Bottom */}
         <div className="flex flex-col items-center gap-2">
+          <NotificationBell />
           <ThemeToggle />
 
           <button
