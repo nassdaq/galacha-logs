@@ -241,13 +241,15 @@ export default function ReplayPlayer({
   const skippingRef = useRef(false);
   const lastEventCastTimeRef = useRef(0); // timestamp of last event-cast
 
-  // Check credits on mount
+  // Check credits (using project owner's credits for shared projects)
   useEffect(() => {
-    api.getCredits().then((c) => {
+    if (!sessionDetail) return;
+    const projectId = sessionDetail.session.project_id;
+    api.getCredits(projectId).then((c) => {
       setCreditInfo(c);
       if (c.remaining <= 0) setCreditBlocked(true);
     }).catch(() => {});
-  }, []);
+  }, [sessionDetail]);
 
   // Load session detail (only if not pre-loaded from server)
   useEffect(() => {
