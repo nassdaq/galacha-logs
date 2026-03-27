@@ -190,7 +190,7 @@ export default function LandingPage() {
         {/* ── TRUSTED BY — infinite marquee ── */}
         <section className="pb-20 overflow-hidden" data-r>
           <p className="text-center text-[.6rem] tracking-[.3em] uppercase mb-6 px-6" style={{ color: T.faint }}>Trusted by companies building the future</p>
-          <div className="relative" style={{ maskImage: "linear-gradient(90deg, transparent 10%, black 35%, black 65%, transparent 90%)", WebkitMaskImage: "linear-gradient(90deg, transparent 10%, black 35%, black 65%, transparent 90%)" }}>
+          <div className="relative" style={{ maskImage: "linear-gradient(90deg, transparent 20%, black 40%, black 60%, transparent 80%)", WebkitMaskImage: "linear-gradient(90deg, transparent 20%, black 40%, black 60%, transparent 80%)" }}>
             <div className="flex gap-5 animate-marquee" style={{ width: "max-content" }}>
               {[...Array(5)].map((_, setIdx) => (
                 <div key={setIdx} className="flex gap-5 shrink-0">
