@@ -225,7 +225,7 @@ export default function ProjectDetailPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1 min-h-0">
         {/* Left: API Key + Snippet */}
-        <div className="lg:col-span-4 flex flex-col gap-5">
+        <div className="lg:col-span-4 flex flex-col gap-5 min-h-0">
           {/* Installation Instructions */}
           <div
             className="rounded-2xl p-5"
@@ -353,7 +353,7 @@ export default function ProjectDetailPage() {
 
           {/* Team */}
           <div
-            className="rounded-2xl p-5"
+            className="rounded-2xl p-5 flex-1"
             style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
           >
             <div className="flex items-center justify-between mb-3">
