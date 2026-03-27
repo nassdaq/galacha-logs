@@ -17,6 +17,7 @@ import {
   Copy,
   Check,
   Code,
+  Play,
   Users,
   UserPlus,
   X,
@@ -70,6 +71,7 @@ export default function ProjectDetailPage() {
   const [project, setProject] = useState<Project | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [totalSessions, setTotalSessions] = useState(0);
+  const [totalEvents, setTotalEvents] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [sessionsLoading, setSessionsLoading] = useState(false);
@@ -89,6 +91,7 @@ export default function ProjectDetailPage() {
       const data: SessionsResponse = await api.getSessions(projectId, p, PAGE_SIZE);
       setSessions(data.sessions);
       setTotalSessions(data.total);
+      setTotalEvents(data.total_events);
       setPage(p);
     } catch {
       // handled by API client
@@ -260,22 +263,25 @@ export default function ProjectDetailPage() {
           </div>
 
           {/* Quick stats */}
-          <div
-            className="rounded-2xl p-5 flex items-center gap-4"
-            style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
-          >
-            <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-              style={{ backgroundColor: "var(--t-well-bg)" }}
-            >
-              <Code className="w-[18px] h-[18px]" style={{ color: "var(--t-glow)" }} />
-            </div>
-            <div>
-              <p className="text-[20px] font-semibold" style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}>
-                {loading ? "—" : totalSessions.toLocaleString()}
-              </p>
-              <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>Total Sessions</p>
-            </div>
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              { label: "Sessions", value: loading ? "—" : totalSessions.toLocaleString(), icon: Play, color: "var(--t-glow)" },
+              { label: "Events", value: loading ? "—" : totalEvents.toLocaleString(), icon: Code, color: "#f59e0b" },
+            ].map((s) => (
+              <div
+                key={s.label}
+                className="rounded-xl p-4 flex items-center gap-3"
+                style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
+              >
+                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: "var(--t-well-bg)" }}>
+                  <s.icon className="w-4 h-4" style={{ color: s.color }} />
+                </div>
+                <div>
+                  <p className="text-[18px] font-semibold" style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}>{s.value}</p>
+                  <p className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>{s.label}</p>
+                </div>
+              </div>
+            ))}
           </div>
 
           {/* Team */}
