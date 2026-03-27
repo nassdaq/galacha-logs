@@ -6,13 +6,13 @@ use axum::{
     Json, Router,
 };
 use std::net::SocketAddr;
-use chrono::{Duration, Utc};
+use chrono::Utc;
 use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use crate::error::AppError;
 use crate::middleware::api_key::ApiKeyProject;
-use crate::models::{credit, segment, session};
+use crate::models::{credit, session};
 use crate::storage::StorageBackend;
 use crate::AppState;
 
@@ -80,10 +80,8 @@ async fn collect_events(
         credit::check_and_increment(&state.pool, project.user_id).await?;
     }
 
-    // ── Compute segment info (CPU, instant) ──
-    let elapsed_minutes = (now - sess.start_time).num_minutes();
-    let segment_num = (elapsed_minutes / 20) as i32;
-    let storage_path = format!("{}/{}/{}.json.gz", project.id, sess.id, segment_num);
+    // ── Storage path — one file per session (no segments) ──
+    let storage_path = format!("{}/{}/events.json.gz", project.id, sess.id);
     let event_count = batch.events.len() as i32;
     let accepted = batch.events.len();
 
@@ -92,24 +90,12 @@ async fn collect_events(
         .map_err(|e| AppError::Internal(format!("Failed to serialize events: {}", e)))?;
     let compressed = compress_gzip(&events_json)?;
 
-    // ── Segment upsert — single-query ON CONFLICT (one round trip) ──
-    let seg_start = if segment_num == 0 {
-        sess.start_time
-    } else {
-        sess.start_time + Duration::minutes(segment_num as i64 * 20)
-    };
-    let (seg, is_new_segment) = segment::find_or_create(
-        &state.pool, sess.id, segment_num, seg_start, &storage_path,
-    ).await?;
-
     let sess_id = sess.id;
-    let seg_id = seg.id;
-    let seg_compressed_size = seg.compressed_size;
 
     // ── Respond immediately — the SDK doesn't need to wait for storage ──
     let response = EventResponse {
         session_id: sess_id.to_string(),
-        segment_id: seg_id.to_string(),
+        segment_id: sess_id.to_string(), // kept for SDK compatibility
         accepted,
     };
 
@@ -223,7 +209,7 @@ async fn collect_events(
     let storage = state.storage.clone();
 
     tokio::spawn(async move {
-        // ── Storage: merge events into segment file ──
+        // ── Storage: merge events into single session file ──
         let existing_data = storage.read_segment(&storage_path).await.ok();
         let final_data = if let Some(existing) = existing_data {
             match decompress_gzip(&existing) {
@@ -245,32 +231,13 @@ async fn collect_events(
             compressed
         };
 
-        let final_size = final_data.len() as i32;
         if let Err(e) = storage.store_segment(&storage_path, &final_data).await {
-            tracing::error!("Failed to store segment: {:?}", e);
+            tracing::error!("Failed to store events: {:?}", e);
             return;
         }
 
-        // ── Parallel DB updates — all independent, fire together ──
-        let seg_update = segment::update_segment(
-            &pool, seg_id, event_count, final_size - seg_compressed_size, now,
-        );
-        let sess_update = session::update_events(&pool, sess_id, event_count, now);
-
-        // Conditionally add segment count update
-        let seg_count_update = async {
-            if is_new_segment {
-                let _ = session::update_segment_count(&pool, sess_id).await;
-            }
-        };
-
-        // Run all DB updates in parallel
-        // (metadata + user_identifier already written before response)
-        let _ = tokio::join!(
-            seg_update,
-            sess_update,
-            seg_count_update,
-        );
+        // Update session event count
+        let _ = session::update_events(&pool, sess_id, event_count, now).await;
     });
 
     Ok(Json(response))
