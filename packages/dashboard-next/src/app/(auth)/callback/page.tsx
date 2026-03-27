@@ -25,8 +25,8 @@ function CallbackHandler() {
     setToken(token);
     setUser({ user_id: userId, email, name, avatar_url: avatarUrl });
 
-    // Go to dashboard
-    router.replace("/dashboard");
+    // Go to projects
+    router.replace("/projects");
   }, [params, router]);
 
   if (error) {
