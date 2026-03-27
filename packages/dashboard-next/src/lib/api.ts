@@ -104,6 +104,15 @@ class ApiClient {
     });
   }
 
+  // Notifications
+  async getNotifications(): Promise<{ notifications: Array<{ id: string; type: string; message: string; project_id: string | null; read: boolean; created_at: string }>; unread: number }> {
+    return this.request("/notifications");
+  }
+
+  async markNotificationsRead(): Promise<void> {
+    await this.request("/notifications/read", { method: "POST" });
+  }
+
   // Sessions
   async getSessions(
     projectId: string,
