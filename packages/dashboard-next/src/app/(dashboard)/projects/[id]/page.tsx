@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
@@ -78,6 +78,9 @@ export default function ProjectDetailPage() {
   const [inviteRole, setInviteRole] = useState("viewer");
   const [inviting, setInviting] = useState(false);
   const [inviteError, setInviteError] = useState("");
+  const [ghResults, setGhResults] = useState<{ login: string; avatar_url: string }[]>([]);
+  const [ghSearching, setGhSearching] = useState(false);
+  const ghTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [snippetCopied, setSnippetCopied] = useState(false);
 
   const loadSessions = useCallback(async (p: number) => {
@@ -138,6 +141,27 @@ export default function ProjectDetailPage() {
       await api.removeProjectMember(projectId, email);
       await loadMembers();
     } catch { /* ignore */ }
+  };
+
+  const handleInviteInput = (val: string) => {
+    setInviteEmail(val);
+    if (ghTimerRef.current) clearTimeout(ghTimerRef.current);
+    // If it looks like an email, don't search GitHub
+    if (val.includes("@") || val.length < 2) { setGhResults([]); return; }
+    setGhSearching(true);
+    ghTimerRef.current = setTimeout(async () => {
+      try {
+        const results = await api.searchGithubUsers(val);
+        setGhResults(results.slice(0, 5));
+      } catch { setGhResults([]); }
+      setGhSearching(false);
+    }, 400);
+  };
+
+  const selectGhUser = (login: string) => {
+    // GitHub noreply email format
+    setInviteEmail(`${login}@users.noreply.github.com`);
+    setGhResults([]);
   };
 
   const totalPages = Math.max(1, Math.ceil(totalSessions / PAGE_SIZE));
@@ -267,14 +291,33 @@ export default function ProjectDetailPage() {
 
             {/* Invite form */}
             <div className="flex gap-2 mb-3">
-              <div className="flex-1 flex gap-1.5">
+              <div className="flex-1 flex gap-1.5 relative">
                 <input
-                  type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="teammate@email.com"
+                  type="text" value={inviteEmail} onChange={(e) => handleInviteInput(e.target.value)}
+                  placeholder="GitHub username or email"
                   className="flex-1 px-2.5 py-1.5 rounded-lg text-[12px] outline-none min-w-0"
                   style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text)", border: "1px solid var(--t-panel-border)" }}
                   onKeyDown={(e) => e.key === "Enter" && handleInvite()}
+                  onBlur={() => setTimeout(() => setGhResults([]), 200)}
                 />
+                {/* GitHub search dropdown */}
+                {ghResults.length > 0 && (
+                  <div className="absolute top-full left-0 right-0 mt-1 rounded-lg overflow-hidden z-10 shadow-lg" style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}>
+                    {ghResults.map((u) => (
+                      <button
+                        key={u.login}
+                        onMouseDown={() => selectGhUser(u.login)}
+                        className="w-full flex items-center gap-2 px-2.5 py-2 text-left transition-colors text-[12px]"
+                        style={{ color: "var(--t-text)" }}
+                        onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = "var(--t-hover)"; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "transparent"; }}
+                      >
+                        <img src={u.avatar_url} alt="" className="w-5 h-5 rounded-full" />
+                        <span className="font-medium">{u.login}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <select
                   value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}
                   className="px-2 py-1.5 rounded-lg text-[11px] outline-none"
@@ -438,9 +481,25 @@ export default function ProjectDetailPage() {
                         </p>
                       </div>
 
-                      <span className="text-[13px] font-medium" style={{ fontFamily: "Roboto Mono", color: "var(--t-text-secondary)" }}>
+                      <span className="text-[13px] font-medium shrink-0" style={{ fontFamily: "Roboto Mono", color: "var(--t-text-secondary)" }}>
                         {formatDuration(durationMs)}
                       </span>
+
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (confirm("Delete this session?")) {
+                            api.deleteSession(session.id).then(() => loadSessions(page));
+                          }
+                        }}
+                        className="w-6 h-6 rounded flex items-center justify-center shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                        style={{ color: "var(--t-text-faint)" }}
+                        onMouseEnter={(e) => { e.currentTarget.style.color = "#e53e3e"; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.color = "var(--t-text-faint)"; }}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
                     </Link>
                   );
                 })}
