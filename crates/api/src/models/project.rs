@@ -33,7 +33,12 @@ pub async fn create_project(pool: &PgPool, user_id: Uuid, name: &str) -> Result<
 
 pub async fn list_for_user(pool: &PgPool, user_id: Uuid) -> Result<Vec<Project>, AppError> {
     let projects = sqlx::query_as::<_, Project>(
-        "SELECT * FROM projects WHERE user_id = $1 ORDER BY created_at DESC"
+        "SELECT * FROM projects WHERE user_id = $1
+         UNION
+         SELECT p.* FROM projects p
+         JOIN project_members pm ON pm.project_id = p.id
+         WHERE pm.user_id = $1 AND pm.accepted_at IS NOT NULL
+         ORDER BY created_at DESC"
     )
     .bind(user_id)
     .fetch_all(pool)
@@ -51,10 +56,18 @@ pub async fn find_by_api_key(pool: &PgPool, api_key: &str) -> Result<Project, Ap
 }
 
 pub async fn find_by_id(pool: &PgPool, id: Uuid, user_id: Uuid) -> Result<Project, AppError> {
-    sqlx::query_as::<_, Project>("SELECT * FROM projects WHERE id = $1 AND user_id = $2")
-        .bind(id)
-        .bind(user_id)
-        .fetch_optional(pool)
-        .await?
-        .ok_or_else(|| AppError::NotFound("Project not found".to_string()))
+    sqlx::query_as::<_, Project>(
+        "SELECT * FROM projects WHERE id = $1 AND (
+            user_id = $2
+            OR EXISTS (
+                SELECT 1 FROM project_members
+                WHERE project_id = $1 AND user_id = $2 AND accepted_at IS NOT NULL
+            )
+        )"
+    )
+    .bind(id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Project not found".to_string()))
 }
