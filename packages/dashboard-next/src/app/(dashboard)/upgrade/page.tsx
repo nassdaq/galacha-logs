@@ -117,8 +117,8 @@ export default function UpgradePage() {
             </a>
           )}
           <div className="flex gap-2 justify-center">
-            <Link href="/dashboard" className="px-5 py-2 rounded-lg text-[12px] font-medium no-underline" style={{ color: "var(--t-text-muted)", border: "1px solid var(--t-separator)" }}>
-              Back to Dashboard
+            <Link href="/projects" className="px-5 py-2 rounded-lg text-[12px] font-medium no-underline" style={{ color: "var(--t-text-muted)", border: "1px solid var(--t-separator)" }}>
+              Back to Projects
             </Link>
           </div>
         </div>
