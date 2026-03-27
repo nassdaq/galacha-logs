@@ -4,9 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { clearAuth, getUser } from "@/lib/auth";
 import {
-  LayoutDashboard,
   FolderOpen,
-  Play,
   Settings,
   LogOut,
   Shield,
@@ -17,9 +15,7 @@ import { useMemo } from "react";
 const ADMIN_ID = process.env.NEXT_PUBLIC_ADMIN_USER_ID || "b476dfe0-c6bd-42dc-95c8-098091a9daf2";
 
 const baseNavItems = [
-  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Projects", href: "/projects", icon: FolderOpen },
-  { label: "Sessions", href: "/sessions", icon: Play },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -45,7 +41,7 @@ export default function Sidebar() {
       >
         {/* Logo */}
         <Link
-          href="/dashboard"
+          href="/projects"
           className="w-9 h-9 rounded-lg flex items-center justify-center mb-8 neon-glow-purple"
           style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))" }}
         >
@@ -61,10 +57,7 @@ export default function Sidebar() {
             const isActive =
               pathname === item.href ||
               pathname.startsWith(item.href + "/");
-            const isDashActive =
-              item.href === "/dashboard" &&
-              (pathname.startsWith("/projects") ||
-                pathname.startsWith("/sessions"));
+            const isDashActive = false;
 
             return (
               <Link
