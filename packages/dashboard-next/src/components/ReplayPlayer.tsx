@@ -730,7 +730,7 @@ export default function ReplayPlayer({
       <div className="card border-danger/20 max-w-lg mx-auto mt-12">
         <div className="text-center py-8">
           <p className="text-danger mb-4">{error}</p>
-          <a href="/sessions" className="btn-secondary">Back to Sessions</a>
+          <a href={sessionDetail ? `/projects/${sessionDetail.session.project_id}` : "/projects"} className="btn-secondary">Back to Sessions</a>
         </div>
       </div>
     );
@@ -750,7 +750,7 @@ export default function ReplayPlayer({
             <a href="/upgrade" className="px-5 py-2 rounded-lg text-[12px] font-medium no-underline" style={{ background: "var(--t-glow)", color: "#fff" }}>
               Buy More Sessions
             </a>
-            <a href="/sessions" className="px-5 py-2 rounded-lg text-[12px] font-medium no-underline" style={{ color: "var(--t-text-muted)", border: "1px solid var(--t-separator)" }}>
+            <a href={sessionDetail ? `/projects/${sessionDetail.session.project_id}` : "/projects"} className="px-5 py-2 rounded-lg text-[12px] font-medium no-underline" style={{ color: "var(--t-text-muted)", border: "1px solid var(--t-separator)" }}>
               Sessions
             </a>
           </div>
@@ -795,11 +795,11 @@ export default function ReplayPlayer({
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div>
-          <a href="/sessions" className="text-dim hover:text-lite text-sm mb-1 inline-flex items-center gap-1 transition-colors">
+          <a href={sessionDetail ? `/projects/${sessionDetail.session.project_id}` : "/projects"} className="text-dim hover:text-lite text-sm mb-1 inline-flex items-center gap-1 transition-colors">
             <svg className="w-4 h-4" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M10 12L6 8l4-4" />
             </svg>
-            Sessions
+            Back to Sessions
           </a>
           <h2 className="text-xl font-bold">
             Session <span className="text-glow font-mono">{sessionId.slice(0, 8)}</span>
