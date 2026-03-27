@@ -141,13 +141,15 @@ pub async fn list_for_project(
 ) -> Result<(Vec<Session>, i64)> {
     let offset = (page - 1) * limit;
 
-    let total: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM sessions WHERE project_id = $1")
+    let total: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM sessions WHERE project_id = $1 AND metadata->>'userAgent' IS NOT NULL"
+    )
         .bind(project_id)
         .fetch_one(pool)
         .await?;
 
     let sessions = sqlx::query_as::<_, Session>(
-        "SELECT * FROM sessions WHERE project_id = $1 ORDER BY start_time DESC LIMIT $2 OFFSET $3"
+        "SELECT * FROM sessions WHERE project_id = $1 AND metadata->>'userAgent' IS NOT NULL ORDER BY start_time DESC LIMIT $2 OFFSET $3"
     )
     .bind(project_id)
     .bind(limit)
@@ -169,7 +171,7 @@ pub async fn list_for_project_search(
     let pattern = format!("%{}%", search);
 
     let total: (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM sessions WHERE project_id = $1 AND (user_identifier ILIKE $2 OR metadata::text ILIKE $2)"
+        "SELECT COUNT(*) FROM sessions WHERE project_id = $1 AND metadata->>'userAgent' IS NOT NULL AND (user_identifier ILIKE $2 OR metadata::text ILIKE $2)"
     )
     .bind(project_id)
     .bind(&pattern)
@@ -177,7 +179,7 @@ pub async fn list_for_project_search(
     .await?;
 
     let sessions = sqlx::query_as::<_, Session>(
-        "SELECT * FROM sessions WHERE project_id = $1 AND (user_identifier ILIKE $2 OR metadata::text ILIKE $2) ORDER BY start_time DESC LIMIT $3 OFFSET $4"
+        "SELECT * FROM sessions WHERE project_id = $1 AND metadata->>'userAgent' IS NOT NULL AND (user_identifier ILIKE $2 OR metadata::text ILIKE $2) ORDER BY start_time DESC LIMIT $3 OFFSET $4"
     )
     .bind(project_id)
     .bind(&pattern)
