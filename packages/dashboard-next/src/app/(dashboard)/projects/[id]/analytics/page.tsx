@@ -7,6 +7,9 @@ import { api } from "@/lib/api";
 import type { ProjectAnalytics } from "@/lib/types";
 import { codeToFlag } from "@/lib/geo";
 import {
+  AreaChart, BarList, DonutChart,
+} from "@tremor/react";
+import {
   ArrowLeft, Activity, Users, Clock, MousePointerClick,
   TrendingDown, Zap, Wifi, Globe, Monitor, Smartphone,
   BarChart3, FileText, Link2, Languages, Sun, Moon,
@@ -24,87 +27,70 @@ function Sk({ className = "" }: { className?: string }) {
   return <div className={`animate-pulse rounded ${className}`} style={{ backgroundColor: "var(--t-skeleton)" }} />;
 }
 
-/* ── SVG Bar Chart ── */
-function BarChart({ data, height = 100 }: { data: Array<{ date: string; count: number }>; height?: number }) {
-  const max = Math.max(...data.map(d => d.count), 1);
-  const W = 600, H = height;
+/* ── Tremor-based charts ── */
+
+function SessionsChart({ data }: { data: Array<{ date: string; count: number }> }) {
+  const chartData = data.map(d => ({ date: d.date.slice(5), Sessions: d.count }));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" preserveAspectRatio="none" style={{ height }}>
-      <defs>
-        <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--t-gradient-from)" stopOpacity=".9" />
-          <stop offset="100%" stopColor="var(--t-gradient-to)" stopOpacity=".3" />
-        </linearGradient>
-      </defs>
-      {data.map((d, i) => {
-        const h = (d.count / max) * H;
-        const w = W / data.length - 2;
-        return <rect key={i} x={i * (W / data.length) + 1} y={H - h} width={w} height={h} fill="url(#bg)" rx="2" />;
-      })}
-    </svg>
+    <AreaChart
+      className="h-[100px] -mx-2"
+      data={chartData}
+      index="date"
+      categories={["Sessions"]}
+      colors={["violet"]}
+      showXAxis={false}
+      showYAxis={false}
+      showGridLines={false}
+      showLegend={false}
+      curveType="monotone"
+      showAnimation
+    />
   );
 }
 
-/* ── Horizontal Bar List ── */
-function HBars({ items, color = "var(--t-glow)" }: { items: Array<{ name: string; count: number }>; color?: string }) {
-  const max = Math.max(...items.map(i => i.count), 1);
-  return (
-    <div className="space-y-1.5">
-      {items.slice(0, 8).map((item) => (
-        <div key={item.name} className="flex items-center gap-2">
-          <span className="text-[11px] w-[80px] truncate shrink-0" style={{ color: "var(--t-text)" }}>{item.name}</span>
-          <div className="flex-1 h-[6px] rounded-full overflow-hidden" style={{ backgroundColor: "var(--t-well-bg)" }}>
-            <div className="h-full rounded-full" style={{ width: `${(item.count / max) * 100}%`, backgroundColor: color }} />
-          </div>
-          <span className="text-[10px] w-[32px] text-right shrink-0" style={{ color: "var(--t-text-faint)" }}>{fmtN(item.count)}</span>
-        </div>
-      ))}
-    </div>
-  );
+function HBars({ items, color = "violet" }: { items: Array<{ name: string; count: number }>; color?: string }) {
+  const barData = items.slice(0, 8).map(i => ({ name: i.name, value: i.count }));
+  return <BarList data={barData} color={color as "violet"} showAnimation className="text-[11px]" />;
 }
 
-/* ── Donut Chart ── */
-function Donut({ items }: { items: Array<{ name: string; count: number }> }) {
-  const total = items.reduce((s, i) => s + i.count, 0) || 1;
-  const colors = ["#a78bfa", "#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#6366f1", "#ec4899"];
-  const R = 40, C = 2 * Math.PI * R;
-  let offset = 0;
-
+function DeviceDonut({ items }: { items: Array<{ name: string; count: number }> }) {
+  const chartData = items.map(i => ({ name: i.name, value: i.count }));
   return (
-    <div className="flex items-center gap-4">
-      <svg viewBox="0 0 100 100" className="w-[90px] h-[90px] shrink-0">
-        {items.map((item, i) => {
-          const pct = item.count / total;
-          const dash = pct * C;
-          const o = offset;
-          offset += dash;
-          return <circle key={i} cx="50" cy="50" r={R} fill="none" stroke={colors[i % colors.length]} strokeWidth="12" strokeDasharray={`${dash} ${C - dash}`} strokeDashoffset={-o} transform="rotate(-90 50 50)" />;
-        })}
-      </svg>
+    <div className="flex items-center gap-3">
+      <DonutChart
+        className="w-[80px] h-[80px]"
+        data={chartData}
+        category="value"
+        index="name"
+        colors={["violet", "blue", "emerald", "amber", "rose"]}
+        showLabel={false}
+        showAnimation
+        showTooltip
+      />
       <div className="space-y-1 min-w-0">
-        {items.slice(0, 5).map((item, i) => (
-          <div key={item.name} className="flex items-center gap-1.5">
-            <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: colors[i % colors.length] }} />
-            <span className="text-[10px] truncate" style={{ color: "var(--t-text)" }}>{item.name}</span>
-            <span className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>{fmtPct(item.count / total)}</span>
-          </div>
-        ))}
+        {items.slice(0, 5).map((item, i) => {
+          const colors = ["#a78bfa", "#3b82f6", "#22c55e", "#f59e0b", "#f43f5e"];
+          return (
+            <div key={item.name} className="flex items-center gap-1.5">
+              <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: colors[i % colors.length] }} />
+              <span className="text-[10px] truncate" style={{ color: "var(--t-text)" }}>{item.name}</span>
+              <span className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>{fmtN(item.count)}</span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-/* ── Peak Hours Chart ── */
 function PeakHours({ data }: { data: Array<{ hour: number; count: number }> }) {
-  // Fill 0-23
   const hours = Array.from({ length: 24 }, (_, h) => {
     const found = data.find(d => d.hour === h);
     return { hour: h, count: found?.count || 0 };
   });
   const max = Math.max(...hours.map(h => h.count), 1);
-
   return (
-    <div className="flex items-end gap-[2px]" style={{ height: 60 }}>
+    <div className="flex items-end gap-[2px]" style={{ height: 50 }}>
       {hours.map((h) => (
         <div
           key={h.hour}
@@ -121,10 +107,7 @@ function PeakHours({ data }: { data: Array<{ hour: number; count: number }> }) {
   );
 }
 
-/* ── Geo List ── */
 function GeoList({ items }: { items: Array<{ country: string; country_code: string | null; city: string | null; count: number }> }) {
-  const max = Math.max(...items.map(i => i.count), 1);
-  // Aggregate by country
   const byCountry: Record<string, { code: string | null; count: number }> = {};
   items.forEach(i => {
     const key = i.country;
@@ -132,25 +115,11 @@ function GeoList({ items }: { items: Array<{ country: string; country_code: stri
     byCountry[key].count += i.count;
   });
   const sorted = Object.entries(byCountry).sort((a, b) => b[1].count - a[1].count).slice(0, 8);
-  const cMax = Math.max(...sorted.map(s => s[1].count), 1);
-
-  return (
-    <div className="space-y-1.5">
-      {sorted.map(([country, { code, count }]) => {
-        const flag = code ? codeToFlag(code) : "🌍";
-        return (
-          <div key={country} className="flex items-center gap-2">
-            <span className="text-[13px] shrink-0">{flag}</span>
-            <span className="text-[11px] w-[70px] truncate shrink-0" style={{ color: "var(--t-text)" }}>{country}</span>
-            <div className="flex-1 h-[6px] rounded-full overflow-hidden" style={{ backgroundColor: "var(--t-well-bg)" }}>
-              <div className="h-full rounded-full" style={{ width: `${(count / cMax) * 100}%`, background: "linear-gradient(90deg, var(--t-gradient-from), var(--t-gradient-to))" }} />
-            </div>
-            <span className="text-[10px] w-[32px] text-right shrink-0" style={{ color: "var(--t-text-faint)" }}>{fmtN(count)}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
+  const barData = sorted.map(([country, { code, count }]) => ({
+    name: `${code ? codeToFlag(code) : "🌍"} ${country}`,
+    value: count,
+  }));
+  return <BarList data={barData} color="violet" showAnimation className="text-[11px]" />;
 }
 
 /* ── Card wrapper ── */
@@ -266,14 +235,14 @@ export default function ProjectAnalyticsPage() {
           {/* Row 2: Sessions chart + Device donut */}
           <div className="grid grid-cols-12 gap-2">
             <Card title={`Sessions / ${days}d`} icon={BarChart3} className="col-span-12 lg:col-span-8">
-              <BarChart data={data.sessions_per_day} height={90} />
+              <SessionsChart data={data.sessions_per_day} />
               <div className="flex justify-between mt-1">
                 <span className="text-[9px]" style={{ color: "var(--t-text-faint)" }}>{data.sessions_per_day[0]?.date}</span>
                 <span className="text-[9px]" style={{ color: "var(--t-text-faint)" }}>{data.sessions_per_day[data.sessions_per_day.length - 1]?.date}</span>
               </div>
             </Card>
             <Card title="Devices" icon={Monitor} className="col-span-12 lg:col-span-4">
-              <Donut items={data.device_breakdown} />
+              <DeviceDonut items={data.device_breakdown} />
             </Card>
           </div>
 
@@ -361,7 +330,7 @@ export default function ProjectAnalyticsPage() {
               <HBars items={data.session_depth} color="#a855f7" />
             </Card>
             <Card title="New vs Returning" icon={Users}>
-              <Donut items={data.new_vs_returning} />
+              <DeviceDonut items={data.new_vs_returning} />
             </Card>
           </div>
         </div>
