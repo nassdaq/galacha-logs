@@ -10,6 +10,7 @@ import {
   ArrowLeft, Activity, Users, Clock, MousePointerClick,
   TrendingDown, Zap, Wifi, Globe, Monitor, Smartphone,
   BarChart3, FileText, Link2, Languages, Sun, Moon,
+  AlertTriangle, MousePointer, HardDrive,
 } from "lucide-react";
 
 const mono: React.CSSProperties = { fontFamily: "Montserrat, sans-serif" };
@@ -240,7 +241,7 @@ export default function ProjectAnalyticsPage() {
       ) : (
         <div className="space-y-4">
           {/* Row 1: Stat cards */}
-          <div className="grid grid-cols-4 md:grid-cols-8 gap-3">
+          <div className="grid grid-cols-4 md:grid-cols-5 lg:grid-cols-11 gap-3">
             {[
               { label: "Sessions", value: fmtN(t.sessions), icon: Activity, color: "var(--t-glow)" },
               { label: "Visitors", value: fmtN(t.unique_visitors), icon: Users, color: "#3b82f6" },
@@ -248,6 +249,9 @@ export default function ProjectAnalyticsPage() {
               { label: "Avg Duration", value: fmtMs(t.avg_duration_ms), icon: Clock, color: "#22c55e" },
               { label: "Events/Session", value: t.avg_events_per_session.toFixed(1), icon: MousePointerClick, color: "#f59e0b" },
               { label: "Bounce Rate", value: fmtPct(t.bounce_rate), icon: TrendingDown, color: t.bounce_rate > 0.5 ? "#ef4444" : "#22c55e" },
+              { label: "Error Rate", value: fmtPct(t.error_rate), icon: AlertTriangle, color: t.error_rate > 0.1 ? "#ef4444" : "#22c55e" },
+              { label: "First Click", value: t.first_interaction_ms > 0 ? fmtMs(t.first_interaction_ms) : "—", icon: MousePointer, color: "#06b6d4" },
+              { label: "Data/Session", value: t.avg_data_transfer_kb > 0 ? `${t.avg_data_transfer_kb.toFixed(0)}KB` : "—", icon: HardDrive, color: "#8b5cf6" },
               { label: "Depth", value: t.avg_session_depth.toFixed(1), icon: BarChart3, color: "#ec4899" },
               { label: "Total Events", value: fmtN(t.events), icon: Zap, color: "#a855f7" },
             ].map((s) => (
