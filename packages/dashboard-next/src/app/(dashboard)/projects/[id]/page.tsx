@@ -425,6 +425,53 @@ export default function ProjectDetailPage() {
               )}
             </div>
           </div>
+
+          {/* Analytics CTA — compact animated card */}
+          {!loading && (
+            <Link
+              href={`/projects/${projectId}/analytics`}
+              className="group relative rounded-xl p-3 flex items-center gap-3 no-underline overflow-hidden transition-all duration-500 shrink-0"
+              style={{
+                background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
+                boxShadow: "0 2px 20px rgba(124,58,237,0.15)",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.boxShadow = "0 6px 40px rgba(124,58,237,0.35)";
+                e.currentTarget.style.transform = "translateY(-1px)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.boxShadow = "0 2px 20px rgba(124,58,237,0.15)";
+                e.currentTarget.style.transform = "translateY(0)";
+              }}
+            >
+              <div className="absolute inset-0 opacity-15" style={{
+                background: "radial-gradient(circle at 20% 50%, rgba(255,255,255,0.3) 0%, transparent 50%)",
+                animation: "pulse 3s ease-in-out infinite",
+              }} />
+              <div className="relative w-9 h-9 rounded-lg flex items-center justify-center" style={{ backgroundColor: "rgba(255,255,255,0.15)" }}>
+                <div className="flex items-end gap-[2px]" style={{ height: 18 }}>
+                  {[40, 65, 50, 80, 55].map((h, i) => (
+                    <div
+                      key={i}
+                      className="w-[2px] rounded-full"
+                      style={{
+                        backgroundColor: "rgba(255,255,255,0.9)",
+                        height: `${h}%`,
+                        animation: `barPulse 1.5s ease-in-out infinite ${i * 0.2}s`,
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="relative flex-1">
+                <p className="text-[13px] font-semibold text-white">Analytics</p>
+                <p className="text-[10px] text-white/50">
+                  {totalSessions > 0 ? `${totalSessions.toLocaleString()} sessions` : "Insights & charts"}
+                </p>
+              </div>
+              <ChevronRight className="relative w-4 h-4 text-white/50 group-hover:text-white transition-all group-hover:translate-x-0.5" />
+            </Link>
+          )}
         </div>
 
         {/* Right: Sessions list */}
@@ -598,67 +645,6 @@ export default function ProjectDetailPage() {
           </div>
         </div>
       </div>
-
-      {/* Analytics CTA — animated card */}
-      {!loading && (
-        <Link
-          href={`/projects/${projectId}/analytics`}
-          className="group mt-4 shrink-0 relative rounded-2xl p-5 flex items-center justify-between no-underline overflow-hidden transition-all duration-500"
-          style={{
-            background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
-            boxShadow: "0 4px 30px rgba(124,58,237,0.15)",
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.boxShadow = "0 8px 50px rgba(124,58,237,0.35)";
-            e.currentTarget.style.transform = "translateY(-2px)";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.boxShadow = "0 4px 30px rgba(124,58,237,0.15)";
-            e.currentTarget.style.transform = "translateY(0)";
-          }}
-        >
-          {/* Animated background pulse */}
-          <div className="absolute inset-0 opacity-20" style={{
-            background: "radial-gradient(circle at 20% 50%, rgba(255,255,255,0.3) 0%, transparent 50%)",
-            animation: "pulse 3s ease-in-out infinite",
-          }} />
-          <div className="absolute inset-0 opacity-10" style={{
-            background: "radial-gradient(circle at 80% 50%, rgba(255,255,255,0.2) 0%, transparent 40%)",
-            animation: "pulse 3s ease-in-out infinite 1.5s",
-          }} />
-
-          {/* Mini chart bars animation */}
-          <div className="relative flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ backgroundColor: "rgba(255,255,255,0.15)", backdropFilter: "blur(8px)" }}>
-              <div className="flex items-end gap-[3px]" style={{ height: 24 }}>
-                {[40, 65, 50, 80, 55].map((h, i) => (
-                  <div
-                    key={i}
-                    className="w-[3px] rounded-full"
-                    style={{
-                      backgroundColor: "rgba(255,255,255,0.9)",
-                      height: `${h}%`,
-                      animation: `barPulse 1.5s ease-in-out infinite ${i * 0.2}s`,
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-            <div>
-              <p className="text-[15px] font-semibold text-white">View Analytics</p>
-              <p className="text-[11px] text-white/60">
-                {totalSessions > 0 ? `${totalSessions.toLocaleString()} sessions · ${totalEvents.toLocaleString()} events` : "Geo · Devices · Bounce rate · More"}
-              </p>
-            </div>
-          </div>
-
-          {/* Arrow */}
-          <div className="relative flex items-center gap-1 text-white/70 group-hover:text-white transition-colors">
-            <span className="text-[12px] font-medium opacity-0 group-hover:opacity-100 transition-opacity">Explore</span>
-            <ChevronRight className="w-5 h-5 transition-transform group-hover:translate-x-1" />
-          </div>
-        </Link>
-      )}
 
       <style jsx>{`
         @keyframes barPulse {
