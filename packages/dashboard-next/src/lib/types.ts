@@ -92,6 +92,9 @@ export interface ProjectAnalytics {
   color_scheme_breakdown: Array<{ name: string; count: number }>;
   peak_hours: Array<{ hour: number; count: number }>;
   top_pages: Array<{ name: string; count: number }>;
+  day_of_week: Array<{ name: string; count: number }>;
+  session_depth: Array<{ name: string; count: number }>;
+  new_vs_returning: Array<{ name: string; count: number }>;
   totals: {
     sessions: number;
     events: number;
@@ -99,6 +102,11 @@ export interface ProjectAnalytics {
     avg_events_per_session: number;
     bounce_rate: number;
     unique_visitors: number;
+    return_visitor_rate: number;
+    avg_session_depth: number;
+    error_rate: number;
+    first_interaction_ms: number;
+    avg_data_transfer_kb: number;
   };
 }
 

@@ -240,13 +240,15 @@ export default function ProjectAnalyticsPage() {
       ) : (
         <div className="space-y-4">
           {/* Row 1: Stat cards */}
-          <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
+          <div className="grid grid-cols-4 md:grid-cols-8 gap-3">
             {[
               { label: "Sessions", value: fmtN(t.sessions), icon: Activity, color: "var(--t-glow)" },
               { label: "Visitors", value: fmtN(t.unique_visitors), icon: Users, color: "#3b82f6" },
+              { label: "Returning", value: fmtPct(t.return_visitor_rate), icon: Users, color: "#14b8a6" },
               { label: "Avg Duration", value: fmtMs(t.avg_duration_ms), icon: Clock, color: "#22c55e" },
               { label: "Events/Session", value: t.avg_events_per_session.toFixed(1), icon: MousePointerClick, color: "#f59e0b" },
               { label: "Bounce Rate", value: fmtPct(t.bounce_rate), icon: TrendingDown, color: t.bounce_rate > 0.5 ? "#ef4444" : "#22c55e" },
+              { label: "Depth", value: t.avg_session_depth.toFixed(1), icon: BarChart3, color: "#ec4899" },
               { label: "Total Events", value: fmtN(t.events), icon: Zap, color: "#a855f7" },
             ].map((s) => (
               <div key={s.label} className="rounded-xl p-3" style={panel}>
@@ -323,6 +325,39 @@ export default function ProjectAnalyticsPage() {
                   </div>
                 ))}
               </div>
+            </Card>
+          </div>
+
+          {/* Row 6: Day of Week + Session Depth + New vs Returning */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <Card title="Day of Week" icon={BarChart3}>
+              {(() => {
+                const max = Math.max(...data.day_of_week.map(d => d.count), 1);
+                return (
+                  <div className="flex items-end gap-1" style={{ height: 60 }}>
+                    {data.day_of_week.map((d) => (
+                      <div key={d.name} className="flex-1 flex flex-col items-center gap-1">
+                        <div
+                          className="w-full rounded-t-sm"
+                          style={{
+                            height: `${Math.max(4, (d.count / max) * 50)}px`,
+                            background: ["Sat", "Sun"].includes(d.name)
+                              ? "var(--t-glow)"
+                              : "var(--t-well-bg)",
+                          }}
+                        />
+                        <span className="text-[8px]" style={{ color: "var(--t-text-faint)" }}>{d.name}</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </Card>
+            <Card title="Session Depth" icon={Activity}>
+              <HBars items={data.session_depth} color="#a855f7" />
+            </Card>
+            <Card title="New vs Returning" icon={Users}>
+              <Donut items={data.new_vs_returning} />
             </Card>
           </div>
         </div>
