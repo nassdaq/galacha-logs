@@ -8,6 +8,7 @@ pub mod webhooks;
 pub mod public;
 pub mod members;
 pub mod notifications;
+pub mod analytics;
 
 use axum::Router;
 use crate::AppState;
@@ -24,4 +25,5 @@ pub fn create_router() -> Router<AppState> {
         .merge(public::router())
         .merge(members::router())
         .merge(notifications::router())
+        .merge(analytics::router())
 }
