@@ -205,6 +205,39 @@ async fn collect_events(
         let _ = session::set_user_identifier(&state.pool, sess_id, uid).await;
     }
 
+    // ── Extract session metrics from events ──
+    let error_count = batch.events.iter().filter(|e| {
+        e.get("type").and_then(|v| v.as_str()) == Some("js_error")
+    }).count() as i32;
+
+    let has_interaction = batch.events.iter().any(|e| {
+        matches!(
+            e.get("type").and_then(|v| v.as_str()),
+            Some("mouse_click_detail") | Some("input") | Some("scroll")
+        )
+    });
+    let first_interaction_ts = if has_interaction {
+        batch.events.iter().find_map(|e| {
+            let t = e.get("type").and_then(|v| v.as_str())?;
+            if matches!(t, "mouse_click_detail" | "input" | "scroll") {
+                e.get("timestamp").and_then(|v| v.as_i64())
+            } else {
+                None
+            }
+        })
+    } else {
+        None
+    };
+
+    let transfer_bytes: i64 = batch.events.iter().filter_map(|e| {
+        if e.get("type").and_then(|v| v.as_str()) == Some("network_request") {
+            e.get("responseSize").and_then(|v| v.as_i64())
+                .or_else(|| e.get("response_size").and_then(|v| v.as_i64()))
+        } else {
+            None
+        }
+    }).sum();
+
     let pool = state.pool.clone();
     let storage = state.storage.clone();
 
@@ -238,6 +271,27 @@ async fn collect_events(
 
         // Update session event count
         let _ = session::update_events(&pool, sess_id, event_count, now).await;
+
+        // Update session metrics
+        if error_count > 0 {
+            let _ = sqlx::query(
+                "UPDATE sessions SET error_count = error_count + $1 WHERE id = $2"
+            ).bind(error_count).bind(sess_id).execute(&pool).await;
+        }
+        if let Some(ts) = first_interaction_ts {
+            // Only set if not already set (first interaction)
+            let interaction_time = chrono::DateTime::from_timestamp_millis(ts);
+            if let Some(t) = interaction_time {
+                let _ = sqlx::query(
+                    "UPDATE sessions SET first_interaction_at = $1 WHERE id = $2 AND first_interaction_at IS NULL"
+                ).bind(t).bind(sess_id).execute(&pool).await;
+            }
+        }
+        if transfer_bytes > 0 {
+            let _ = sqlx::query(
+                "UPDATE sessions SET total_transfer_bytes = total_transfer_bytes + $1 WHERE id = $2"
+            ).bind(transfer_bytes).bind(sess_id).execute(&pool).await;
+        }
     });
 
     Ok(Json(response))

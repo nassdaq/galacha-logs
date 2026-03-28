@@ -315,9 +315,9 @@ async fn get_project_analytics(
         ).bind(project_id).bind(days).fetch_all(pool),
 
         // Totals (extended)
-        sqlx::query_as::<_, (i64, i64, Option<i64>, f64, f64, i64, f64, f64)>(
+        sqlx::query_as::<_, (i64, i64, Option<i64>, f64, f64, i64, f64, f64, f64, Option<i64>, f64)>(
             r#"WITH base AS (
-                SELECT *, visitor_id,
+                SELECT *,
                     EXTRACT(EPOCH FROM (COALESCE(end_time, start_time) - start_time)) AS dur_s
                 FROM sessions
                 WHERE project_id = $1 AND created_at >= CURRENT_DATE - ($2::int || ' days')::interval
@@ -330,11 +330,11 @@ async fn get_project_analytics(
               )
               SELECT
                 COUNT(*) AS sessions,
-                COALESCE(SUM(total_events), 0) AS events,
+                COALESCE(SUM(b.total_events), 0) AS events,
                 AVG(dur_s * 1000)::bigint AS avg_duration_ms,
-                CASE WHEN COUNT(*) > 0 THEN COALESCE(SUM(total_events)::float / COUNT(*), 0) ELSE 0 END AS avg_events,
+                CASE WHEN COUNT(*) > 0 THEN COALESCE(SUM(b.total_events)::float / COUNT(*), 0) ELSE 0 END AS avg_events,
                 CASE WHEN COUNT(*) > 0
-                    THEN COUNT(*) FILTER (WHERE dur_s < 10 AND total_events < 3)::float / COUNT(*)
+                    THEN COUNT(*) FILTER (WHERE dur_s < 10 AND b.total_events < 3)::float / COUNT(*)
                     ELSE 0
                 END AS bounce_rate,
                 COUNT(DISTINCT b.visitor_id) AS unique_visitors,
@@ -344,7 +344,17 @@ async fn get_project_analytics(
                     )::float / COUNT(DISTINCT b.visitor_id)
                     ELSE 0
                 END AS return_visitor_rate,
-                CASE WHEN COUNT(*) > 0 THEN AVG(total_events::float) ELSE 0 END AS avg_depth
+                CASE WHEN COUNT(*) > 0 THEN AVG(b.total_events::float) ELSE 0 END AS avg_depth,
+                CASE WHEN COUNT(*) > 0
+                    THEN COUNT(*) FILTER (WHERE b.error_count > 0)::float / COUNT(*)
+                    ELSE 0
+                END AS error_rate,
+                AVG(EXTRACT(EPOCH FROM (b.first_interaction_at - b.start_time)) * 1000)
+                    FILTER (WHERE b.first_interaction_at IS NOT NULL)::bigint AS first_interaction_ms,
+                CASE WHEN COUNT(*) > 0
+                    THEN AVG(b.total_transfer_bytes::float / 1024.0)
+                    ELSE 0
+                END AS avg_data_transfer_kb
               FROM base b
               LEFT JOIN visitor_first vf ON vf.visitor_id = b.visitor_id"#
         ).bind(project_id).bind(days).fetch_one(pool),
@@ -375,9 +385,9 @@ async fn get_project_analytics(
             unique_visitors: totals_row.5,
             return_visitor_rate: totals_row.6,
             avg_session_depth: totals_row.7,
-            error_rate: 0.0,       // TODO: requires event-level analysis
-            first_interaction_ms: 0, // TODO: requires event-level analysis
-            avg_data_transfer_kb: 0.0, // TODO: requires network event analysis
+            error_rate: totals_row.8,
+            first_interaction_ms: totals_row.9.unwrap_or(0),
+            avg_data_transfer_kb: totals_row.10,
         },
     }))
 }
