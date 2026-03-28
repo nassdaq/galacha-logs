@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import { getUser } from "@/lib/auth";
 import type { Project, ProjectMember, Session, SessionsResponse } from "@/lib/types";
 import { parseUserAgent, formatScreen } from "@/lib/device";
 import { timezoneToCountry } from "@/lib/geo";
@@ -178,6 +179,9 @@ export default function ProjectDetailPage() {
     setGhResults([]);
   };
 
+  const currentUser = getUser();
+  const isOwner = project ? project.user_id === currentUser?.user_id : true;
+
   const totalPages = Math.max(1, Math.ceil(totalSessions / PAGE_SIZE));
   const hasPrev = page > 1;
   const hasNext = page < totalPages;
@@ -230,8 +234,8 @@ export default function ProjectDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1 min-h-0">
         {/* Left: API Key + Snippet */}
         <div className="lg:col-span-4 flex flex-col gap-3 min-h-0">
-          {/* Installation Instructions */}
-          <div
+          {/* Installation Instructions — owner only */}
+          {isOwner && <div
             className="rounded-xl p-4"
             style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
           >
@@ -267,7 +271,7 @@ export default function ProjectDetailPage() {
             ) : (
               <div className="h-24 rounded-xl animate-pulse" style={{ backgroundColor: "var(--t-skeleton)" }} />
             )}
-          </div>
+          </div>}
 
           {/* Stats row + Credits + OS — compact */}
           <div className="rounded-xl p-3" style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}>
@@ -288,8 +292,8 @@ export default function ProjectDetailPage() {
               ))}
             </div>
 
-            {/* Credits bar */}
-            {credits && (
+            {/* Credits bar — owner only */}
+            {isOwner && credits && (
               <div className="pt-2" style={{ borderTop: "1px solid var(--t-separator)" }}>
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-[10px] font-medium" style={{ color: "var(--t-text-muted)" }}>Credits</span>
@@ -341,8 +345,8 @@ export default function ProjectDetailPage() {
               </h3>
             </div>
 
-            {/* Invite form */}
-            <div className="flex gap-2 mb-3">
+            {/* Invite form — owner only */}
+            {isOwner && (<><div className="flex gap-2 mb-3">
               <div className="flex-1 flex gap-1.5 relative">
                 <input
                   type="text" value={inviteEmail} onChange={(e) => handleInviteInput(e.target.value)}
@@ -388,6 +392,7 @@ export default function ProjectDetailPage() {
               </button>
             </div>
             {inviteError && <p className="text-[11px] mb-2" style={{ color: "#e53e3e" }}>{inviteError}</p>}
+            </>)}
 
             {/* Members list */}
             <div className="space-y-1">
@@ -407,15 +412,17 @@ export default function ProjectDetailPage() {
                       </span>
                     )}
                   </div>
-                  <button
-                    onClick={() => handleRemove(m.email)}
-                    className="w-5 h-5 rounded flex items-center justify-center shrink-0 transition-colors"
-                    style={{ color: "var(--t-text-faint)" }}
-                    onMouseEnter={(e) => { e.currentTarget.style.color = "#e53e3e"; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.color = "var(--t-text-faint)"; }}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
+                  {isOwner && (
+                    <button
+                      onClick={() => handleRemove(m.email)}
+                      className="w-5 h-5 rounded flex items-center justify-center shrink-0 transition-colors"
+                      style={{ color: "var(--t-text-faint)" }}
+                      onMouseEnter={(e) => { e.currentTarget.style.color = "#e53e3e"; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.color = "var(--t-text-faint)"; }}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
                 </div>
               ))}
               {members.length === 0 && (
