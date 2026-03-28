@@ -193,7 +193,7 @@ export default function ProjectAnalyticsPage() {
   return (
     <div className="animate-fade-in flex flex-col flex-1 min-h-0 overflow-y-auto">
       {/* Header */}
-      <div className="flex items-center justify-between mb-5 shrink-0">
+      <div className="flex items-center justify-between mb-3 shrink-0">
         <div>
           <Link
             href={`/projects/${projectId}`}
@@ -239,34 +239,34 @@ export default function ProjectAnalyticsPage() {
           <p className="text-[13px]" style={{ color: "var(--t-text-faint)" }}>No data yet. Sessions will appear here once recorded.</p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {/* Row 1: Stat cards */}
-          <div className="grid grid-cols-4 md:grid-cols-5 lg:grid-cols-11 gap-3">
+        <div className="space-y-2.5">
+          {/* Row 1: Stat cards — compact */}
+          <div className="grid grid-cols-4 md:grid-cols-6 lg:grid-cols-11 gap-2">
             {[
               { label: "Sessions", value: fmtN(t.sessions), icon: Activity, color: "var(--t-glow)" },
               { label: "Visitors", value: fmtN(t.unique_visitors), icon: Users, color: "#3b82f6" },
               { label: "Returning", value: fmtPct(t.return_visitor_rate), icon: Users, color: "#14b8a6" },
-              { label: "Avg Duration", value: fmtMs(t.avg_duration_ms), icon: Clock, color: "#22c55e" },
-              { label: "Events/Session", value: t.avg_events_per_session.toFixed(1), icon: MousePointerClick, color: "#f59e0b" },
-              { label: "Bounce Rate", value: fmtPct(t.bounce_rate), icon: TrendingDown, color: t.bounce_rate > 0.5 ? "#ef4444" : "#22c55e" },
-              { label: "Error Rate", value: fmtPct(t.error_rate), icon: AlertTriangle, color: t.error_rate > 0.1 ? "#ef4444" : "#22c55e" },
-              { label: "First Click", value: t.first_interaction_ms > 0 ? fmtMs(t.first_interaction_ms) : "—", icon: MousePointer, color: "#06b6d4" },
-              { label: "Data/Session", value: t.avg_data_transfer_kb > 0 ? `${t.avg_data_transfer_kb.toFixed(0)}KB` : "—", icon: HardDrive, color: "#8b5cf6" },
+              { label: "Duration", value: fmtMs(t.avg_duration_ms), icon: Clock, color: "#22c55e" },
+              { label: "Evts/Sess", value: t.avg_events_per_session.toFixed(1), icon: MousePointerClick, color: "#f59e0b" },
+              { label: "Bounce", value: fmtPct(t.bounce_rate), icon: TrendingDown, color: t.bounce_rate > 0.5 ? "#ef4444" : "#22c55e" },
+              { label: "Errors", value: fmtPct(t.error_rate), icon: AlertTriangle, color: t.error_rate > 0.1 ? "#ef4444" : "#22c55e" },
+              { label: "1st Click", value: t.first_interaction_ms > 0 ? fmtMs(t.first_interaction_ms) : "—", icon: MousePointer, color: "#06b6d4" },
+              { label: "Data/Sess", value: t.avg_data_transfer_kb > 0 ? `${t.avg_data_transfer_kb.toFixed(0)}KB` : "—", icon: HardDrive, color: "#8b5cf6" },
               { label: "Depth", value: t.avg_session_depth.toFixed(1), icon: BarChart3, color: "#ec4899" },
-              { label: "Total Events", value: fmtN(t.events), icon: Zap, color: "#a855f7" },
+              { label: "Events", value: fmtN(t.events), icon: Zap, color: "#a855f7" },
             ].map((s) => (
-              <div key={s.label} className="rounded-xl p-3" style={panel}>
-                <s.icon className="w-4 h-4 mb-1.5" style={{ color: s.color }} />
-                <p className="text-[18px] font-bold" style={{ ...mono, color: "var(--t-text)" }}>{s.value}</p>
-                <p className="text-[9px] uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>{s.label}</p>
+              <div key={s.label} className="rounded-lg p-2" style={panel}>
+                <s.icon className="w-3.5 h-3.5 mb-1" style={{ color: s.color }} />
+                <p className="text-[15px] font-bold" style={{ ...mono, color: "var(--t-text)" }}>{s.value}</p>
+                <p className="text-[8px] uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>{s.label}</p>
               </div>
             ))}
           </div>
 
           {/* Row 2: Sessions chart + Device donut */}
-          <div className="grid grid-cols-12 gap-3">
-            <Card title={`Sessions / ${days} days`} icon={BarChart3} className="col-span-12 lg:col-span-8">
-              <BarChart data={data.sessions_per_day} height={120} />
+          <div className="grid grid-cols-12 gap-2">
+            <Card title={`Sessions / ${days}d`} icon={BarChart3} className="col-span-12 lg:col-span-8">
+              <BarChart data={data.sessions_per_day} height={90} />
               <div className="flex justify-between mt-1">
                 <span className="text-[9px]" style={{ color: "var(--t-text-faint)" }}>{data.sessions_per_day[0]?.date}</span>
                 <span className="text-[9px]" style={{ color: "var(--t-text-faint)" }}>{data.sessions_per_day[data.sessions_per_day.length - 1]?.date}</span>
@@ -278,7 +278,7 @@ export default function ProjectAnalyticsPage() {
           </div>
 
           {/* Row 3: Connection + Peak Hours + Browser */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
             <Card title="Connection" icon={Wifi}>
               <HBars items={data.connection_breakdown} color="#22c55e" />
             </Card>
@@ -296,7 +296,7 @@ export default function ProjectAnalyticsPage() {
           </div>
 
           {/* Row 4: Geo + Top Pages + Referrers */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
             <Card title="Geography" icon={Globe}>
               <GeoList items={data.geo_breakdown} />
             </Card>
@@ -309,7 +309,7 @@ export default function ProjectAnalyticsPage() {
           </div>
 
           {/* Row 5: OS + Screens + Languages + Color scheme */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             <Card title="OS" icon={Smartphone}>
               <HBars items={data.os_breakdown} color="#6366f1" />
             </Card>
@@ -333,7 +333,7 @@ export default function ProjectAnalyticsPage() {
           </div>
 
           {/* Row 6: Day of Week + Session Depth + New vs Returning */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
             <Card title="Day of Week" icon={BarChart3}>
               {(() => {
                 const max = Math.max(...data.day_of_week.map(d => d.count), 1);

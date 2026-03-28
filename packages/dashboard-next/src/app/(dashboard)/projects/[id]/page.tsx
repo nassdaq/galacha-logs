@@ -229,15 +229,15 @@ export default function ProjectDetailPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1 min-h-0">
         {/* Left: API Key + Snippet */}
-        <div className="lg:col-span-4 flex flex-col gap-5 min-h-0">
+        <div className="lg:col-span-4 flex flex-col gap-3 min-h-0">
           {/* Installation Instructions */}
           <div
-            className="rounded-2xl p-5"
+            className="rounded-xl p-4"
             style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
           >
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between mb-2">
               <h3
-                className="text-[12px] font-medium uppercase tracking-wider"
+                className="text-[11px] font-medium uppercase tracking-wider"
                 style={{ color: "var(--t-text-muted)" }}
               >
                 Installation
@@ -257,13 +257,9 @@ export default function ProjectDetailPage() {
               </button>
             </div>
 
-            <p className="text-[12px] mb-3 leading-relaxed" style={{ color: "var(--t-text-muted)" }}>
-              Paste this snippet before the closing <code className="font-mono px-1 py-0.5 rounded text-[11px]" style={{ backgroundColor: "var(--t-well-bg)" }}>&lt;/body&gt;</code> tag of your HTML:
-            </p>
-
             {project ? (
               <pre
-                className="rounded-xl p-3 font-mono text-[11px] leading-relaxed overflow-x-auto"
+                className="rounded-lg p-2.5 font-mono text-[10px] leading-relaxed overflow-x-auto"
                 style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text-secondary)" }}
               >
                 {snippet}
@@ -273,24 +269,20 @@ export default function ProjectDetailPage() {
             )}
           </div>
 
-          {/* Quick stats + Credits + OS */}
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+          {/* Stats row + Credits + OS — compact */}
+          <div className="rounded-xl p-3" style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}>
+            <div className="grid grid-cols-2 gap-2 mb-2">
               {[
                 { label: "Sessions", value: loading ? "—" : totalSessions.toLocaleString(), icon: Play, color: "var(--t-glow)" },
                 { label: "Events", value: loading ? "—" : totalEvents.toLocaleString(), icon: Code, color: "#f59e0b" },
               ].map((s) => (
-                <div
-                  key={s.label}
-                  className="rounded-xl p-4 flex items-center gap-3"
-                  style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
-                >
-                  <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: "var(--t-well-bg)" }}>
-                    <s.icon className="w-4 h-4" style={{ color: s.color }} />
+                <div key={s.label} className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0" style={{ backgroundColor: "var(--t-well-bg)" }}>
+                    <s.icon className="w-3.5 h-3.5" style={{ color: s.color }} />
                   </div>
                   <div>
-                    <p className="text-[18px] font-semibold" style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}>{s.value}</p>
-                    <p className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>{s.label}</p>
+                    <p className="text-[15px] font-semibold" style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}>{s.value}</p>
+                    <p className="text-[9px]" style={{ color: "var(--t-text-faint)" }}>{s.label}</p>
                   </div>
                 </div>
               ))}
@@ -298,34 +290,23 @@ export default function ProjectDetailPage() {
 
             {/* Credits bar */}
             {credits && (
-              <div className="rounded-xl p-4" style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <CreditCard className="w-3.5 h-3.5" style={{ color: "var(--t-glow)" }} />
-                    <span className="text-[11px] font-medium" style={{ color: "var(--t-text-muted)" }}>Credits</span>
-                  </div>
-                  <span className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>
-                    {(credits.credits - credits.remaining).toLocaleString()} / {credits.credits.toLocaleString()} used
+              <div className="pt-2" style={{ borderTop: "1px solid var(--t-separator)" }}>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-medium" style={{ color: "var(--t-text-muted)" }}>Credits</span>
+                  <span className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>
+                    {(credits.credits - credits.remaining).toLocaleString()} / {credits.credits.toLocaleString()}
                   </span>
                 </div>
-                <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: "var(--t-well-bg)" }}>
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{
-                      width: `${Math.min(100, ((credits.credits - credits.remaining) / credits.credits) * 100)}%`,
-                      background: credits.remaining > 0 ? "linear-gradient(90deg, var(--t-gradient-from), var(--t-gradient-to))" : "#e53e3e",
-                    }}
-                  />
+                <div className="h-1 rounded-full overflow-hidden" style={{ backgroundColor: "var(--t-well-bg)" }}>
+                  <div className="h-full rounded-full" style={{
+                    width: `${Math.min(100, ((credits.credits - credits.remaining) / credits.credits) * 100)}%`,
+                    background: credits.remaining > 0 ? "linear-gradient(90deg, var(--t-gradient-from), var(--t-gradient-to))" : "#e53e3e",
+                  }} />
                 </div>
-                {credits.remaining <= 0 && (
-                  <Link href="/upgrade" className="text-[10px] mt-1.5 inline-block no-underline" style={{ color: "var(--t-glow)" }}>
-                    Upgrade →
-                  </Link>
-                )}
               </div>
             )}
 
-            {/* OS breakdown from current sessions */}
+            {/* OS inline */}
             {sessions.length > 0 && (() => {
               const osCounts: Record<string, number> = {};
               sessions.forEach((s) => {
@@ -333,23 +314,17 @@ export default function ProjectDetailPage() {
                 const os = info.os !== "Unknown" ? info.os : "Other";
                 osCounts[os] = (osCounts[os] || 0) + 1;
               });
-              const sorted = Object.entries(osCounts).sort((a, b) => b[1] - a[1]);
+              const sorted = Object.entries(osCounts).sort((a, b) => b[1] - a[1]).slice(0, 4);
               const total = sessions.length;
               return (
-                <div className="rounded-xl p-4" style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}>
-                  <div className="flex items-center gap-2 mb-2.5">
-                    <Laptop className="w-3.5 h-3.5" style={{ color: "#22c55e" }} />
-                    <span className="text-[11px] font-medium" style={{ color: "var(--t-text-muted)" }}>Platforms</span>
-                  </div>
-                  <div className="flex gap-3 flex-wrap">
-                    {sorted.map(([os, count]) => (
-                      <div key={os} className="flex items-center gap-1.5">
-                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: os === "Windows" ? "#0ea5e9" : os === "macOS" ? "#a855f7" : os === "Linux" ? "#f59e0b" : os === "Android" ? "#22c55e" : os === "iOS" ? "#6366f1" : "var(--t-text-faint)" }} />
-                        <span className="text-[11px]" style={{ color: "var(--t-text)" }}>{os}</span>
-                        <span className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>{Math.round((count / total) * 100)}%</span>
-                      </div>
-                    ))}
-                  </div>
+                <div className="flex gap-2.5 flex-wrap pt-2 mt-2" style={{ borderTop: "1px solid var(--t-separator)" }}>
+                  {sorted.map(([os, count]) => (
+                    <div key={os} className="flex items-center gap-1">
+                      <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: os === "Windows" ? "#0ea5e9" : os === "macOS" ? "#a855f7" : os === "Android" ? "#22c55e" : os === "iOS" ? "#6366f1" : "var(--t-text-faint)" }} />
+                      <span className="text-[10px]" style={{ color: "var(--t-text)" }}>{os}</span>
+                      <span className="text-[9px]" style={{ color: "var(--t-text-faint)" }}>{Math.round((count / total) * 100)}%</span>
+                    </div>
+                  ))}
                 </div>
               );
             })()}
@@ -357,12 +332,12 @@ export default function ProjectDetailPage() {
 
           {/* Team */}
           <div
-            className="rounded-2xl p-5 flex-1"
+            className="rounded-xl p-4 flex-1 flex flex-col min-h-0"
             style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
           >
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-[12px] font-medium uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--t-text-muted)" }}>
-                <Users className="w-3.5 h-3.5" /> Team ({members.length})
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-[11px] font-medium uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--t-text-muted)" }}>
+                <Users className="w-3 h-3" /> Team ({members.length})
               </h3>
             </div>
 
