@@ -30,6 +30,9 @@ struct ProjectAnalyticsResponse {
     color_scheme_breakdown: Vec<NameCount>,
     peak_hours: Vec<HourCount>,
     top_pages: Vec<NameCount>,
+    day_of_week: Vec<NameCount>,
+    session_depth: Vec<NameCount>,
+    new_vs_returning: Vec<NameCount>,
     totals: Totals,
 }
 
@@ -67,6 +70,11 @@ struct Totals {
     avg_events_per_session: f64,
     bounce_rate: f64,
     unique_visitors: i64,
+    return_visitor_rate: f64,
+    avg_session_depth: f64,
+    error_rate: f64,
+    first_interaction_ms: i64,
+    avg_data_transfer_kb: f64,
 }
 
 async fn get_project_analytics(
@@ -95,6 +103,9 @@ async fn get_project_analytics(
         color_scheme_breakdown,
         peak_hours,
         top_pages,
+        day_of_week,
+        session_depth,
+        new_vs_returning,
         totals_row,
     ) = tokio::try_join!(
         // Sessions per day
@@ -251,24 +262,91 @@ async fn get_project_analytics(
                GROUP BY name ORDER BY count DESC LIMIT 15"#
         ).bind(project_id).bind(days).fetch_all(pool),
 
-        // Totals
-        sqlx::query_as::<_, (i64, i64, Option<i64>, f64, f64, i64)>(
+        // Day of week
+        sqlx::query_as::<_, NameCount>(
             r#"SELECT
-                COUNT(*) AS sessions,
-                COALESCE(SUM(total_events), 0) AS events,
-                AVG(EXTRACT(EPOCH FROM (COALESCE(end_time, start_time) - start_time)) * 1000)::bigint AS avg_duration_ms,
-                CASE WHEN COUNT(*) > 0 THEN COALESCE(SUM(total_events)::float / COUNT(*), 0) ELSE 0 END AS avg_events,
-                CASE WHEN COUNT(*) > 0
-                    THEN COUNT(*) FILTER (
-                        WHERE EXTRACT(EPOCH FROM (COALESCE(end_time, start_time) - start_time)) < 10
-                        AND total_events < 3
-                    )::float / COUNT(*)
-                    ELSE 0
-                END AS bounce_rate,
-                COUNT(DISTINCT visitor_id) AS unique_visitors
+                CASE EXTRACT(DOW FROM created_at)::int
+                    WHEN 0 THEN 'Sun' WHEN 1 THEN 'Mon' WHEN 2 THEN 'Tue'
+                    WHEN 3 THEN 'Wed' WHEN 4 THEN 'Thu' WHEN 5 THEN 'Fri' WHEN 6 THEN 'Sat'
+                END AS name,
+                COUNT(*) AS count
                FROM sessions
                WHERE project_id = $1 AND created_at >= CURRENT_DATE - ($2::int || ' days')::interval
-                 AND metadata->>'userAgent' IS NOT NULL"#
+                 AND metadata->>'userAgent' IS NOT NULL
+               GROUP BY EXTRACT(DOW FROM created_at)::int, name
+               ORDER BY EXTRACT(DOW FROM created_at)::int"#
+        ).bind(project_id).bind(days).fetch_all(pool),
+
+        // Session depth (pages per session bucketed)
+        sqlx::query_as::<_, NameCount>(
+            r#"SELECT
+                CASE
+                    WHEN total_events < 5 THEN '1-4 events'
+                    WHEN total_events < 20 THEN '5-19 events'
+                    WHEN total_events < 50 THEN '20-49 events'
+                    WHEN total_events < 100 THEN '50-99 events'
+                    ELSE '100+ events'
+                END AS name,
+                COUNT(*) AS count
+               FROM sessions
+               WHERE project_id = $1 AND created_at >= CURRENT_DATE - ($2::int || ' days')::interval
+                 AND metadata->>'userAgent' IS NOT NULL
+               GROUP BY name ORDER BY MIN(total_events)"#
+        ).bind(project_id).bind(days).fetch_all(pool),
+
+        // New vs returning visitors
+        sqlx::query_as::<_, NameCount>(
+            r#"WITH visitor_first AS (
+                SELECT visitor_id, MIN(created_at) AS first_seen
+                FROM sessions WHERE project_id = $1 AND metadata->>'userAgent' IS NOT NULL
+                GROUP BY visitor_id
+              )
+              SELECT
+                CASE
+                    WHEN vf.first_seen >= CURRENT_DATE - ($2::int || ' days')::interval THEN 'New'
+                    ELSE 'Returning'
+                END AS name,
+                COUNT(DISTINCT s.visitor_id) AS count
+              FROM sessions s
+              JOIN visitor_first vf ON vf.visitor_id = s.visitor_id
+              WHERE s.project_id = $1 AND s.created_at >= CURRENT_DATE - ($2::int || ' days')::interval
+                AND s.metadata->>'userAgent' IS NOT NULL
+              GROUP BY name"#
+        ).bind(project_id).bind(days).fetch_all(pool),
+
+        // Totals (extended)
+        sqlx::query_as::<_, (i64, i64, Option<i64>, f64, f64, i64, f64, f64)>(
+            r#"WITH base AS (
+                SELECT *, visitor_id,
+                    EXTRACT(EPOCH FROM (COALESCE(end_time, start_time) - start_time)) AS dur_s
+                FROM sessions
+                WHERE project_id = $1 AND created_at >= CURRENT_DATE - ($2::int || ' days')::interval
+                  AND metadata->>'userAgent' IS NOT NULL
+              ),
+              visitor_first AS (
+                SELECT visitor_id, MIN(created_at) AS first_seen
+                FROM sessions WHERE project_id = $1 AND metadata->>'userAgent' IS NOT NULL
+                GROUP BY visitor_id
+              )
+              SELECT
+                COUNT(*) AS sessions,
+                COALESCE(SUM(total_events), 0) AS events,
+                AVG(dur_s * 1000)::bigint AS avg_duration_ms,
+                CASE WHEN COUNT(*) > 0 THEN COALESCE(SUM(total_events)::float / COUNT(*), 0) ELSE 0 END AS avg_events,
+                CASE WHEN COUNT(*) > 0
+                    THEN COUNT(*) FILTER (WHERE dur_s < 10 AND total_events < 3)::float / COUNT(*)
+                    ELSE 0
+                END AS bounce_rate,
+                COUNT(DISTINCT b.visitor_id) AS unique_visitors,
+                CASE WHEN COUNT(DISTINCT b.visitor_id) > 0
+                    THEN COUNT(DISTINCT b.visitor_id) FILTER (
+                        WHERE vf.first_seen < CURRENT_DATE - ($2::int || ' days')::interval
+                    )::float / COUNT(DISTINCT b.visitor_id)
+                    ELSE 0
+                END AS return_visitor_rate,
+                CASE WHEN COUNT(*) > 0 THEN AVG(total_events::float) ELSE 0 END AS avg_depth
+              FROM base b
+              LEFT JOIN visitor_first vf ON vf.visitor_id = b.visitor_id"#
         ).bind(project_id).bind(days).fetch_one(pool),
     )?;
 
@@ -285,6 +363,9 @@ async fn get_project_analytics(
         color_scheme_breakdown,
         peak_hours,
         top_pages,
+        day_of_week,
+        session_depth,
+        new_vs_returning,
         totals: Totals {
             sessions: totals_row.0,
             events: totals_row.1,
@@ -292,6 +373,11 @@ async fn get_project_analytics(
             avg_events_per_session: totals_row.3,
             bounce_rate: totals_row.4,
             unique_visitors: totals_row.5,
+            return_visitor_rate: totals_row.6,
+            avg_session_depth: totals_row.7,
+            error_rate: 0.0,       // TODO: requires event-level analysis
+            first_interaction_ms: 0, // TODO: requires event-level analysis
+            avg_data_transfer_kb: 0.0, // TODO: requires network event analysis
         },
     }))
 }
