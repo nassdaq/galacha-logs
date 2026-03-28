@@ -24,6 +24,7 @@ import {
   Mail,
   CreditCard,
   Laptop,
+  BarChart3,
 } from "lucide-react";
 
 const PAGE_SIZE = 15;
@@ -214,16 +215,28 @@ export default function ProjectDetailPage() {
           <ArrowLeft className="w-3.5 h-3.5" />
           Back to Projects
         </Link>
-        <h1
-          className="text-[22px] font-semibold tracking-tight"
-          style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}
-        >
-          {loading ? (
-            <span className="inline-block h-6 w-40 rounded animate-pulse" style={{ backgroundColor: "var(--t-skeleton)" }} />
-          ) : (
-            project?.name || "Project"
-          )}
-        </h1>
+        <div className="flex items-center gap-3">
+          <h1
+            className="text-[22px] font-semibold tracking-tight"
+            style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}
+          >
+            {loading ? (
+              <span className="inline-block h-6 w-40 rounded animate-pulse" style={{ backgroundColor: "var(--t-skeleton)" }} />
+            ) : (
+              project?.name || "Project"
+            )}
+          </h1>
+          <Link
+            href={`/projects/${projectId}/analytics`}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium transition-colors no-underline"
+            style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text-muted)" }}
+            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = "var(--t-hover)"; e.currentTarget.style.color = "var(--t-glow)"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "var(--t-well-bg)"; e.currentTarget.style.color = "var(--t-text-muted)"; }}
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            Analytics
+          </Link>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1 min-h-0">
