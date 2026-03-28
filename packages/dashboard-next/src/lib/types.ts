@@ -79,6 +79,29 @@ export interface AdminStats {
   device_breakdown: Array<{ device_type: string; count: number }>;
 }
 
+export interface ProjectAnalytics {
+  sessions_per_day: Array<{ date: string; count: number }>;
+  device_breakdown: Array<{ name: string; count: number }>;
+  connection_breakdown: Array<{ name: string; count: number }>;
+  browser_breakdown: Array<{ name: string; count: number }>;
+  os_breakdown: Array<{ name: string; count: number }>;
+  geo_breakdown: Array<{ country: string; country_code: string | null; city: string | null; count: number }>;
+  screen_breakdown: Array<{ name: string; count: number }>;
+  referrer_breakdown: Array<{ name: string; count: number }>;
+  language_breakdown: Array<{ name: string; count: number }>;
+  color_scheme_breakdown: Array<{ name: string; count: number }>;
+  peak_hours: Array<{ hour: number; count: number }>;
+  top_pages: Array<{ name: string; count: number }>;
+  totals: {
+    sessions: number;
+    events: number;
+    avg_duration_ms: number;
+    avg_events_per_session: number;
+    bounce_rate: number;
+    unique_visitors: number;
+  };
+}
+
 /** Discriminate rrweb events (numeric type) from custom events (string type) */
 export function isRrwebEvent(e: unknown): boolean {
   return typeof e === "object" && e !== null && typeof (e as Record<string, unknown>).type === "number";

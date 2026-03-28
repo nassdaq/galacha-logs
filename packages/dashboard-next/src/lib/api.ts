@@ -7,6 +7,7 @@ import type {
   SessionDetail,
   CreditsResponse,
   AdminStats,
+  ProjectAnalytics,
 } from "./types";
 
 const API_BASE =
@@ -79,6 +80,11 @@ class ApiClient {
   // GitHub search
   async searchGithubUsers(q: string): Promise<{ login: string; avatar_url: string; html_url: string }[]> {
     return this.request(`/github/search?q=${encodeURIComponent(q)}`);
+  }
+
+  // Project analytics
+  async getProjectAnalytics(projectId: string, days = 30): Promise<ProjectAnalytics> {
+    return this.request<ProjectAnalytics>(`/projects/${projectId}/analytics?days=${days}`);
   }
 
   // Delete session
