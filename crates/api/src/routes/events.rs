@@ -202,7 +202,10 @@ async fn collect_events(
         }
     }
     if let Some(ref uid) = batch.user_identifier {
-        let _ = session::set_user_identifier(&state.pool, sess_id, uid).await;
+        tracing::info!(session_id = %sess_id, identifier = %uid, "Setting user identifier");
+        if let Err(e) = session::set_user_identifier(&state.pool, sess_id, uid).await {
+            tracing::error!(session_id = %sess_id, error = ?e, "Failed to set user identifier");
+        }
     }
 
     // ── Extract session metrics from events ──
