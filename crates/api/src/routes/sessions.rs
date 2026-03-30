@@ -61,7 +61,7 @@ async fn list_sessions(
 
     // Get total events for this project
     let total_events: (i64,) = sqlx::query_as(
-        "SELECT COALESCE(SUM(total_events), 0) FROM sessions WHERE project_id = $1"
+        "SELECT COALESCE(SUM(total_events)::bigint, 0) FROM sessions WHERE project_id = $1"
     )
     .bind(query.project_id)
     .fetch_one(&state.pool)
