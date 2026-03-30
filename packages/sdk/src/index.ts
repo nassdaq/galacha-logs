@@ -38,7 +38,10 @@ let teardowns: TeardownFn[] = [];
  */
 export function init(config: GalachaConfig): void {
   if (isInitialized) {
-    console.warn('[Galacha] Already initialized. Call stop() before re-initializing.');
+    // Already running — just update identifier/traits if provided
+    if (config.identifier && session) {
+      identify(config.identifier, config.traits);
+    }
     return;
   }
 

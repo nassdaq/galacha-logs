@@ -51,6 +51,15 @@ async fn collect_events(
         body.to_vec()
     };
 
+    // Temporary: log raw batch keys to debug identifier issue
+    if let Ok(raw) = serde_json::from_slice::<serde_json::Value>(&json_bytes) {
+        let keys: Vec<&str> = raw.as_object().map(|o| o.keys().map(|k| k.as_str()).collect()).unwrap_or_default();
+        if keys.iter().any(|k| k.contains("identifier") || k.contains("trait")) {
+            tracing::info!("BATCH HAS IDENTIFIER — keys: {:?}, user_identifier: {:?}, user_traits: {:?}",
+                keys, raw.get("user_identifier"), raw.get("user_traits"));
+        }
+    }
+
     let batch: EventBatch = serde_json::from_slice(&json_bytes)
         .map_err(|e| AppError::BadRequest(format!("Invalid JSON: {}", e)))?;
     let project = api_key_project.project;
