@@ -330,7 +330,7 @@ async fn get_project_analytics(
               )
               SELECT
                 COUNT(*) AS sessions,
-                COALESCE(SUM(b.total_events), 0) AS events,
+                COALESCE(SUM(b.total_events)::bigint, 0) AS events,
                 AVG(dur_s * 1000)::bigint AS avg_duration_ms,
                 CASE WHEN COUNT(*) > 0 THEN COALESCE(SUM(b.total_events)::float / COUNT(*), 0) ELSE 0 END AS avg_events,
                 CASE WHEN COUNT(*) > 0

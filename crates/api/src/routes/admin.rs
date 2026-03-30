@@ -139,7 +139,7 @@ async fn get_admin_stats(
         r#"
         SELECT
             COUNT(*) AS total,
-            COALESCE(SUM(total_events), 0) AS total_events,
+            COALESCE(SUM(total_events)::bigint, 0) AS total_events,
             COUNT(*) FILTER (WHERE created_at >= CURRENT_DATE) AS today,
             COUNT(*) FILTER (WHERE created_at >= date_trunc('week', CURRENT_DATE)) AS this_week,
             COUNT(*) FILTER (WHERE created_at >= date_trunc('month', CURRENT_DATE)) AS this_month
@@ -149,13 +149,13 @@ async fn get_admin_stats(
     .fetch_one(&state.pool)
     .await?;
 
-    // Storage stats
+    // Storage stats (from sessions table directly)
     let storage_stats = sqlx::query_as::<_, (i64, i64)>(
         r#"
         SELECT
-            COUNT(*) AS total_segments,
-            COALESCE(SUM(compressed_size), 0) AS total_compressed_bytes
-        FROM session_segments
+            COUNT(*) AS total_sessions,
+            COALESCE(SUM(storage_bytes)::bigint, 0) AS total_bytes
+        FROM sessions
         "#,
     )
     .fetch_one(&state.pool)
@@ -180,7 +180,7 @@ async fn get_admin_stats(
             p.name,
             u.email,
             COUNT(s.id) AS session_count,
-            COALESCE(SUM(s.total_events), 0) AS event_count
+            COALESCE(SUM(s.total_events)::bigint, 0) AS event_count
         FROM projects p
         JOIN users u ON u.id = p.user_id
         LEFT JOIN sessions s ON s.project_id = p.id
