@@ -16,7 +16,7 @@ async fn platform_stats(
     let row = sqlx::query_as::<_, (i64, i64, i64)>(
         "SELECT
             (SELECT COUNT(*) FROM sessions) AS total_sessions,
-            (SELECT COALESCE(SUM(event_count), 0) FROM sessions) AS total_events,
+            (SELECT COALESCE(SUM(event_count)::bigint, 0) FROM sessions) AS total_events,
             (SELECT COUNT(*) FROM users) AS total_users"
     )
     .fetch_one(&state.pool)

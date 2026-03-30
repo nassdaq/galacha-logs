@@ -269,8 +269,11 @@ async fn collect_events(
             return;
         }
 
-        // Update session event count
+        // Update session event count + storage size
         let _ = session::update_events(&pool, sess_id, event_count, now).await;
+        let _ = sqlx::query(
+            "UPDATE sessions SET storage_bytes = $1 WHERE id = $2"
+        ).bind(final_data.len() as i64).bind(sess_id).execute(&pool).await;
 
         // Update session metrics
         if error_count > 0 {
