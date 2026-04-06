@@ -33,4 +33,14 @@ impl RateLimiter {
         timestamps.push(now);
         true
     }
+
+    /// Evict keys with no recent activity to prevent unbounded memory growth.
+    pub fn evict_stale(&self) {
+        let now = Instant::now();
+        let window = self.window_secs;
+        self.requests.retain(|_, timestamps| {
+            timestamps.retain(|t| now.duration_since(*t).as_secs() < window);
+            !timestamps.is_empty()
+        });
+    }
 }
