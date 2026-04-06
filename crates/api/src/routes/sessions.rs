@@ -100,27 +100,77 @@ async fn get_session_events(
     let sess = session::get_by_id(&state.pool, session_id).await?;
     project::find_by_id(&state.pool, sess.project_id, auth.user_id).await?;
 
-    // Try new single-file path first, fall back to legacy segment 0
-    let storage_path = format!("{}/{}/events.json.gz", sess.project_id, sess.id);
-    let compressed = match state.storage.read_segment(&storage_path).await {
-        Ok(data) => data,
-        Err(_) => {
-            // Legacy fallback: try segment 0
-            let legacy_path = format!("{}/{}/0.json.gz", sess.project_id, sess.id);
-            state.storage.read_segment(&legacy_path).await?
+    let session_dir = format!("{}/{}", sess.project_id, sess.id);
+
+    // Try chunked storage first (new format)
+    let chunks = match state.storage.read_all_chunks(&session_dir).await {
+        Ok(c) if !c.is_empty() => c,
+        _ => {
+            // Legacy fallback: single events.json.gz file
+            let storage_path = format!("{}/{}/events.json.gz", sess.project_id, sess.id);
+            match state.storage.read_segment(&storage_path).await {
+                Ok(data) => vec![data],
+                Err(_) => {
+                    let legacy_path = format!("{}/{}/0.json.gz", sess.project_id, sess.id);
+                    vec![state.storage.read_segment(&legacy_path).await?]
+                }
+            }
         }
     };
 
-    let mut decoder = GzDecoder::new(&compressed[..]);
-    let mut decompressed = Vec::new();
-    decoder
-        .read_to_end(&mut decompressed)
-        .map_err(|e| AppError::Internal(format!("Decompression failed: {}", e)))?;
+    // Merge all chunks into a single JSON array
+    let mut all_events: Vec<serde_json::Value> = Vec::new();
+    for (idx, chunk) in chunks.iter().enumerate() {
+        // Skip empty chunks
+        if chunk.is_empty() {
+            tracing::warn!(session_id = %session_id, chunk_idx = idx, "Skipping empty chunk");
+            continue;
+        }
+
+        // Try gzip decompression
+        let decompressed = {
+            let mut decoder = GzDecoder::new(&chunk[..]);
+            let mut buf = Vec::new();
+            match decoder.read_to_end(&mut buf) {
+                Ok(_) => buf,
+                Err(e) => {
+                    tracing::warn!(
+                        session_id = %session_id,
+                        chunk_idx = idx,
+                        chunk_len = chunk.len(),
+                        error = %e,
+                        "Failed to decompress chunk, trying as raw JSON"
+                    );
+                    // Maybe it's not gzipped - try raw
+                    chunk.clone()
+                }
+            }
+        };
+
+        match serde_json::from_slice::<Vec<serde_json::Value>>(&decompressed) {
+            Ok(events) => all_events.extend(events),
+            Err(_) => {
+                // Try as single event (legacy)
+                if let Ok(event) = serde_json::from_slice::<serde_json::Value>(&decompressed) {
+                    all_events.push(event);
+                } else {
+                    tracing::warn!(
+                        session_id = %session_id,
+                        chunk_idx = idx,
+                        "Chunk is not valid JSON, skipping"
+                    );
+                }
+            }
+        }
+    }
+
+    let output = serde_json::to_vec(&all_events)
+        .map_err(|e| AppError::Internal(format!("Serialization failed: {}", e)))?;
 
     Ok((
         StatusCode::OK,
         [(header::CONTENT_TYPE, "application/json")],
-        decompressed,
+        output,
     ))
 }
 
@@ -133,15 +183,10 @@ async fn delete_session(
     let sess = session::get_by_id(&state.pool, session_id).await?;
     project::find_by_id(&state.pool, sess.project_id, auth.user_id).await?;
 
-    // Delete storage files
+    // Delete session storage directory (chunks + legacy files)
     use crate::storage::StorageBackend;
-    let path = format!("{}/{}/events.json.gz", sess.project_id, sess.id);
-    let _ = state.storage.delete_segment(&path).await;
-    // Legacy segments
-    for i in 0..20 {
-        let legacy = format!("{}/{}/{}.json.gz", sess.project_id, sess.id, i);
-        let _ = state.storage.delete_segment(&legacy).await;
-    }
+    let session_dir = format!("{}/{}", sess.project_id, sess.id);
+    let _ = state.storage.delete_dir(&session_dir).await;
 
     // Delete from DB
     sqlx::query("DELETE FROM session_segments WHERE session_id = $1")

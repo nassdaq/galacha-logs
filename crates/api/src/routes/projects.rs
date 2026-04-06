@@ -25,7 +25,7 @@ async fn create_project(
         return Err(AppError::BadRequest("Project name is required".to_string()));
     }
 
-    let new_project = project::create_project(&state.pool, auth.user_id, &body.name).await?;
+    let new_project = project::create_project(&state.pool, auth.user_id, &body.name, &body.platform).await?;
 
     Ok(Json(ProjectResponse {
         project: new_project,

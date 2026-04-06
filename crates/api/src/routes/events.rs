@@ -89,12 +89,12 @@ async fn collect_events(
         credit::check_and_increment(&state.pool, project.user_id).await?;
     }
 
-    // ── Storage path — one file per session (no segments) ──
-    let storage_path = format!("{}/{}/events.json.gz", project.id, sess.id);
+    // ── Storage path — chunked append per session ──
+    let session_dir = format!("{}/{}", project.id, sess.id);
     let event_count = batch.events.len() as i32;
     let accepted = batch.events.len();
 
-    // Serialize events for storage (CPU-bound, fast)
+    // Serialize this batch's events (CPU-bound, fast)
     let events_json = serde_json::to_vec(&batch.events)
         .map_err(|e| AppError::Internal(format!("Failed to serialize events: {}", e)))?;
     let compressed = compress_gzip(&events_json)?;
@@ -253,39 +253,21 @@ async fn collect_events(
     let pool = state.pool.clone();
     let storage = state.storage.clone();
 
+    let session_dir_bg = session_dir.clone();
     tokio::spawn(async move {
-        // ── Storage: merge events into single session file ──
-        let existing_data = storage.read_segment(&storage_path).await.ok();
-        let final_data = if let Some(existing) = existing_data {
-            match decompress_gzip(&existing) {
-                Ok(decompressed) => {
-                    match serde_json::from_slice::<Vec<serde_json::Value>>(&decompressed) {
-                        Ok(mut existing_events) => {
-                            existing_events.extend(batch.events);
-                            match serde_json::to_vec(&existing_events) {
-                                Ok(merged) => compress_gzip(&merged).unwrap_or(compressed),
-                                Err(_) => compressed,
-                            }
-                        }
-                        Err(_) => compressed,
-                    }
-                }
-                Err(_) => compressed,
-            }
-        } else {
-            compressed
-        };
-
-        if let Err(e) = storage.store_segment(&storage_path, &final_data).await {
-            tracing::error!("Failed to store events: {:?}", e);
+        // ── Storage: append chunk (O(batch_size), no read-modify-write) ──
+        let chunk_size = compressed.len() as i64;
+        if let Err(e) = storage.append_chunk(&session_dir_bg, &compressed).await {
+            tracing::error!("Failed to store event chunk: {:?}", e);
             return;
         }
 
-        // Update session event count + storage size
+        // Update session event count
         let _ = session::update_events(&pool, sess_id, event_count, now).await;
+        // Increment storage bytes (not overwrite)
         let _ = sqlx::query(
-            "UPDATE sessions SET storage_bytes = $1 WHERE id = $2"
-        ).bind(final_data.len() as i64).bind(sess_id).execute(&pool).await;
+            "UPDATE sessions SET storage_bytes = COALESCE(storage_bytes, 0) + $1 WHERE id = $2"
+        ).bind(chunk_size).bind(sess_id).execute(&pool).await;
 
         // Update session metrics
         if error_count > 0 {
