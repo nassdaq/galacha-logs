@@ -3,6 +3,7 @@ import type {
   AuthResponse,
   Project,
   ProjectMember,
+  ProjectPlatform,
   SessionsResponse,
   SessionDetail,
   CreditsResponse,
@@ -70,10 +71,10 @@ class ApiClient {
     return this.request<{ projects: Project[] }>("/projects");
   }
 
-  async createProject(name: string): Promise<{ project: Project }> {
+  async createProject(name: string, platform: ProjectPlatform = 'web'): Promise<{ project: Project }> {
     return this.request<{ project: Project }>("/projects", {
       method: "POST",
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, platform }),
     });
   }
 

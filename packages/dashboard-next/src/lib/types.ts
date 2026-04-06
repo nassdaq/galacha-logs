@@ -9,12 +9,15 @@ export interface AuthResponse {
   email: string;
 }
 
+export type ProjectPlatform = 'web' | 'react-native' | 'flutter' | 'swift' | 'kotlin';
+
 export interface Project {
   id: string;
   name: string;
   api_key: string;
   created_at: string;
   user_id: string;
+  platform?: ProjectPlatform;
 }
 
 export interface Session {
