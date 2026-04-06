@@ -57,46 +57,50 @@ TARGET="${1:-all}"
 # BACKEND
 # ============================================================
 deploy_backend() {
-  step "Backend: Build"
+  step "Backend: Build on Server"
 
-  # Ensure OrbStack Linux VM exists
-  if ! orbctl list 2>/dev/null | grep -q "$VM_NAME"; then
-    log "Creating OrbStack amd64 Debian VM '$VM_NAME'..."
-    orbctl create -a amd64 debian "$VM_NAME"
+  # Sync source code to server
+  log "Syncing source code to server..."
+  rsync -avz --delete \
+    --exclude 'target' \
+    --exclude '.git' \
+    --exclude 'node_modules' \
+    --exclude 'packages/*/dist' \
+    -e "ssh -i $SSH_KEY -o StrictHostKeyChecking=accept-new" \
+    "$PROJECT_DIR/" "$SSH_USER@$SERVER:/opt/galacha-build/"
 
-    log "Installing build dependencies..."
-    orbctl run -m "$VM_NAME" -u root bash -c 'apt-get update && apt-get install -y build-essential pkg-config libssl-dev curl'
+  # Build on server
+  log "Building release binary on server..."
+  $SSH_CMD bash -s << 'BUILDEOF'
+set -e
+cd /opt/galacha-build
 
-    log "Installing Rust toolchain..."
-    orbctl run -m "$VM_NAME" bash -c 'curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y'
-  fi
+# Install Rust if not present
+if ! command -v cargo &>/dev/null; then
+  echo "[DEPLOY] Installing Rust..."
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+fi
+source $HOME/.cargo/env
 
-  log "Building release binary inside Linux VM..."
-  orbctl run -m "$VM_NAME" -p bash -c "
-    source \$HOME/.cargo/env
-    cd '$PROJECT_DIR'
-    cargo build --release -p galacha-api
-  "
+# Install build deps if needed
+if ! command -v pkg-config &>/dev/null; then
+  apt-get update && apt-get install -y build-essential pkg-config libssl-dev
+fi
 
-  BINARY_PATH="target/release/$BINARY_NAME"
-  [ -f "$BINARY_PATH" ] || fail "Binary not found at $BINARY_PATH"
+cargo build --release -p galacha-api
+BUILDEOF
 
-  FILE_TYPE=$(file "$BINARY_PATH")
-  echo "$FILE_TYPE" | grep -q "ELF.*x86-64" || fail "Binary is not Linux x86_64 ELF: $FILE_TYPE"
-  log "Binary size: $(du -h "$BINARY_PATH" | cut -f1)"
+  step "Backend: Deploy"
 
-  step "Backend: Upload"
-
-  $SSH_CMD "mkdir -p $REMOTE_API/storage $REMOTE_API/migrations"
-
-  $SCP_CMD "$BINARY_PATH" "$SSH_USER@$SERVER:$REMOTE_API/$BINARY_NAME.new"
-  $SCP_CMD .env "$SSH_USER@$SERVER:$REMOTE_API/.env"
-  $SCP_CMD migrations/*.sql "$SSH_USER@$SERVER:$REMOTE_API/migrations/"
-
-  #if [ -f "GeoLite2-City.mmdb" ]; then
-  #  log "Uploading GeoIP database..."
-  #  $SCP_CMD GeoLite2-City.mmdb "$SSH_USER@$SERVER:$REMOTE_API/GeoLite2-City.mmdb"
-  #fi
+  # Copy binary and config from build dir to deploy dir
+  $SSH_CMD bash -s << 'DEPLOYEOF'
+set -e
+mkdir -p /opt/galacha-api/storage /opt/galacha-api/migrations
+cp /opt/galacha-build/target/release/galacha-api /opt/galacha-api/galacha-api.new
+cp /opt/galacha-build/.env /opt/galacha-api/.env
+cp /opt/galacha-build/migrations/*.sql /opt/galacha-api/migrations/
+echo "[DEPLOY] Binary size: $(du -h /opt/galacha-api/galacha-api.new | cut -f1)"
+DEPLOYEOF
 
   step "Backend: Configure & Restart"
 
