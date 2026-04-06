@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { getUser } from "@/lib/auth";
-import type { Project, ProjectMember, Session, SessionsResponse } from "@/lib/types";
+import type { Project, ProjectMember, ProjectPlatform, Session, SessionsResponse } from "@/lib/types";
 import { parseUserAgent, formatScreen } from "@/lib/device";
 import { timezoneToCountry } from "@/lib/geo";
 import {
@@ -54,6 +54,82 @@ function DeviceIcon({ device }: { device: string }) {
   if (device === "Mobile") return <Smartphone className="w-3.5 h-3.5" style={style} />;
   if (device === "Tablet") return <Tablet className="w-3.5 h-3.5" style={style} />;
   return <Monitor className="w-3.5 h-3.5" style={style} />;
+}
+
+function getSDKSnippet(apiKey: string, platform: ProjectPlatform = 'web'): { snippet: string; label: string } {
+  switch (platform) {
+    case 'react-native':
+      return {
+        label: 'React Native',
+        snippet: `// Install: npm install @galacha/react-native
+import Galacha from '@galacha/react-native';
+
+await Galacha.init({
+  projectKey: '${apiKey}',
+  // identifier: 'user@email.com',
+  // traits: { plan: 'pro' },
+});`
+      };
+    case 'flutter':
+      return {
+        label: 'Flutter',
+        snippet: `// Add to pubspec.yaml: galacha: ^0.1.0
+import 'package:galacha/galacha.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Galacha.init(GalachaConfig(
+    projectKey: '${apiKey}',
+    // identifier: 'user@email.com',
+  ));
+  runApp(MyApp());
+}`
+      };
+    case 'swift':
+      return {
+        label: 'Swift',
+        snippet: `// Add via SPM:
+// .package(url: "https://github.com/galacha/sdk-swift", from: "0.1.0")
+
+import Galacha
+
+// In AppDelegate or @main App:
+Galacha.initialize(config: GalachaConfig(
+    projectKey: "${apiKey}"
+    // identifier: "user@email.com",
+    // traits: ["plan": "pro"]
+))`
+      };
+    case 'kotlin':
+      return {
+        label: 'Kotlin/Android',
+        snippet: `// Add to build.gradle:
+// implementation("com.galacha:sdk:0.1.0")
+
+import com.galacha.sdk.Galacha
+import com.galacha.sdk.GalachaConfig
+
+// In Application.onCreate():
+Galacha.initialize(this, GalachaConfig(
+    projectKey = "${apiKey}"
+    // identifier = "user@email.com",
+    // traits = mapOf("plan" to "pro")
+))`
+      };
+    case 'web':
+    default:
+      return {
+        label: 'Web',
+        snippet: `<script src="https://sdk.galacha.me/sdk/latest/galacha.umd.js"></script>
+<script>
+  Galacha.init({
+    projectKey: '${apiKey}',
+    // identifier: 'user@email.com',  // optional
+    // traits: { plan: 'pro' },        // optional
+  });
+</script>`
+      };
+  }
 }
 
 function getLocation(meta: Record<string, unknown>): string | null {
@@ -186,16 +262,8 @@ export default function ProjectDetailPage() {
   const hasPrev = page > 1;
   const hasNext = page < totalPages;
 
-  const snippet = project
-    ? `<script src="https://sdk.galacha.me/sdk/latest/galacha.umd.js"></script>
-<script>
-  Galacha.init({
-    projectKey: '${project.api_key}',
-    // identifier: 'user@email.com',  // optional
-    // traits: { plan: 'pro' },        // optional
-  });
-</script>`
-    : "";
+  const sdkInfo = project ? getSDKSnippet(project.api_key, project.platform) : { snippet: '', label: 'Web' };
+  const snippet = sdkInfo.snippet;
 
   const handleCopySnippet = async () => {
     try {
@@ -241,10 +309,13 @@ export default function ProjectDetailPage() {
           >
             <div className="flex items-center justify-between mb-2">
               <h3
-                className="text-[11px] font-medium uppercase tracking-wider"
+                className="text-[11px] font-medium uppercase tracking-wider flex items-center gap-2"
                 style={{ color: "var(--t-text-muted)" }}
               >
                 Installation
+                <span className="text-[9px] px-1.5 py-0.5 rounded font-medium" style={{ color: "var(--t-badge-text)", backgroundColor: "var(--t-badge-bg)" }}>
+                  {sdkInfo.label}
+                </span>
               </h3>
               <button
                 onClick={handleCopySnippet}
