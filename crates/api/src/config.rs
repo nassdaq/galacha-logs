@@ -14,6 +14,11 @@ pub struct Config {
     pub admin_user_id: String,
     pub snippe_api_key: String,
     pub snippe_webhook_secret: String,
+    // Cloudflare R2 (optional — if set, uses R2 instead of local storage)
+    pub r2_account_id: Option<String>,
+    pub r2_access_key_id: Option<String>,
+    pub r2_secret_access_key: Option<String>,
+    pub r2_bucket: Option<String>,
 }
 
 impl Config {
@@ -44,6 +49,18 @@ impl Config {
             admin_user_id: env::var("ADMIN_USER_ID").unwrap_or_default(),
             snippe_api_key: env::var("SNIPPE_API_KEY").unwrap_or_default(),
             snippe_webhook_secret: env::var("SNIPPE_WEBHOOK_SECRET").unwrap_or_default(),
+            r2_account_id: env::var("R2_ACCOUNT_ID").ok(),
+            r2_access_key_id: env::var("R2_ACCESS_KEY_ID").ok(),
+            r2_secret_access_key: env::var("R2_SECRET_ACCESS_KEY").ok(),
+            r2_bucket: env::var("R2_BUCKET").ok(),
         }
+    }
+
+    /// Returns true if R2 storage is configured.
+    pub fn use_r2(&self) -> bool {
+        self.r2_account_id.is_some()
+            && self.r2_access_key_id.is_some()
+            && self.r2_secret_access_key.is_some()
+            && self.r2_bucket.is_some()
     }
 }

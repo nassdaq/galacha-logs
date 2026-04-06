@@ -18,19 +18,19 @@ mod storage;
 use config::Config;
 use geoip::GeoIpLookup;
 use middleware::rate_limit::RateLimiter;
-use storage::fs::LocalStorage;
+use storage::Storage;
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: sqlx::PgPool,
     pub config: Config,
-    pub storage: Arc<LocalStorage>,
+    pub storage: Arc<Storage>,
     pub rate_limiter: RateLimiter,
     pub geoip: Arc<GeoIpLookup>,
 }
 
 /// Delete sessions older than 5 min that have no userAgent in metadata (zombies).
-async fn cleanup_zombie_sessions(pool: &sqlx::PgPool, storage: &Arc<LocalStorage>) -> Result<usize, Box<dyn std::error::Error + Send + Sync>> {
+async fn cleanup_zombie_sessions(pool: &sqlx::PgPool, storage: &Arc<Storage>) -> Result<usize, Box<dyn std::error::Error + Send + Sync>> {
     use storage::StorageBackend;
 
     let rows: Vec<(uuid::Uuid, uuid::Uuid)> = sqlx::query_as(
@@ -45,15 +45,10 @@ async fn cleanup_zombie_sessions(pool: &sqlx::PgPool, storage: &Arc<LocalStorage
 
     let ids: Vec<uuid::Uuid> = rows.iter().map(|r| r.0).collect();
 
-    // Delete storage files
+    // Delete session storage directories
     for (sid, pid) in &rows {
-        let path = format!("{}/{}/events.json.gz", pid, sid);
-        let _ = storage.delete_segment(&path).await;
-        // Also try legacy segment paths
-        for i in 0..10 {
-            let legacy = format!("{}/{}/{}.json.gz", pid, sid, i);
-            let _ = storage.delete_segment(&legacy).await;
-        }
+        let session_dir = format!("{}/{}", pid, sid);
+        let _ = storage.delete_dir(&session_dir).await;
     }
 
     // Delete from DB
@@ -80,7 +75,7 @@ async fn main() {
     let config = Config::from_env();
 
     let pool = PgPoolOptions::new()
-        .max_connections(10)
+        .max_connections(3) // 1GB server — keep pool small
         .connect_with(
             config.database_url.parse::<sqlx::postgres::PgConnectOptions>()
                 .expect("Invalid DATABASE_URL")
@@ -99,7 +94,20 @@ async fn main() {
 
     tracing::info!("Migrations complete");
 
-    let storage = Arc::new(LocalStorage::new(&config.storage_path));
+    // Storage: use R2 if configured, otherwise local filesystem
+    let storage = if config.use_r2() {
+        tracing::info!("Using Cloudflare R2 storage (bucket: {})", config.r2_bucket.as_ref().unwrap());
+        Arc::new(Storage::r2(
+            config.r2_account_id.as_ref().unwrap(),
+            config.r2_access_key_id.as_ref().unwrap(),
+            config.r2_secret_access_key.as_ref().unwrap(),
+            config.r2_bucket.as_ref().unwrap(),
+        ).await.expect("Failed to initialize R2 storage"))
+    } else {
+        tracing::info!("Using local filesystem storage (path: {})", config.storage_path);
+        Arc::new(Storage::local(&config.storage_path))
+    };
+
     let rate_limiter = RateLimiter::new(1000, 60); // 1000 requests per 60 seconds per API key
     let geoip = Arc::new(GeoIpLookup::new(&config.geoip_db_path));
 
@@ -122,13 +130,15 @@ async fn main() {
         geoip,
     };
 
-    // Background: clean zombie sessions (no metadata after 5 min) every 10 min
+    // Background: clean zombie sessions every 10 min + evict stale rate limiter keys
     {
         let pool = state.pool.clone();
         let storage = state.storage.clone();
+        let rl = state.rate_limiter.clone();
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(tokio::time::Duration::from_secs(600)).await;
+                rl.evict_stale();
                 match cleanup_zombie_sessions(&pool, &storage).await {
                     Ok(n) if n > 0 => tracing::info!("Cleaned up {} zombie sessions", n),
                     Err(e) => tracing::error!("Zombie cleanup failed: {:?}", e),
