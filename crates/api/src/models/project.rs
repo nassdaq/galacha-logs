@@ -12,19 +12,35 @@ pub struct Project {
     pub name: String,
     pub api_key: String,
     pub created_at: DateTime<Utc>,
+    pub platform: String,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct CreateProjectRequest {
     pub name: String,
+    #[serde(default = "default_platform")]
+    pub platform: String,
 }
 
-pub async fn create_project(pool: &PgPool, user_id: Uuid, name: &str) -> Result<Project, AppError> {
+fn default_platform() -> String {
+    "web".to_string()
+}
+
+pub async fn create_project(pool: &PgPool, user_id: Uuid, name: &str, platform: &str) -> Result<Project, AppError> {
+    // Validate platform
+    let valid_platforms = ["web", "react-native", "flutter", "swift", "kotlin"];
+    let platform = if valid_platforms.contains(&platform) {
+        platform
+    } else {
+        "web"
+    };
+
     let project = sqlx::query_as::<_, Project>(
-        "INSERT INTO projects (user_id, name) VALUES ($1, $2) RETURNING *"
+        "INSERT INTO projects (user_id, name, platform) VALUES ($1, $2, $3) RETURNING *"
     )
     .bind(user_id)
     .bind(name)
+    .bind(platform)
     .fetch_one(pool)
     .await?;
 
