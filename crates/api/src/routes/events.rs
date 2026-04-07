@@ -218,9 +218,10 @@ async fn collect_events(
     }
 
     // ── Extract session metrics from events ──
-    let error_count = batch.events.iter().filter(|e| {
+    let js_errors: Vec<_> = batch.events.iter().filter(|e| {
         e.get("type").and_then(|v| v.as_str()) == Some("js_error")
-    }).count() as i32;
+    }).collect();
+    let error_count = js_errors.len() as i32;
 
     let has_interaction = batch.events.iter().any(|e| {
         matches!(
@@ -252,6 +253,10 @@ async fn collect_events(
 
     let pool = state.pool.clone();
     let storage = state.storage.clone();
+    let project_id = project.id;
+
+    // Clone error data for background task
+    let js_errors: Vec<serde_json::Value> = js_errors.into_iter().cloned().collect();
 
     let session_dir_bg = session_dir.clone();
     tokio::spawn(async move {
@@ -269,11 +274,37 @@ async fn collect_events(
             "UPDATE sessions SET storage_bytes = COALESCE(storage_bytes, 0) + $1 WHERE id = $2"
         ).bind(chunk_size).bind(sess_id).execute(&pool).await;
 
-        // Update session metrics
+        // Update session metrics and store errors
         if error_count > 0 {
             let _ = sqlx::query(
                 "UPDATE sessions SET error_count = error_count + $1 WHERE id = $2"
             ).bind(error_count).bind(sess_id).execute(&pool).await;
+
+            // Store individual errors for querying
+            for error in &js_errors {
+                let message = error.get("message").and_then(|v| v.as_str()).unwrap_or("Unknown error");
+                let source = error.get("source").and_then(|v| v.as_str());
+                let lineno = error.get("lineno").and_then(|v| v.as_i64()).map(|v| v as i32);
+                let colno = error.get("colno").and_then(|v| v.as_i64()).map(|v| v as i32);
+                let stack = error.get("stack").and_then(|v| v.as_str());
+                let ts = error.get("timestamp").and_then(|v| v.as_i64())
+                    .and_then(chrono::DateTime::from_timestamp_millis)
+                    .unwrap_or(now);
+
+                let _ = sqlx::query(
+                    "INSERT INTO errors (project_id, session_id, message, source, lineno, colno, stack, timestamp)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)"
+                )
+                .bind(project_id)
+                .bind(sess_id)
+                .bind(message)
+                .bind(source)
+                .bind(lineno)
+                .bind(colno)
+                .bind(stack)
+                .bind(ts)
+                .execute(&pool).await;
+            }
         }
         if let Some(ts) = first_interaction_ts {
             // Only set if not already set (first interaction)
