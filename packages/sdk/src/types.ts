@@ -62,6 +62,10 @@ export enum CustomEventType {
   Identify = 'identify',
   ConsoleLog = 'console_log',
   SessionMeta = 'session_meta',
+  ScrollDepth = 'scroll_depth',
+  Performance = 'performance',
+  PageView = 'page_view',
+  RageClick = 'rage_click',
 }
 
 export interface BaseCustomEvent {
@@ -136,6 +140,40 @@ export interface SessionMetaEvent extends BaseCustomEvent {
   connectionType: string;
 }
 
+export interface ScrollDepthEvent extends BaseCustomEvent {
+  type: CustomEventType.ScrollDepth;
+  depth: 25 | 50 | 75 | 100;
+  url: string;
+  scrollY: number;
+  maxScrollY: number;
+}
+
+export interface PerformanceEvent extends BaseCustomEvent {
+  type: CustomEventType.Performance;
+  lcp?: number;  // Largest Contentful Paint
+  fid?: number;  // First Input Delay
+  cls?: number;  // Cumulative Layout Shift
+  fcp?: number;  // First Contentful Paint
+  ttfb?: number; // Time to First Byte
+  domLoad?: number;
+  windowLoad?: number;
+}
+
+export interface PageViewEvent extends BaseCustomEvent {
+  type: CustomEventType.PageView;
+  url: string;
+  title: string;
+  referrer: string;
+}
+
+export interface RageClickEvent extends BaseCustomEvent {
+  type: CustomEventType.RageClick;
+  x: number;
+  y: number;
+  clicks: number;
+  target: string;
+}
+
 export type GalachaCustomEvent =
   | JsErrorEvent
   | NetworkRequestEvent
@@ -144,7 +182,11 @@ export type GalachaCustomEvent =
   | MouseClickDetailEvent
   | IdentifyEvent
   | ConsoleLogEvent
-  | SessionMetaEvent;
+  | SessionMetaEvent
+  | ScrollDepthEvent
+  | PerformanceEvent
+  | PageViewEvent
+  | RageClickEvent;
 
 /** Anything that can go into the event buffer — rrweb DOM events + our custom events */
 export type GalachaEvent = eventWithTime | GalachaCustomEvent;

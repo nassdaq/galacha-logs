@@ -9,6 +9,9 @@ import { startErrorRecorder } from './recorder/errors';
 import { startNetworkRecorder } from './recorder/network';
 import { startViewportRecorder } from './recorder/viewport';
 import { startConsoleRecorder } from './recorder/console';
+import { startScrollRecorder } from './recorder/scroll';
+import { startPerformanceRecorder } from './recorder/performance';
+import { startRageClickRecorder } from './recorder/rage';
 import { now } from './utils';
 
 // ── Singleton state ──
@@ -127,6 +130,15 @@ export function init(config: GalachaConfig): void {
   if (resolved.captureConsole) {
     teardowns.push(startConsoleRecorder(buffer));
   }
+
+  // Scroll depth tracking (25%, 50%, 75%, 100%)
+  teardowns.push(startScrollRecorder(buffer));
+
+  // Core Web Vitals (LCP, FID, CLS, FCP, TTFB)
+  teardowns.push(startPerformanceRecorder(buffer));
+
+  // Rage click detection (frustrated user behavior)
+  teardowns.push(startRageClickRecorder(buffer));
 
   // Flush on page unload
   const onBeforeUnload = () => {
