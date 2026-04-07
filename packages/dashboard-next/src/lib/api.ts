@@ -255,55 +255,43 @@ class ApiClient {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════════
-  // Advanced Insights
+  // Insights (from actual session data)
   // ═══════════════════════════════════════════════════════════════════════════════
 
-  // Core Web Vitals
-  async getWebVitals(projectId: string, days = 7): Promise<{
-    avg_lcp: number | null;
-    avg_fid: number | null;
-    avg_cls: number | null;
-    avg_fcp: number | null;
-    avg_ttfb: number | null;
-    p75_lcp: number | null;
-    p75_fid: number | null;
-    p75_cls: number | null;
-    good_lcp_pct: number | null;
-    good_fid_pct: number | null;
-    good_cls_pct: number | null;
+  // Session stats overview
+  async getSessionStats(projectId: string, days = 7): Promise<{
+    total_sessions: number;
+    total_events: number;
+    avg_duration_ms: number | null;
+    avg_events_per_session: number | null;
+    unique_visitors: number;
+    identified_users: number;
   }> {
-    return this.request(`/projects/${projectId}/vitals?days=${days}`);
+    return this.request(`/projects/${projectId}/insights/stats?days=${days}`);
   }
 
-  // Scroll Depth
-  async getScrollDepth(projectId: string, days = 7): Promise<{
-    depths: Array<{ depth: string; percentage: number }>;
-    by_page: Array<{
-      url: string;
-      depth_25_pct: number;
-      depth_50_pct: number;
-      depth_75_pct: number;
-      depth_100_pct: number;
-      sessions: number;
-    }>;
+  // Device, browser, OS breakdown
+  async getDeviceBreakdown(projectId: string, days = 7): Promise<{
+    devices: Array<{ device_type: string | null; count: number; percentage: number }>;
+    browsers: Array<{ browser: string | null; count: number; percentage: number }>;
+    operating_systems: Array<{ os: string | null; count: number; percentage: number }>;
   }> {
-    return this.request(`/projects/${projectId}/scroll-depth?days=${days}`);
+    return this.request(`/projects/${projectId}/insights/devices?days=${days}`);
   }
 
-  // Click Heatmap
-  async getHeatmap(projectId: string, days = 7, url?: string): Promise<
-    Array<{ x: number; y: number; count: number }>
-  > {
-    const params = new URLSearchParams({ days: days.toString() });
-    if (url) params.set("url", url);
-    return this.request(`/projects/${projectId}/heatmap?${params}`);
+  // Time-based access patterns
+  async getTimePatterns(projectId: string, days = 7): Promise<{
+    by_hour: Array<{ hour: number; count: number }>;
+    by_day: Array<{ day: string; count: number }>;
+  }> {
+    return this.request(`/projects/${projectId}/insights/time?days=${days}`);
   }
 
-  // Rage Clicks (frustration)
-  async getRageClicks(projectId: string, days = 7): Promise<
-    Array<{ target: string | null; count: number; avg_clicks: number }>
+  // Screen size distribution
+  async getScreenSizes(projectId: string, days = 7): Promise<
+    Array<{ resolution: string | null; count: number; percentage: number }>
   > {
-    return this.request(`/projects/${projectId}/rage-clicks?days=${days}`);
+    return this.request(`/projects/${projectId}/insights/screens?days=${days}`);
   }
 
   // Geo Distribution
@@ -316,31 +304,28 @@ class ApiClient {
       percentage: number;
     }>
   > {
-    return this.request(`/projects/${projectId}/geo?days=${days}`);
+    return this.request(`/projects/${projectId}/insights/geo?days=${days}`);
   }
 
-  // User Journey
-  async getJourney(projectId: string, days = 7): Promise<{
-    top_pages: Array<{
-      url: string;
-      views: number;
-      avg_time_on_page_ms: number | null;
-      bounce_rate: number;
-    }>;
-    top_entry_pages: Array<{
-      url: string;
-      views: number;
-      avg_time_on_page_ms: number | null;
-      bounce_rate: number;
-    }>;
-    top_exit_pages: Array<{
-      url: string;
-      views: number;
-      avg_time_on_page_ms: number | null;
-      bounce_rate: number;
-    }>;
+  // Top pages and referrers
+  async getTopPages(projectId: string, days = 7): Promise<{
+    top_pages: Array<{ url: string | null; views: number; avg_duration_ms: number | null }>;
+    top_referrers: Array<{ referrer: string | null; count: number; percentage: number }>;
   }> {
-    return this.request(`/projects/${projectId}/journey?days=${days}`);
+    return this.request(`/projects/${projectId}/insights/pages?days=${days}`);
+  }
+
+  // Recent identified users
+  async getRecentUsers(projectId: string, days = 7): Promise<
+    Array<{
+      user_identifier: string | null;
+      session_count: number;
+      total_events: number;
+      last_seen: string;
+      country: string | null;
+    }>
+  > {
+    return this.request(`/projects/${projectId}/insights/users?days=${days}`);
   }
 
   // Search sessions by identifier
@@ -352,6 +337,8 @@ class ApiClient {
       start_time: string;
       total_events: number;
       url: string | null;
+      country: string | null;
+      city: string | null;
     }>
   > {
     return this.request(`/projects/${projectId}/search?q=${encodeURIComponent(query)}&limit=${limit}`);
