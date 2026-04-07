@@ -26,6 +26,7 @@ import {
   CreditCard,
   Laptop,
   BarChart3,
+  Lightbulb,
 } from "lucide-react";
 
 const PAGE_SIZE = 15;
@@ -546,6 +547,39 @@ export default function ProjectDetailPage() {
                 <p className="text-[10px] text-white/50">
                   {totalSessions > 0 ? `${totalSessions.toLocaleString()} sessions` : "Insights & charts"}
                 </p>
+              </div>
+              <ChevronRight className="relative w-4 h-4 text-white/50 group-hover:text-white transition-all group-hover:translate-x-0.5" />
+            </Link>
+          )}
+
+          {/* Insights CTA — vitals, heatmaps, journeys */}
+          {!loading && (
+            <Link
+              href={`/projects/${projectId}/insights`}
+              className="group relative rounded-xl p-3 flex items-center gap-3 no-underline overflow-hidden transition-all duration-500 shrink-0"
+              style={{
+                background: "linear-gradient(135deg, #f59e0b, #ef4444)",
+                boxShadow: "0 2px 20px rgba(245,158,11,0.15)",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.boxShadow = "0 6px 40px rgba(245,158,11,0.35)";
+                e.currentTarget.style.transform = "translateY(-1px)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.boxShadow = "0 2px 20px rgba(245,158,11,0.15)";
+                e.currentTarget.style.transform = "translateY(0)";
+              }}
+            >
+              <div className="absolute inset-0 opacity-15" style={{
+                background: "radial-gradient(circle at 80% 50%, rgba(255,255,255,0.3) 0%, transparent 50%)",
+                animation: "pulse 3s ease-in-out infinite 0.5s",
+              }} />
+              <div className="relative w-9 h-9 rounded-lg flex items-center justify-center" style={{ backgroundColor: "rgba(255,255,255,0.15)" }}>
+                <Lightbulb className="w-5 h-5 text-white" />
+              </div>
+              <div className="relative flex-1">
+                <p className="text-[13px] font-semibold text-white">Insights</p>
+                <p className="text-[10px] text-white/50">Vitals, heatmaps, journeys</p>
               </div>
               <ChevronRight className="relative w-4 h-4 text-white/50 group-hover:text-white transition-all group-hover:translate-x-0.5" />
             </Link>
