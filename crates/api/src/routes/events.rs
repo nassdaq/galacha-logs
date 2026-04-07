@@ -251,6 +251,34 @@ async fn collect_events(
         }
     }).sum();
 
+    // Extract performance metrics
+    let perf_event = batch.events.iter().find(|e| {
+        e.get("type").and_then(|v| v.as_str()) == Some("performance")
+    }).cloned();
+
+    // Extract scroll depth events
+    let scroll_events: Vec<_> = batch.events.iter().filter(|e| {
+        e.get("type").and_then(|v| v.as_str()) == Some("scroll_depth")
+    }).cloned().collect();
+
+    // Extract rage click events
+    let rage_events: Vec<_> = batch.events.iter().filter(|e| {
+        e.get("type").and_then(|v| v.as_str()) == Some("rage_click")
+    }).cloned().collect();
+
+    // Extract click events for heatmap (from rrweb incremental snapshots with source=2)
+    let click_events: Vec<_> = batch.events.iter().filter(|e| {
+        // rrweb click events: type=3 (incremental), data.source=2 (mouseInteraction), data.type=2 (click)
+        if e.get("type").and_then(|v| v.as_i64()) == Some(3) {
+            if let Some(data) = e.get("data") {
+                return data.get("source").and_then(|v| v.as_i64()) == Some(2) &&
+                       data.get("type").and_then(|v| v.as_i64()) == Some(2);
+            }
+        }
+        // Also capture our custom mouse_click_detail events
+        e.get("type").and_then(|v| v.as_str()) == Some("mouse_click_detail")
+    }).cloned().collect();
+
     let pool = state.pool.clone();
     let storage = state.storage.clone();
     let project_id = project.id;
@@ -319,6 +347,89 @@ async fn collect_events(
             let _ = sqlx::query(
                 "UPDATE sessions SET total_transfer_bytes = total_transfer_bytes + $1 WHERE id = $2"
             ).bind(transfer_bytes).bind(sess_id).execute(&pool).await;
+        }
+
+        // Store performance metrics (Core Web Vitals)
+        if let Some(perf) = perf_event {
+            let lcp = perf.get("lcp").and_then(|v| v.as_f64()).map(|v| v as f32);
+            let fid = perf.get("fid").and_then(|v| v.as_f64()).map(|v| v as f32);
+            let cls = perf.get("cls").and_then(|v| v.as_f64()).map(|v| v as f32);
+            let fcp = perf.get("fcp").and_then(|v| v.as_f64()).map(|v| v as f32);
+            let ttfb = perf.get("ttfb").and_then(|v| v.as_f64()).map(|v| v as f32);
+            let dom_load = perf.get("domLoad").and_then(|v| v.as_f64()).map(|v| v as f32);
+            let window_load = perf.get("windowLoad").and_then(|v| v.as_f64()).map(|v| v as f32);
+
+            let _ = sqlx::query(
+                "INSERT INTO performance_metrics (session_id, project_id, lcp, fid, cls, fcp, ttfb, dom_load, window_load)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                 ON CONFLICT (session_id) DO UPDATE SET
+                 lcp = COALESCE(EXCLUDED.lcp, performance_metrics.lcp),
+                 fid = COALESCE(EXCLUDED.fid, performance_metrics.fid),
+                 cls = COALESCE(EXCLUDED.cls, performance_metrics.cls),
+                 fcp = COALESCE(EXCLUDED.fcp, performance_metrics.fcp),
+                 ttfb = COALESCE(EXCLUDED.ttfb, performance_metrics.ttfb),
+                 dom_load = COALESCE(EXCLUDED.dom_load, performance_metrics.dom_load),
+                 window_load = COALESCE(EXCLUDED.window_load, performance_metrics.window_load)"
+            )
+            .bind(sess_id).bind(project_id)
+            .bind(lcp).bind(fid).bind(cls).bind(fcp).bind(ttfb).bind(dom_load).bind(window_load)
+            .execute(&pool).await;
+        }
+
+        // Store scroll depth milestones
+        for scroll in &scroll_events {
+            let depth = scroll.get("depth").and_then(|v| v.as_i64()).unwrap_or(0);
+            let url = scroll.get("url").and_then(|v| v.as_str()).unwrap_or("");
+
+            let _ = sqlx::query(
+                "INSERT INTO scroll_depth (session_id, project_id, url, depth_25, depth_50, depth_75, depth_100)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)
+                 ON CONFLICT DO NOTHING"
+            )
+            .bind(sess_id).bind(project_id).bind(url)
+            .bind(depth >= 25).bind(depth >= 50).bind(depth >= 75).bind(depth >= 100)
+            .execute(&pool).await;
+        }
+
+        // Store rage clicks
+        for rage in &rage_events {
+            let x = rage.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            let y = rage.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            let clicks = rage.get("clicks").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            let target = rage.get("target").and_then(|v| v.as_str());
+            let ts = rage.get("timestamp").and_then(|v| v.as_i64())
+                .and_then(chrono::DateTime::from_timestamp_millis)
+                .unwrap_or(now);
+
+            let _ = sqlx::query(
+                "INSERT INTO rage_clicks (session_id, project_id, x, y, clicks, target, timestamp)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)"
+            )
+            .bind(sess_id).bind(project_id).bind(x).bind(y).bind(clicks).bind(target).bind(ts)
+            .execute(&pool).await;
+        }
+
+        // Store click heatmap data
+        for click in &click_events {
+            let (x, y) = if let Some(data) = click.get("data") {
+                // rrweb format
+                (data.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                 data.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32)
+            } else {
+                // Our custom format
+                (click.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                 click.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32)
+            };
+            let ts = click.get("timestamp").and_then(|v| v.as_i64())
+                .and_then(chrono::DateTime::from_timestamp_millis)
+                .unwrap_or(now);
+
+            let _ = sqlx::query(
+                "INSERT INTO click_heatmap (session_id, project_id, url, x, y, timestamp)
+                 VALUES ($1, $2, $3, $4, $5, $6)"
+            )
+            .bind(sess_id).bind(project_id).bind("").bind(x).bind(y).bind(ts)
+            .execute(&pool).await;
         }
     });
 

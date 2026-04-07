@@ -10,6 +10,7 @@ pub mod members;
 pub mod notifications;
 pub mod analytics;
 pub mod errors;
+pub mod insights;
 
 use axum::Router;
 use crate::AppState;
@@ -28,4 +29,5 @@ pub fn create_router() -> Router<AppState> {
         .merge(notifications::router())
         .merge(analytics::router())
         .merge(errors::router())
+        .merge(insights::router())
 }
