@@ -253,6 +253,109 @@ class ApiClient {
     if (projectId) params.set("project_id", projectId);
     return this.request(`/errors?${params}`);
   }
+
+  // ═══════════════════════════════════════════════════════════════════════════════
+  // Advanced Insights
+  // ═══════════════════════════════════════════════════════════════════════════════
+
+  // Core Web Vitals
+  async getWebVitals(projectId: string, days = 7): Promise<{
+    avg_lcp: number | null;
+    avg_fid: number | null;
+    avg_cls: number | null;
+    avg_fcp: number | null;
+    avg_ttfb: number | null;
+    p75_lcp: number | null;
+    p75_fid: number | null;
+    p75_cls: number | null;
+    good_lcp_pct: number | null;
+    good_fid_pct: number | null;
+    good_cls_pct: number | null;
+  }> {
+    return this.request(`/projects/${projectId}/vitals?days=${days}`);
+  }
+
+  // Scroll Depth
+  async getScrollDepth(projectId: string, days = 7): Promise<{
+    depths: Array<{ depth: string; percentage: number }>;
+    by_page: Array<{
+      url: string;
+      depth_25_pct: number;
+      depth_50_pct: number;
+      depth_75_pct: number;
+      depth_100_pct: number;
+      sessions: number;
+    }>;
+  }> {
+    return this.request(`/projects/${projectId}/scroll-depth?days=${days}`);
+  }
+
+  // Click Heatmap
+  async getHeatmap(projectId: string, days = 7, url?: string): Promise<
+    Array<{ x: number; y: number; count: number }>
+  > {
+    const params = new URLSearchParams({ days: days.toString() });
+    if (url) params.set("url", url);
+    return this.request(`/projects/${projectId}/heatmap?${params}`);
+  }
+
+  // Rage Clicks (frustration)
+  async getRageClicks(projectId: string, days = 7): Promise<
+    Array<{ target: string | null; count: number; avg_clicks: number }>
+  > {
+    return this.request(`/projects/${projectId}/rage-clicks?days=${days}`);
+  }
+
+  // Geo Distribution
+  async getGeoDistribution(projectId: string, days = 7): Promise<
+    Array<{
+      country: string | null;
+      country_code: string | null;
+      city: string | null;
+      count: number;
+      percentage: number;
+    }>
+  > {
+    return this.request(`/projects/${projectId}/geo?days=${days}`);
+  }
+
+  // User Journey
+  async getJourney(projectId: string, days = 7): Promise<{
+    top_pages: Array<{
+      url: string;
+      views: number;
+      avg_time_on_page_ms: number | null;
+      bounce_rate: number;
+    }>;
+    top_entry_pages: Array<{
+      url: string;
+      views: number;
+      avg_time_on_page_ms: number | null;
+      bounce_rate: number;
+    }>;
+    top_exit_pages: Array<{
+      url: string;
+      views: number;
+      avg_time_on_page_ms: number | null;
+      bounce_rate: number;
+    }>;
+  }> {
+    return this.request(`/projects/${projectId}/journey?days=${days}`);
+  }
+
+  // Search sessions by identifier
+  async searchSessions(projectId: string, query: string, limit = 20): Promise<
+    Array<{
+      id: string;
+      visitor_id: string;
+      user_identifier: string | null;
+      start_time: string;
+      total_events: number;
+      url: string | null;
+    }>
+  > {
+    return this.request(`/projects/${projectId}/search?q=${encodeURIComponent(query)}&limit=${limit}`);
+  }
 }
 
 export const api = new ApiClient();
