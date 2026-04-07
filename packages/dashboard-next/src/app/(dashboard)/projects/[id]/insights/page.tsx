@@ -226,7 +226,7 @@ export default function InsightsPage() {
                 { key: 'fid', label: 'FID', value: vitals?.avg_fid, unit: '', desc: 'First Input Delay' },
                 { key: 'cls', label: 'CLS', value: vitals?.avg_cls, unit: '', desc: 'Cumulative Layout Shift' },
               ].map((v) => {
-                const status = getVitalStatus(v.key, v.value);
+                const status = getVitalStatus(v.key, v.value ?? null);
                 const statusColor = status === 'good' ? '#22c55e' : status === 'poor' ? '#ef4444' : '#f59e0b';
                 return (
                   <div key={v.key} className="p-4 rounded-lg" style={{ backgroundColor: "var(--t-well-bg)" }}>
@@ -235,7 +235,7 @@ export default function InsightsPage() {
                       <span className="w-2 h-2 rounded-full" style={{ backgroundColor: statusColor }} />
                     </div>
                     <p className="text-[24px] font-bold" style={{ color: "var(--t-text)" }}>
-                      {v.key === 'cls' ? (v.value?.toFixed(3) || '-') : formatMs(v.value)}
+                      {v.key === 'cls' ? (v.value?.toFixed(3) || '-') : formatMs(v.value ?? null)}
                     </p>
                     <p className="text-[10px] mt-1" style={{ color: "var(--t-text-faint)" }}>{v.desc}</p>
                   </div>
