@@ -20,6 +20,7 @@ import {
   Apple,
   Bot,
   Zap,
+  AlertTriangle,
 } from "lucide-react";
 
 function formatDate(dateStr: string): string {
@@ -51,10 +52,18 @@ interface AggregatedStats {
   uniqueVisitors: number;
 }
 
+interface TopError {
+  message: string;
+  count: number;
+  last_seen: string;
+  source: string | null;
+}
+
 export default function ProjectsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<AggregatedStats | null>(null);
+  const [topErrors, setTopErrors] = useState<TopError[]>([]);
 
   const loadProjects = useCallback(async () => {
     try {
@@ -90,6 +99,14 @@ export default function ProjectsPage() {
           avgDuration: projectCount > 0 ? totalDuration / projectCount : 0,
           uniqueVisitors,
         });
+
+        // Load top errors
+        try {
+          const errorsData = await api.getTopErrors(undefined, 7);
+          setTopErrors(errorsData.errors);
+        } catch {
+          // Errors endpoint might not exist yet
+        }
       }
     } catch {
       // handled by API client
@@ -228,23 +245,26 @@ export default function ProjectsPage() {
             </div>
           )}
 
-          {/* Projects list */}
-          <div
-            className="rounded-2xl p-5"
-            style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h3
-                className="text-[12px] font-medium uppercase tracking-wider"
-                style={{ color: "var(--t-text-muted)" }}
+          {/* Main grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Projects list */}
+            <div className="lg:col-span-8">
+              <div
+                className="rounded-2xl p-5"
+                style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
               >
-                All Projects ({projects.length})
-              </h3>
-              <Activity className="w-4 h-4" style={{ color: "var(--t-text-faint)" }} />
-            </div>
+                <div className="flex items-center justify-between mb-4">
+                  <h3
+                    className="text-[12px] font-medium uppercase tracking-wider"
+                    style={{ color: "var(--t-text-muted)" }}
+                  >
+                    All Projects ({projects.length})
+                  </h3>
+                  <Activity className="w-4 h-4" style={{ color: "var(--t-text-faint)" }} />
+                </div>
 
-            <div className="space-y-1">
-              {projects.map((project, idx) => {
+                <div className="space-y-1">
+                  {projects.map((project, idx) => {
                 const isShared = currentUser && project.user_id !== currentUser.user_id;
                 const PlatformIcon = PLATFORM_ICONS[project.platform || 'web'] || Globe;
 
@@ -303,6 +323,72 @@ export default function ProjectsPage() {
                   </Link>
                 );
               })}
+                </div>
+              </div>
+            </div>
+
+            {/* Top Errors */}
+            <div className="lg:col-span-4">
+              <div
+                className="rounded-2xl p-5"
+                style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
+              >
+                <div className="flex items-center justify-between mb-4">
+                  <h3
+                    className="text-[12px] font-medium uppercase tracking-wider flex items-center gap-2"
+                    style={{ color: "var(--t-text-muted)" }}
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" style={{ color: "#f59e0b" }} />
+                    Top Errors (7d)
+                  </h3>
+                </div>
+
+                {topErrors.length > 0 ? (
+                  <div className="space-y-2">
+                    {topErrors.slice(0, 5).map((error, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3 rounded-lg"
+                        style={{ backgroundColor: "var(--t-well-bg)" }}
+                      >
+                        <p
+                          className="text-[11px] font-mono truncate mb-1.5"
+                          style={{ color: "#ef4444" }}
+                          title={error.message}
+                        >
+                          {error.message}
+                        </p>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] truncate max-w-[120px]" style={{ color: "var(--t-text-faint)" }}>
+                            {error.source || "Unknown source"}
+                          </span>
+                          <span
+                            className="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0"
+                            style={{ backgroundColor: "rgba(239,68,68,0.1)", color: "#ef4444" }}
+                          >
+                            {error.count}x
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-8">
+                    <div
+                      className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-3"
+                      style={{ backgroundColor: "var(--t-well-bg)" }}
+                    >
+                      <AlertTriangle className="w-5 h-5" style={{ color: "var(--t-text-faint)" }} />
+                    </div>
+                    <p className="text-[12px]" style={{ color: "var(--t-text-muted)" }}>
+                      No errors recorded
+                    </p>
+                    <p className="text-[11px] mt-1" style={{ color: "var(--t-text-faint)" }}>
+                      Errors will appear here when captured
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

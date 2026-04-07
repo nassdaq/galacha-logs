@@ -243,6 +243,16 @@ class ApiClient {
   async adminCleanupZombies(): Promise<{ deleted: number; refunded_users: number }> {
     return this.request("/admin/cleanup", { method: "DELETE" });
   }
+
+  // Errors
+  async getTopErrors(projectId?: string, days = 7): Promise<{
+    errors: Array<{ message: string; count: number; last_seen: string; source: string | null }>;
+    total_errors: number;
+  }> {
+    const params = new URLSearchParams({ days: days.toString() });
+    if (projectId) params.set("project_id", projectId);
+    return this.request(`/errors?${params}`);
+  }
 }
 
 export const api = new ApiClient();
