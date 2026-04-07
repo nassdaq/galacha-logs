@@ -149,9 +149,9 @@ export default function InsightsPage() {
   };
 
   return (
-    <div className="animate-fade-in">
+    <div className="animate-fade-in flex flex-col flex-1 min-h-0 overflow-y-auto">
       {/* Header */}
-      <div className="mb-6">
+      <div className="mb-6 shrink-0">
         <Link
           href={`/projects/${projectId}`}
           className="inline-flex items-center gap-1.5 text-[12px] font-medium mb-2 transition-colors"
