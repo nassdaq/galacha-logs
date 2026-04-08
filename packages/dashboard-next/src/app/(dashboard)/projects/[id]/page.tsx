@@ -63,14 +63,27 @@ function getSDKSnippet(apiKey: string, platform: ProjectPlatform = 'web'): { sni
     case 'react-native':
       return {
         label: 'React Native',
-        snippet: `// Install: npm install @galacha/react-native
-import Galacha from '@galacha/react-native';
+        snippet: `// 1. Install
+npx expo install @galacha/react-native
+
+// 2. Rebuild native app (required for screen capture)
+npx expo prebuild
+npx expo run:ios   # or run:android
+
+// 3. Initialize in your App.tsx
+import Galacha, { GalachaPrivate } from '@galacha/react-native';
 
 await Galacha.init({
   projectKey: '${apiKey}',
   // identifier: 'user@email.com',
-  // traits: { plan: 'pro' },
-});`
+  // captureScreen: true,        // default: on
+  // screenCaptureFps: 2,        // 1-4 fps
+  // screenCaptureScale: 0.5,    // half res
+  // maskTextInputs: true,       // auto-masks inputs
+});
+
+// 4. Mask sensitive views (optional)
+// <GalachaPrivate><CreditCardForm /></GalachaPrivate>`
       };
     case 'flutter':
       return {
