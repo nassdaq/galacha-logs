@@ -23,6 +23,32 @@ interface MetadataEvent {
   [key: string]: unknown;
 }
 
+interface ClickEvent extends MetadataEvent {
+  type: "mouse_click_detail";
+  x: number;
+  y: number;
+  target?: string;
+}
+
+interface SessionMetaEvent extends MetadataEvent {
+  type: "session_meta";
+  url?: string;
+  userAgent?: string;
+  screenWidth?: number;
+  screenHeight?: number;
+  devicePixelRatio?: number;
+  language?: string;
+  timezone?: string;
+  colorScheme?: string;
+  connectionType?: string;
+  touchSupport?: boolean;
+  country?: string;
+  city?: string;
+  country_code?: string;
+}
+
+type SidebarTab = "activity" | "network" | "console" | "clicks";
+
 interface Props {
   sessionId: string;
   /** Pre-loaded from server component — skips client-side fetch */
@@ -226,6 +252,8 @@ export default function ReplayPlayer({
   const [downloadProgress, setDownloadProgress] = useState<{ loaded: number; total: number | null } | null>(null);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [hoverX, setHoverX] = useState(0);
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("activity");
+  const [showHeatmap, setShowHeatmap] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const replayerRef = useRef<ReplayerInstance | null>(null);
   const segmentsLoadedRef = useRef(hasPreloadedEvents);
@@ -787,8 +815,35 @@ export default function ReplayPlayer({
   const timeTicks = getTimeTicks(totalTime);
 
   // Session metadata
-  const sessionMeta = metadataEvents.find((e) => e.type === "session_meta");
+  const sessionMeta = metadataEvents.find((e) => e.type === "session_meta") as SessionMetaEvent | undefined;
   const ua = sessionMeta?.userAgent ? parseUserAgent(String(sessionMeta.userAgent)) : null;
+
+  // Click events for heatmap
+  const clickEvents = metadataEvents.filter((e): e is ClickEvent => e.type === "mouse_click_detail");
+  const clickCount = clickEvents.length;
+
+  // Network events
+  const networkEvents = metadataEvents.filter((e) => e.type === "network_request");
+
+  // Console events
+  const consoleEvents = metadataEvents.filter((e) => e.type === "console_log");
+
+  // Device info - pull from sessionMeta or from session detail metadata
+  const sessionGeo = sessionDetail?.session as { country?: string; city?: string; country_code?: string } | undefined;
+  const deviceInfo = sessionMeta ? {
+    screenSize: sessionMeta.screenWidth && sessionMeta.screenHeight
+      ? `${sessionMeta.screenWidth} × ${sessionMeta.screenHeight}`
+      : null,
+    pixelRatio: sessionMeta.devicePixelRatio,
+    language: sessionMeta.language,
+    timezone: sessionMeta.timezone,
+    colorScheme: sessionMeta.colorScheme,
+    connection: sessionMeta.connectionType,
+    touchSupport: sessionMeta.touchSupport,
+    country: sessionMeta.country || sessionGeo?.country,
+    city: sessionMeta.city || sessionGeo?.city,
+    countryCode: sessionMeta.country_code || sessionGeo?.country_code,
+  } : null;
 
   return (
     <div className="animate-fade-in" data-player-root>
@@ -830,6 +885,103 @@ export default function ReplayPlayer({
           </span>
         </div>
       </div>
+
+      {/* Session Info Bar */}
+      {deviceInfo && (
+        <div className="mb-4 p-3 bg-surface-1 border border-surface-3 rounded-xl flex flex-wrap items-center gap-4 text-xs">
+          {/* Location */}
+          {(deviceInfo.city || deviceInfo.country) && (
+            <div className="flex items-center gap-2">
+              <svg className="w-4 h-4 text-glow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
+                <circle cx="12" cy="9" r="2.5" />
+              </svg>
+              <span className="text-lite">
+                {deviceInfo.city && <span>{deviceInfo.city}, </span>}
+                {deviceInfo.country}
+                {deviceInfo.countryCode && (
+                  <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-surface-3 text-dim font-mono">
+                    {deviceInfo.countryCode}
+                  </span>
+                )}
+              </span>
+            </div>
+          )}
+
+          {/* Device/Screen */}
+          {deviceInfo.screenSize && (
+            <div className="flex items-center gap-2">
+              <svg className="w-4 h-4 text-dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="2" y="3" width="20" height="14" rx="2" />
+                <path d="M8 21h8M12 17v4" />
+              </svg>
+              <span className="text-dim">
+                {deviceInfo.screenSize}
+                {deviceInfo.pixelRatio && <span className="text-dim/60"> @{deviceInfo.pixelRatio}x</span>}
+              </span>
+            </div>
+          )}
+
+          {/* Browser/OS */}
+          {ua && (
+            <div className="flex items-center gap-2">
+              <svg className="w-4 h-4 text-dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M2 12h20M12 2c2.5 2.5 4 6 4 10s-1.5 7.5-4 10c-2.5-2.5-4-6-4-10s1.5-7.5 4-10" />
+              </svg>
+              <span className="text-dim">{ua.browser} on {ua.os}</span>
+            </div>
+          )}
+
+          {/* Connection */}
+          {deviceInfo.connection && (
+            <div className="flex items-center gap-2">
+              <svg className="w-4 h-4 text-dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M5 12.55a11 11 0 0114 0M8.53 16.11a6 6 0 016.95 0M12 20h.01" />
+              </svg>
+              <span className="text-dim uppercase">{deviceInfo.connection}</span>
+            </div>
+          )}
+
+          {/* Theme */}
+          {deviceInfo.colorScheme && (
+            <div className="flex items-center gap-2">
+              {deviceInfo.colorScheme === "dark" ? (
+                <svg className="w-4 h-4 text-dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+                </svg>
+              ) : (
+                <svg className="w-4 h-4 text-dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="12" cy="12" r="5" />
+                  <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+                </svg>
+              )}
+              <span className="text-dim capitalize">{deviceInfo.colorScheme} mode</span>
+            </div>
+          )}
+
+          {/* Touch */}
+          {deviceInfo.touchSupport && (
+            <div className="flex items-center gap-2">
+              <svg className="w-4 h-4 text-dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M12 11v5M12 8v.01M7 11l5-7 5 7M12 16v.01" />
+              </svg>
+              <span className="text-dim">Touch</span>
+            </div>
+          )}
+
+          {/* Timezone */}
+          {deviceInfo.timezone && (
+            <div className="flex items-center gap-2">
+              <svg className="w-4 h-4 text-dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 6v6l4 2" />
+              </svg>
+              <span className="text-dim text-[10px]">{deviceInfo.timezone}</span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Main layout: Player (left) + Live Feed (right) */}
       <div className="flex gap-4" style={{ height: "calc(100vh - 180px)", minHeight: 520 }}>
@@ -881,6 +1033,55 @@ export default function ReplayPlayer({
                 ) : (
                   <p>No replay data available for this session.</p>
                 )}
+              </div>
+            )}
+
+            {/* Click Heatmap Overlay */}
+            {showHeatmap && clickEvents.length > 0 && sessionMeta?.screenWidth && sessionMeta?.screenHeight && (
+              <div
+                className="absolute inset-0 z-20 pointer-events-none"
+                style={{
+                  background: "rgba(0,0,0,0.3)",
+                }}
+              >
+                {clickEvents.map((click, i) => {
+                  // Calculate position as percentage of screen size
+                  const xPct = (click.x / sessionMeta.screenWidth!) * 100;
+                  const yPct = (click.y / sessionMeta.screenHeight!) * 100;
+                  // Normalize intensity based on click density
+                  const clicksNearby = clickEvents.filter((c) =>
+                    Math.abs(c.x - click.x) < 30 && Math.abs(c.y - click.y) < 30
+                  ).length;
+                  const intensity = Math.min(clicksNearby / 3, 1);
+                  const size = 30 + intensity * 20;
+
+                  return (
+                    <div
+                      key={`click-${i}`}
+                      className="absolute rounded-full"
+                      style={{
+                        left: `${xPct}%`,
+                        top: `${yPct}%`,
+                        width: size,
+                        height: size,
+                        transform: "translate(-50%, -50%)",
+                        background: `radial-gradient(circle, rgba(239, 68, 68, ${0.4 + intensity * 0.4}) 0%, rgba(239, 68, 68, 0) 70%)`,
+                        boxShadow: `0 0 ${10 + intensity * 15}px rgba(239, 68, 68, ${0.3 + intensity * 0.3})`,
+                      }}
+                      title={click.target ? `Click: ${click.target.slice(0, 50)}` : `Click at ${click.x}, ${click.y}`}
+                    />
+                  );
+                })}
+                {/* Heatmap legend */}
+                <div className="absolute bottom-4 left-4 bg-black/70 backdrop-blur-sm rounded-lg px-3 py-2 text-xs text-white">
+                  <div className="flex items-center gap-2 mb-1">
+                    <div className="w-3 h-3 rounded-full bg-red-500/40" />
+                    <span>Low</span>
+                    <div className="w-3 h-3 rounded-full bg-red-500/80" />
+                    <span>High</span>
+                  </div>
+                  <div className="text-white/60">{clickCount} total clicks</div>
+                </div>
               </div>
             )}
 
@@ -1108,6 +1309,26 @@ export default function ReplayPlayer({
               </div>
 
               <div className="flex items-center gap-3">
+                {/* Click Heatmap Toggle */}
+                {clickCount > 0 && (
+                  <button
+                    onClick={() => setShowHeatmap(!showHeatmap)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 ${
+                      showHeatmap
+                        ? "bg-danger/20 text-danger border border-danger/30"
+                        : "bg-surface-3 hover:bg-surface-4 text-dim"
+                    }`}
+                    title="Toggle click heatmap"
+                  >
+                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+                      <circle cx="12" cy="12" r="3" />
+                      <circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" strokeWidth="1" opacity="0.5" />
+                      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1" opacity="0.3" />
+                    </svg>
+                    {clickCount} clicks
+                  </button>
+                )}
+
                 {/* Keyboard shortcuts hint */}
                 <div className="hidden md:flex items-center gap-1.5 text-dim/40 text-[10px]">
                   <kbd className="px-1 py-0.5 rounded bg-surface-3/50 font-mono">Space</kbd>
@@ -1136,164 +1357,410 @@ export default function ReplayPlayer({
 
         {/* Live Feed Sidebar */}
         <div className="w-[340px] shrink-0 flex flex-col bg-surface-1 border border-surface-3 rounded-xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-surface-3 bg-surface-2/50 flex items-center justify-between">
-            <h3 className="text-xs font-bold text-dim uppercase tracking-wider">Live Activity</h3>
-            <span className="text-xs font-mono text-glow">{formatTime(currentTime)}</span>
+          {/* Tab Navigation */}
+          <div className="px-2 py-2 border-b border-surface-3 bg-surface-2/50">
+            <div className="flex gap-1">
+              <button
+                onClick={() => setSidebarTab("activity")}
+                className={`flex-1 px-2 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                  sidebarTab === "activity"
+                    ? "bg-glow/20 text-glow"
+                    : "text-dim hover:text-lite hover:bg-surface-3"
+                }`}
+              >
+                Activity
+                {errorCount > 0 && (
+                  <span className="ml-1 w-1.5 h-1.5 rounded-full bg-danger inline-block" />
+                )}
+              </button>
+              <button
+                onClick={() => setSidebarTab("network")}
+                className={`flex-1 px-2 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                  sidebarTab === "network"
+                    ? "bg-glow/20 text-glow"
+                    : "text-dim hover:text-lite hover:bg-surface-3"
+                }`}
+              >
+                Network
+                <span className="ml-1 text-[9px] opacity-60">({networkCount})</span>
+              </button>
+              <button
+                onClick={() => setSidebarTab("console")}
+                className={`flex-1 px-2 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                  sidebarTab === "console"
+                    ? "bg-glow/20 text-glow"
+                    : "text-dim hover:text-lite hover:bg-surface-3"
+                }`}
+              >
+                Console
+                <span className="ml-1 text-[9px] opacity-60">({consoleCount})</span>
+              </button>
+              <button
+                onClick={() => setSidebarTab("clicks")}
+                className={`flex-1 px-2 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                  sidebarTab === "clicks"
+                    ? "bg-glow/20 text-glow"
+                    : "text-dim hover:text-lite hover:bg-surface-3"
+                }`}
+              >
+                Clicks
+                <span className="ml-1 text-[9px] opacity-60">({clickCount})</span>
+              </button>
+            </div>
           </div>
 
           <div ref={liveFeedRef} className="flex-1 overflow-y-auto">
-            {liveFeedEvents.length === 0 ? (
-              <div className="flex items-center justify-center h-full text-dim text-sm">
-                <p>Events will appear here during playback</p>
-              </div>
-            ) : (
-              <div className="divide-y divide-surface-3/30">
-                {liveFeedEvents.map((evt, i) => {
-                  const offset = evt.timestamp - baseTs;
-                  const isVisible = offset <= currentTime + 500;
-                  const isLatest = isVisible && (i === liveFeedEvents.length - 1 || (liveFeedEvents[i + 1].timestamp - baseTs) > currentTime + 500);
-                  const isFuture = !isVisible;
+            {/* Activity Tab - Mixed feed */}
+            {sidebarTab === "activity" && (
+              liveFeedEvents.length === 0 ? (
+                <div className="flex items-center justify-center h-full text-dim text-sm">
+                  <p>Events will appear here during playback</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-surface-3/30">
+                  {liveFeedEvents.map((evt, i) => {
+                    const offset = evt.timestamp - baseTs;
+                    const isVisible = offset <= currentTime + 500;
+                    const isLatest = isVisible && (i === liveFeedEvents.length - 1 || (liveFeedEvents[i + 1].timestamp - baseTs) > currentTime + 500);
+                    const isFuture = !isVisible;
 
-                  // ── JS Error ──
-                  if (evt.type === "js_error") {
+                    // ── JS Error ──
+                    if (evt.type === "js_error") {
+                      return (
+                        <div
+                          key={`e-${i}`}
+                          data-live-active={isLatest ? "true" : undefined}
+                          onClick={() => gotoEvent(evt)}
+                          className={`px-3 py-2.5 cursor-pointer transition-all duration-300 ${
+                            isFuture ? "opacity-20 grayscale"
+                            : isLatest ? "bg-danger/10 border-l-2 border-danger"
+                            : "opacity-70 hover:opacity-100 hover:bg-surface-2/50"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
+                            <span className="w-2 h-2 rounded-full bg-danger shrink-0" />
+                            <span className="text-[10px] font-bold uppercase text-danger tracking-wider">Error</span>
+                          </div>
+                          <div className="ml-12">
+                            <p className="text-xs text-danger font-medium leading-snug">{String(evt.message || "JS Error")}</p>
+                            {(evt.source as string) && (
+                              <p className="text-[10px] font-mono text-dim mt-0.5 truncate">
+                                {String(evt.source)}{evt.lineno ? `:${String(evt.lineno)}` : ""}
+                              </p>
+                            )}
+                            {(evt.stack as string) && (
+                              <pre className="text-[10px] font-mono text-dim/60 mt-1 whitespace-pre-wrap line-clamp-2 leading-tight">
+                                {String(evt.stack).split("\n").slice(0, 2).join("\n")}
+                              </pre>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    // ── Console Log ──
+                    if (evt.type === "console_log") {
+                      const level = String(evt.level || "log");
+                      const isWarn = level === "warn";
+                      const isError = level === "error";
+                      const color = isError ? "text-danger" : isWarn ? "text-warning" : "text-glow";
+                      const bgColor = isError ? "bg-danger/10 border-danger" : isWarn ? "bg-warning/10 border-warning" : "bg-glow/5 border-glow";
+
+                      return (
+                        <div
+                          key={`c-${i}`}
+                          data-live-active={isLatest ? "true" : undefined}
+                          onClick={() => gotoEvent(evt)}
+                          className={`px-3 py-2.5 cursor-pointer transition-all duration-300 ${
+                            isFuture ? "opacity-20 grayscale"
+                            : isLatest ? `${bgColor} border-l-2`
+                            : "opacity-70 hover:opacity-100 hover:bg-surface-2/50"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
+                            <svg className={`w-3 h-3 shrink-0 ${color}`} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                              <rect x="2" y="3" width="12" height="10" rx="1.5" />
+                              <path d="M5 8l2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                            <span className={`text-[10px] font-bold uppercase tracking-wider ${color}`}>
+                              {level}
+                            </span>
+                          </div>
+                          <div className="ml-12">
+                            <p className="text-xs font-mono text-lite/80 leading-snug line-clamp-2">
+                              {String(evt.message || "")}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    // ── Network Request ──
+                    const status = evt.status as number;
+                    const duration = (evt.duration as number) || 0;
+                    const method = String(evt.method || "GET");
+                    const url = String(evt.url || "");
+                    const isErr = status >= 400 || status === 0;
+                    const isSlow = duration > 1000;
+
+                    const urlPath = url.split("?")[0];
+                    const pathParts = urlPath.replace(/https?:\/\/[^/]+/, "").split("/").filter(Boolean);
+                    const shortPath = pathParts.length > 2
+                      ? "/.../" + pathParts.slice(-2).join("/")
+                      : "/" + pathParts.join("/");
+                    const host = url.match(/https?:\/\/([^/]+)/)?.[1] || "";
+
                     return (
                       <div
-                        key={`e-${i}`}
+                        key={`n-${i}`}
                         data-live-active={isLatest ? "true" : undefined}
                         onClick={() => gotoEvent(evt)}
                         className={`px-3 py-2.5 cursor-pointer transition-all duration-300 ${
                           isFuture ? "opacity-20 grayscale"
-                          : isLatest ? "bg-danger/10 border-l-2 border-danger"
+                          : isLatest
+                            ? isErr ? "bg-danger/5 border-l-2 border-danger" : "bg-glow/5 border-l-2 border-glow"
                           : "opacity-70 hover:opacity-100 hover:bg-surface-2/50"
                         }`}
                       >
                         <div className="flex items-center gap-2 mb-1">
                           <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
-                          <span className="w-2 h-2 rounded-full bg-danger shrink-0" />
-                          <span className="text-[10px] font-bold uppercase text-danger tracking-wider">Error</span>
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${isErr ? "bg-danger" : "bg-success"}`} />
+                          <span className={`text-[10px] font-bold uppercase tracking-wider ${
+                            method === "POST" ? "text-warning" : method === "DELETE" ? "text-danger" : method === "PUT" ? "text-glow" : "text-dim"
+                          }`}>
+                            {method}
+                          </span>
+                          <span className={`text-[10px] font-mono font-bold ${isErr ? "text-danger" : "text-success"}`}>
+                            {status || "ERR"}
+                          </span>
                         </div>
                         <div className="ml-12">
-                          <p className="text-xs text-danger font-medium leading-snug">{String(evt.message || "JS Error")}</p>
-                          {(evt.source as string) && (
-                            <p className="text-[10px] font-mono text-dim mt-0.5 truncate">
-                              {String(evt.source)}{evt.lineno ? `:${String(evt.lineno)}` : ""}
-                            </p>
-                          )}
-                          {(evt.stack as string) && (
-                            <pre className="text-[10px] font-mono text-dim/60 mt-1 whitespace-pre-wrap line-clamp-2 leading-tight">
-                              {String(evt.stack).split("\n").slice(0, 2).join("\n")}
-                            </pre>
-                          )}
+                          <p className="text-xs font-mono text-lite/80 truncate leading-snug" title={url}>{shortPath}</p>
+                          <p className="text-[10px] font-mono text-dim/60 truncate">{host}</p>
+                          <div className="flex items-center gap-2 mt-1.5">
+                            <div className="flex-1 h-1.5 bg-surface-3/50 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all ${isErr ? "bg-danger" : isSlow ? "bg-warning" : "bg-glow"}`}
+                                style={{ width: `${Math.min(Math.max((duration / 2000) * 100, 3), 100)}%` }}
+                              />
+                            </div>
+                            <span className={`text-[10px] font-mono font-bold shrink-0 ${isErr ? "text-danger" : isSlow ? "text-warning" : "text-dim"}`}>
+                              {formatMs(duration)}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     );
-                  }
+                  })}
+                </div>
+              )
+            )}
 
-                  // ── Console Log ──
-                  if (evt.type === "console_log") {
+            {/* Network Tab */}
+            {sidebarTab === "network" && (
+              networkEvents.length === 0 ? (
+                <div className="flex items-center justify-center h-full text-dim text-sm">
+                  <p>No network requests recorded</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-surface-3/30">
+                  {networkEvents.map((evt, i) => {
+                    const offset = evt.timestamp - baseTs;
+                    const status = evt.status as number;
+                    const duration = (evt.duration as number) || 0;
+                    const method = String(evt.method || "GET");
+                    const url = String(evt.url || "");
+                    const isErr = status >= 400 || status === 0;
+                    const isSlow = duration > 1000;
+
+                    const urlPath = url.split("?")[0];
+                    const pathParts = urlPath.replace(/https?:\/\/[^/]+/, "").split("/").filter(Boolean);
+                    const shortPath = pathParts.length > 2
+                      ? "/.../" + pathParts.slice(-2).join("/")
+                      : "/" + pathParts.join("/");
+                    const host = url.match(/https?:\/\/([^/]+)/)?.[1] || "";
+
+                    return (
+                      <div
+                        key={`net-${i}`}
+                        onClick={() => gotoEvent(evt)}
+                        className="px-3 py-2.5 cursor-pointer hover:bg-surface-2/50 transition-colors"
+                      >
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${isErr ? "bg-danger" : "bg-success"}`} />
+                          <span className={`text-[10px] font-bold uppercase tracking-wider ${
+                            method === "POST" ? "text-warning" : method === "DELETE" ? "text-danger" : method === "PUT" ? "text-glow" : "text-dim"
+                          }`}>
+                            {method}
+                          </span>
+                          <span className={`text-[10px] font-mono font-bold ${isErr ? "text-danger" : "text-success"}`}>
+                            {status || "ERR"}
+                          </span>
+                        </div>
+                        <div className="ml-12">
+                          <p className="text-xs font-mono text-lite/80 truncate leading-snug" title={url}>{shortPath}</p>
+                          <p className="text-[10px] font-mono text-dim/60 truncate">{host}</p>
+                          <div className="flex items-center gap-2 mt-1.5">
+                            <div className="flex-1 h-1.5 bg-surface-3/50 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all ${isErr ? "bg-danger" : isSlow ? "bg-warning" : "bg-glow"}`}
+                                style={{ width: `${Math.min(Math.max((duration / 2000) * 100, 3), 100)}%` }}
+                              />
+                            </div>
+                            <span className={`text-[10px] font-mono font-bold shrink-0 ${isErr ? "text-danger" : isSlow ? "text-warning" : "text-dim"}`}>
+                              {formatMs(duration)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            )}
+
+            {/* Console Tab */}
+            {sidebarTab === "console" && (
+              consoleEvents.length === 0 ? (
+                <div className="flex items-center justify-center h-full text-dim text-sm">
+                  <p>No console logs recorded</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-surface-3/30">
+                  {consoleEvents.map((evt, i) => {
+                    const offset = evt.timestamp - baseTs;
                     const level = String(evt.level || "log");
                     const isWarn = level === "warn";
                     const isError = level === "error";
                     const color = isError ? "text-danger" : isWarn ? "text-warning" : "text-glow";
-                    const bgColor = isError ? "bg-danger/10 border-danger" : isWarn ? "bg-warning/10 border-warning" : "bg-glow/5 border-glow";
 
                     return (
                       <div
-                        key={`c-${i}`}
-                        data-live-active={isLatest ? "true" : undefined}
+                        key={`con-${i}`}
                         onClick={() => gotoEvent(evt)}
-                        className={`px-3 py-2.5 cursor-pointer transition-all duration-300 ${
-                          isFuture ? "opacity-20 grayscale"
-                          : isLatest ? `${bgColor} border-l-2`
-                          : "opacity-70 hover:opacity-100 hover:bg-surface-2/50"
-                        }`}
+                        className="px-3 py-2.5 cursor-pointer hover:bg-surface-2/50 transition-colors"
                       >
                         <div className="flex items-center gap-2 mb-1">
                           <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
                           <svg className={`w-3 h-3 shrink-0 ${color}`} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
                             <rect x="2" y="3" width="12" height="10" rx="1.5" />
-                            <path d="M5 8l2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                            <path d="M5 7l2 2 -2 2" strokeLinecap="round" strokeLinejoin="round" />
+                            <path d="M9 11h3" strokeLinecap="round" />
                           </svg>
                           <span className={`text-[10px] font-bold uppercase tracking-wider ${color}`}>
                             {level}
                           </span>
                         </div>
                         <div className="ml-12">
-                          <p className="text-xs font-mono text-lite/80 leading-snug line-clamp-2">
+                          <p className="text-xs font-mono text-lite/80 leading-snug whitespace-pre-wrap">
                             {String(evt.message || "")}
                           </p>
                         </div>
                       </div>
                     );
-                  }
+                  })}
+                </div>
+              )
+            )}
 
-                  // ── Network Request ──
-                  const status = evt.status as number;
-                  const duration = (evt.duration as number) || 0;
-                  const method = String(evt.method || "GET");
-                  const url = String(evt.url || "");
-                  const isErr = status >= 400 || status === 0;
-                  const isSlow = duration > 1000;
-
-                  const urlPath = url.split("?")[0];
-                  const pathParts = urlPath.replace(/https?:\/\/[^/]+/, "").split("/").filter(Boolean);
-                  const shortPath = pathParts.length > 2
-                    ? "/.../" + pathParts.slice(-2).join("/")
-                    : "/" + pathParts.join("/");
-                  const host = url.match(/https?:\/\/([^/]+)/)?.[1] || "";
-
-                  return (
-                    <div
-                      key={`n-${i}`}
-                      data-live-active={isLatest ? "true" : undefined}
-                      onClick={() => gotoEvent(evt)}
-                      className={`px-3 py-2.5 cursor-pointer transition-all duration-300 ${
-                        isFuture ? "opacity-20 grayscale"
-                        : isLatest
-                          ? isErr ? "bg-danger/5 border-l-2 border-danger" : "bg-glow/5 border-l-2 border-glow"
-                        : "opacity-70 hover:opacity-100 hover:bg-surface-2/50"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${isErr ? "bg-danger" : "bg-success"}`} />
-                        <span className={`text-[10px] font-bold uppercase tracking-wider ${
-                          method === "POST" ? "text-warning" : method === "DELETE" ? "text-danger" : method === "PUT" ? "text-glow" : "text-dim"
-                        }`}>
-                          {method}
-                        </span>
-                        <span className={`text-[10px] font-mono font-bold ${isErr ? "text-danger" : "text-success"}`}>
-                          {status || "ERR"}
-                        </span>
+            {/* Clicks Tab */}
+            {sidebarTab === "clicks" && (
+              clickEvents.length === 0 ? (
+                <div className="flex items-center justify-center h-full text-dim text-sm">
+                  <p>No click events recorded</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-surface-3/30">
+                  {/* Click summary header */}
+                  <div className="px-3 py-2 bg-surface-2/30">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[10px] font-bold uppercase text-dim">Click Summary</span>
+                      <button
+                        onClick={() => setShowHeatmap(!showHeatmap)}
+                        className={`text-[10px] px-2 py-1 rounded transition-colors ${
+                          showHeatmap ? "bg-danger/20 text-danger" : "bg-surface-3 text-dim hover:text-lite"
+                        }`}
+                      >
+                        {showHeatmap ? "Hide" : "Show"} Heatmap
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="bg-surface-3/50 rounded px-2 py-1.5">
+                        <div className="text-glow font-bold">{clickCount}</div>
+                        <div className="text-dim/60 text-[10px]">Total Clicks</div>
                       </div>
-                      <div className="ml-12">
-                        <p className="text-xs font-mono text-lite/80 truncate leading-snug" title={url}>{shortPath}</p>
-                        <p className="text-[10px] font-mono text-dim/60 truncate">{host}</p>
-                        <div className="flex items-center gap-2 mt-1.5">
-                          <div className="flex-1 h-1.5 bg-surface-3/50 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all ${isErr ? "bg-danger" : isSlow ? "bg-warning" : "bg-glow"}`}
-                              style={{ width: `${Math.min(Math.max((duration / 2000) * 100, 3), 100)}%` }}
-                            />
-                          </div>
-                          <span className={`text-[10px] font-mono font-bold shrink-0 ${isErr ? "text-danger" : isSlow ? "text-warning" : "text-dim"}`}>
-                            {formatMs(duration)}
-                          </span>
+                      <div className="bg-surface-3/50 rounded px-2 py-1.5">
+                        <div className="text-lite font-bold">
+                          {totalTime > 0 ? (clickCount / (totalTime / 60000)).toFixed(1) : 0}
                         </div>
+                        <div className="text-dim/60 text-[10px]">Clicks/min</div>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                  {/* Click list */}
+                  {clickEvents.map((evt, i) => {
+                    const offset = evt.timestamp - baseTs;
+                    const target = evt.target || "";
+                    // Parse target to get element info
+                    const tagMatch = target.match(/^(\w+)/);
+                    const tag = tagMatch ? tagMatch[1] : "element";
+                    const idMatch = target.match(/#([\w-]+)/);
+                    const id = idMatch ? `#${idMatch[1]}` : "";
+                    const classMatch = target.match(/\.([\w-]+)/);
+                    const cls = classMatch ? `.${classMatch[1]}` : "";
+
+                    return (
+                      <div
+                        key={`click-${i}`}
+                        onClick={() => gotoEvent(evt)}
+                        className="px-3 py-2 cursor-pointer hover:bg-surface-2/50 transition-colors"
+                      >
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
+                          <svg className="w-3 h-3 text-danger shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                            <circle cx="12" cy="12" r="4" />
+                          </svg>
+                          <span className="text-[10px] font-mono text-lite">
+                            ({evt.x}, {evt.y})
+                          </span>
+                        </div>
+                        {target && (
+                          <div className="ml-12">
+                            <p className="text-[10px] font-mono text-dim truncate" title={target}>
+                              <span className="text-warning">{tag}</span>
+                              {id && <span className="text-glow">{id}</span>}
+                              {cls && <span className="text-dim/60">{cls}</span>}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )
             )}
           </div>
 
           <div className="px-4 py-2 border-t border-surface-3 bg-surface-2/30 flex items-center justify-between text-[10px] text-dim">
+            <span className="font-mono text-glow">{formatTime(currentTime)}</span>
             <span>
-              {errorCount} errors &middot; {networkCount} requests
-              {consoleCount > 0 && <> &middot; {consoleCount} logs</>}
+              {sidebarTab === "activity" && (
+                <>
+                  {errorCount} errors &middot; {networkCount} requests
+                  {consoleCount > 0 && <> &middot; {consoleCount} logs</>}
+                </>
+              )}
+              {sidebarTab === "network" && (
+                <>
+                  {networkCount} total &middot; {failedCount > 0 && <span className="text-danger">{failedCount} failed</span>}
+                </>
+              )}
+              {sidebarTab === "console" && <>{consoleCount} logs</>}
+              {sidebarTab === "clicks" && <>{clickCount} clicks</>}
             </span>
-            {failedCount > 0 && <span className="text-danger font-bold">{failedCount} failed</span>}
           </div>
         </div>
       </div>

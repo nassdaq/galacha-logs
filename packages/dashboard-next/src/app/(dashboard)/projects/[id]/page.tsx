@@ -26,7 +26,7 @@ import {
   CreditCard,
   Laptop,
   BarChart3,
-  Lightbulb,
+  Search,
 } from "lucide-react";
 
 const PAGE_SIZE = 15;
@@ -166,11 +166,13 @@ export default function ProjectDetailPage() {
   const [ghSearching, setGhSearching] = useState(false);
   const ghTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [snippetCopied, setSnippetCopied] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const loadSessions = useCallback(async (p: number) => {
+  const loadSessions = useCallback(async (p: number, search?: string) => {
     setSessionsLoading(true);
     try {
-      const data: SessionsResponse = await api.getSessions(projectId, p, PAGE_SIZE);
+      const data: SessionsResponse = await api.getSessions(projectId, p, PAGE_SIZE, search || undefined);
       setSessions(data.sessions);
       setTotalSessions(data.total);
       setTotalEvents(data.total_events);
@@ -181,6 +183,14 @@ export default function ProjectDetailPage() {
       setSessionsLoading(false);
     }
   }, [projectId]);
+
+  const handleSearch = (query: string) => {
+    setSearchQuery(query);
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = setTimeout(() => {
+      loadSessions(1, query);
+    }, 300);
+  };
 
   useEffect(() => {
     (async () => {
@@ -552,38 +562,6 @@ export default function ProjectDetailPage() {
             </Link>
           )}
 
-          {/* Insights CTA — vitals, heatmaps, journeys */}
-          {!loading && (
-            <Link
-              href={`/projects/${projectId}/insights`}
-              className="group relative rounded-xl p-3 flex items-center gap-3 no-underline overflow-hidden transition-all duration-500 shrink-0"
-              style={{
-                background: "linear-gradient(135deg, #f59e0b, #ef4444)",
-                boxShadow: "0 2px 20px rgba(245,158,11,0.15)",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.boxShadow = "0 6px 40px rgba(245,158,11,0.35)";
-                e.currentTarget.style.transform = "translateY(-1px)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.boxShadow = "0 2px 20px rgba(245,158,11,0.15)";
-                e.currentTarget.style.transform = "translateY(0)";
-              }}
-            >
-              <div className="absolute inset-0 opacity-15" style={{
-                background: "radial-gradient(circle at 80% 50%, rgba(255,255,255,0.3) 0%, transparent 50%)",
-                animation: "pulse 3s ease-in-out infinite 0.5s",
-              }} />
-              <div className="relative w-9 h-9 rounded-lg flex items-center justify-center" style={{ backgroundColor: "rgba(255,255,255,0.15)" }}>
-                <Lightbulb className="w-5 h-5 text-white" />
-              </div>
-              <div className="relative flex-1">
-                <p className="text-[13px] font-semibold text-white">Insights</p>
-                <p className="text-[10px] text-white/50">Vitals, heatmaps, journeys</p>
-              </div>
-              <ChevronRight className="relative w-4 h-4 text-white/50 group-hover:text-white transition-all group-hover:translate-x-0.5" />
-            </Link>
-          )}
         </div>
 
         {/* Right: Sessions list */}
@@ -598,10 +576,23 @@ export default function ProjectDetailPage() {
                 style={{ color: "var(--t-text-muted)" }}
               >
                 Sessions
+                {totalSessions > 0 && (
+                  <span className="ml-2 text-[10px] font-normal" style={{ color: "var(--t-text-faint)" }}>
+                    ({totalSessions})
+                  </span>
+                )}
               </h3>
-              <span className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>
-                {totalSessions > 0 ? `${totalSessions} total` : ""}
-              </span>
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "var(--t-text-faint)" }} />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => handleSearch(e.target.value)}
+                  placeholder="Search users, pages..."
+                  className="pl-8 pr-3 py-1.5 rounded-lg text-[12px] w-48 outline-none"
+                  style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text)", border: "1px solid var(--t-panel-border)" }}
+                />
+              </div>
             </div>
 
             {loading ? (
