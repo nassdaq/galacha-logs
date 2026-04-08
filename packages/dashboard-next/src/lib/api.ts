@@ -250,7 +250,7 @@ class ApiClient {
 
   // Errors
   async getTopErrors(projectId?: string, days = 7): Promise<{
-    errors: Array<{ message: string; count: number; last_seen: string; source: string | null }>;
+    errors: Array<{ message: string; count: number; last_seen: string; source: string | null; project_name: string | null; project_id: string | null }>;
     total_errors: number;
   }> {
     const params = new URLSearchParams({ days: days.toString() });
