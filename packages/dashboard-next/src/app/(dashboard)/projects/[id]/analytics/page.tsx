@@ -10,8 +10,9 @@ import {
   ArrowLeft, Activity, Users, Clock, MousePointerClick,
   TrendingDown, Zap, Wifi, Globe, Monitor, Smartphone,
   BarChart3, FileText, Link2, Languages, Sun, Moon,
-  AlertTriangle, MousePointer, HardDrive,
+  AlertTriangle, MousePointer, HardDrive, MapPin,
 } from "lucide-react";
+import { WorldMap } from "@/components/WorldMap";
 
 const mono: React.CSSProperties = { fontFamily: "Montserrat, sans-serif" };
 const panel: React.CSSProperties = { backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" };
@@ -303,11 +304,20 @@ export default function ProjectAnalyticsPage() {
             </Card>
           </div>
 
-          {/* Row 4: Geo + Top Pages + Referrers */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-            <Card title="Geography" icon={Globe}>
-              <GeoList items={data.geo_breakdown} />
-            </Card>
+          {/* Row 4: World Map */}
+          <Card title="Visitors Around the World" icon={MapPin} className="col-span-full">
+            <div className="grid grid-cols-12 gap-3">
+              <div className="col-span-12 lg:col-span-9" style={{ minHeight: 220 }}>
+                <WorldMap items={data.geo_breakdown} />
+              </div>
+              <div className="col-span-12 lg:col-span-3">
+                <GeoList items={data.geo_breakdown} />
+              </div>
+            </div>
+          </Card>
+
+          {/* Row 5: Top Pages + Referrers */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
             <Card title="Top Pages" icon={FileText}>
               <HBars items={data.top_pages.map(p => ({ ...p, name: p.name.replace(/https?:\/\/[^/]+/, '') || '/' }))} color="#a855f7" />
             </Card>
@@ -316,7 +326,7 @@ export default function ProjectAnalyticsPage() {
             </Card>
           </div>
 
-          {/* Row 5: OS + Screens + Languages + Color scheme */}
+          {/* Row 6: OS + Screens + Languages + Color scheme */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             <Card title="OS" icon={Smartphone}>
               <HBars items={data.os_breakdown} color="#6366f1" />
@@ -340,7 +350,7 @@ export default function ProjectAnalyticsPage() {
             </Card>
           </div>
 
-          {/* Row 6: Day of Week + Session Depth + New vs Returning */}
+          {/* Row 7: Day of Week + Session Depth + New vs Returning */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
             <Card title="Day of Week" icon={BarChart3}>
               {(() => {
