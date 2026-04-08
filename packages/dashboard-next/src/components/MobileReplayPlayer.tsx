@@ -254,7 +254,7 @@ export function MobileReplayPlayer({ sessionId, events, metadata }: MobileReplay
             className="rounded-[1.5rem] overflow-hidden relative"
             style={{ backgroundColor: "#000", aspectRatio: `${screenW} / ${screenH}` }}
           >
-            <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain" }} />
+            <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain", imageRendering: "auto" }} />
             {frames.length === 0 && (
               <div className="absolute inset-0 flex items-center justify-center flex-col gap-2">
                 <Smartphone className="w-8 h-8" style={{ color: "var(--t-text-faint)" }} />

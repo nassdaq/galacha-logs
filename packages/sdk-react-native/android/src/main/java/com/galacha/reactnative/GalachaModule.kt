@@ -104,10 +104,16 @@ class GalachaModule : Module() {
   private fun processFrame(bitmap: Bitmap, width: Int, height: Int, quality: Int) {
     val timestamp = System.currentTimeMillis()
 
-    // Compress to JPEG
+    // Use PNG for high quality (lossless), JPEG otherwise
+    val usePng = quality >= 90
     val stream = ByteArrayOutputStream()
-    bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
-    val jpegBytes = stream.toByteArray()
+    if (usePng) {
+      bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+    } else {
+      bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
+    }
+    val imageBytes = stream.toByteArray()
+    val format = if (usePng) "png" else "jpeg"
 
     // Get current pixels for diffing
     val currentPixels = IntArray(width * height)
@@ -119,7 +125,7 @@ class GalachaModule : Module() {
       previousPixels = currentPixels
       prevWidth = width
       prevHeight = height
-      emitFrame("screen_snapshot", 0, 0, width, height, "jpeg", jpegBytes, timestamp)
+      emitFrame("screen_snapshot", 0, 0, width, height, format, imageBytes, timestamp)
       return
     }
 
@@ -149,7 +155,7 @@ class GalachaModule : Module() {
 
     // Full snapshot if >30% changed
     if (changeRatio > 0.30) {
-      emitFrame("screen_snapshot", 0, 0, width, height, "jpeg", jpegBytes, timestamp)
+      emitFrame("screen_snapshot", 0, 0, width, height, format, imageBytes, timestamp)
       return
     }
 
@@ -166,7 +172,7 @@ class GalachaModule : Module() {
       cropped.recycle()
       emitFrame("screen_diff", cropX, cropY, cropW, cropH, "png", diffStream.toByteArray(), timestamp)
     } catch (_: Exception) {
-      emitFrame("screen_snapshot", 0, 0, width, height, "jpeg", jpegBytes, timestamp)
+      emitFrame("screen_snapshot", 0, 0, width, height, format, imageBytes, timestamp)
     }
 
     bitmap.recycle()
