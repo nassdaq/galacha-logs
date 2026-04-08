@@ -299,41 +299,8 @@ async fn collect_events(
     // Clone error data for background task
     let js_errors: Vec<serde_json::Value> = js_errors.into_iter().cloned().collect();
 
-    // ── Extract screen frames before storage (strip base64 data, store as binary files) ──
-    let mut events_for_storage = batch.events.clone();
-    let storage_for_frames = state.storage.clone();
-    let session_dir_for_frames = session_dir.clone();
-
-    for event in events_for_storage.iter_mut() {
-        let event_type = event.get("type").and_then(|v| v.as_str()).unwrap_or("");
-        if event_type == "screen_snapshot" || event_type == "screen_diff" {
-            if let Some(data_str) = event.get("data").and_then(|v| v.as_str()) {
-                let ts = event.get("timestamp").and_then(|v| v.as_i64()).unwrap_or(0);
-                let fmt = event.get("format").and_then(|v| v.as_str()).unwrap_or("jpeg");
-                let ext = if fmt == "png" { "png" } else { "jpg" };
-                let frame_ref = format!("frames/{}.{}", ts, ext);
-
-                // Decode base64 and store as binary
-                if let Ok(binary_data) = base64::engine::general_purpose::STANDARD.decode(data_str) {
-                    let frame_path = format!("{}/{}", session_dir_for_frames, frame_ref);
-                    if let Err(e) = storage_for_frames.store_segment(&frame_path, &binary_data).await {
-                        tracing::error!("Failed to store frame {}: {:?}", frame_ref, e);
-                    }
-                }
-
-                // Replace inline data with reference
-                if let Some(obj) = event.as_object_mut() {
-                    obj.remove("data");
-                    obj.insert("frame_ref".to_string(), serde_json::Value::String(frame_ref));
-                }
-            }
-        }
-    }
-
-    // Re-serialize events with frame refs (no inline base64)
-    let events_json = serde_json::to_vec(&events_for_storage)
-        .unwrap_or(events_json);
-    let compressed = compress_gzip(&events_json).unwrap_or(compressed);
+    // Screen frame data stays inline in events for now (base64 encoded).
+    // Future optimization: extract to separate storage for bandwidth savings.
 
     let session_dir_bg = session_dir.clone();
     tokio::spawn(async move {
