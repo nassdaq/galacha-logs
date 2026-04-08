@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 import { feature } from "topojson-client";
-import type { Topology, GeometryCollection } from "topojson-specification";
 
 const GEO_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
 
@@ -73,12 +73,13 @@ function ringToPath(ring: number[][]): string {
     .join(" ") + " Z";
 }
 
-function geoToPath(geometry: GeoJSON.Geometry): string {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function geoToPath(geometry: any): string {
   if (geometry.type === "Polygon") {
     return geometry.coordinates.map(ringToPath).join(" ");
   }
   if (geometry.type === "MultiPolygon") {
-    return geometry.coordinates.map(poly => poly.map(ringToPath).join(" ")).join(" ");
+    return geometry.coordinates.map((poly: number[][][]) => poly.map(ringToPath).join(" ")).join(" ");
   }
   return "";
 }
@@ -112,24 +113,30 @@ interface WorldMapProps {
 }
 
 /* Cache fetched topology */
-let geoCache: GeoJSON.Feature[] | null = null;
-let geoPromise: Promise<GeoJSON.Feature[]> | null = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let geoCache: any[] | null = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let geoPromise: Promise<any[]> | null = null;
 
-function fetchGeo(): Promise<GeoJSON.Feature[]> {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function fetchGeo(): Promise<any[]> {
   if (geoCache) return Promise.resolve(geoCache);
   if (geoPromise) return geoPromise;
   geoPromise = fetch(GEO_URL)
     .then(r => r.json())
-    .then((topo: Topology) => {
-      const countries = feature(topo, topo.objects.countries as GeometryCollection);
-      geoCache = countries.features;
-      return geoCache;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .then((topo: any) => {
+      const countries = feature(topo, topo.objects.countries);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      geoCache = (countries as any).features;
+      return geoCache!;
     });
   return geoPromise;
 }
 
 export function WorldMap({ items }: WorldMapProps) {
-  const [countries, setCountries] = useState<GeoJSON.Feature[]>(geoCache || []);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [countries, setCountries] = useState<any[]>(geoCache || []);
 
   useEffect(() => {
     if (geoCache) { setCountries(geoCache); return; }
