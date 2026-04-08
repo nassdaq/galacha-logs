@@ -248,6 +248,16 @@ class ApiClient {
     return this.request("/admin/cleanup", { method: "DELETE" });
   }
 
+  // Mobile frames
+  async getFrame(sessionId: string, frameRef: string): Promise<Blob> {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/sessions/${sessionId}/frames/${frameRef}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new Error(`Frame fetch failed: ${res.status}`);
+    return res.blob();
+  }
+
   // Errors
   async getTopErrors(projectId?: string, days = 7): Promise<{
     errors: Array<{ message: string; count: number; last_seen: string; source: string | null; project_name: string | null; project_id: string | null }>;
