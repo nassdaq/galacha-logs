@@ -28,6 +28,8 @@ pub struct TopError {
     pub count: i64,
     pub last_seen: chrono::DateTime<chrono::Utc>,
     pub source: Option<String>,
+    pub project_name: Option<String>,
+    pub project_id: Option<uuid::Uuid>,
 }
 
 #[derive(Debug, Serialize)]
@@ -64,13 +66,16 @@ async fn get_top_errors(
 
         sqlx::query_as::<_, TopError>(
             "SELECT
-                message,
+                e.message,
                 COUNT(*) as count,
-                MAX(timestamp) as last_seen,
-                MAX(source) as source
-             FROM errors
-             WHERE project_id = $1 AND timestamp > NOW() - INTERVAL '1 day' * $2
-             GROUP BY message
+                MAX(e.timestamp) as last_seen,
+                MAX(e.source) as source,
+                MAX(p.name) as project_name,
+                e.project_id as project_id
+             FROM errors e
+             JOIN projects p ON e.project_id = p.id
+             WHERE e.project_id = $1 AND e.timestamp > NOW() - INTERVAL '1 day' * $2
+             GROUP BY e.message, e.project_id
              ORDER BY count DESC
              LIMIT $3"
         )
@@ -86,11 +91,13 @@ async fn get_top_errors(
                 e.message,
                 COUNT(*) as count,
                 MAX(e.timestamp) as last_seen,
-                MAX(e.source) as source
+                MAX(e.source) as source,
+                MAX(p.name) as project_name,
+                e.project_id as project_id
              FROM errors e
              JOIN projects p ON e.project_id = p.id
              WHERE p.user_id = $1 AND e.timestamp > NOW() - INTERVAL '1 day' * $2
-             GROUP BY e.message
+             GROUP BY e.message, e.project_id
              ORDER BY count DESC
              LIMIT $3"
         )
