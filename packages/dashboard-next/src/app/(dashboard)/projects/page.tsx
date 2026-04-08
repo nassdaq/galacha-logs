@@ -57,6 +57,8 @@ interface TopError {
   count: number;
   last_seen: string;
   source: string | null;
+  project_name: string | null;
+  project_id: string | null;
 }
 
 export default function ProjectsPage() {
@@ -351,24 +353,33 @@ export default function ProjectsPage() {
                         className="p-3 rounded-lg"
                         style={{ backgroundColor: "var(--t-well-bg)" }}
                       >
-                        <p
-                          className="text-[11px] font-mono truncate mb-1.5"
-                          style={{ color: "#ef4444" }}
-                          title={error.message}
-                        >
-                          {error.message}
-                        </p>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] truncate max-w-[120px]" style={{ color: "var(--t-text-faint)" }}>
-                            {error.source || "Unknown source"}
-                          </span>
+                        <div className="flex items-center gap-1.5 mb-1.5">
+                          {error.project_name && (
+                            <Link
+                              href={`/projects/${error.project_id}`}
+                              className="text-[9px] px-1.5 py-0.5 rounded font-medium shrink-0 no-underline transition-opacity hover:opacity-80"
+                              style={{ color: "var(--t-glow)", backgroundColor: "rgba(139,92,246,0.1)" }}
+                            >
+                              {error.project_name}
+                            </Link>
+                          )}
                           <span
-                            className="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0"
+                            className="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0 ml-auto"
                             style={{ backgroundColor: "rgba(239,68,68,0.1)", color: "#ef4444" }}
                           >
                             {error.count}x
                           </span>
                         </div>
+                        <p
+                          className="text-[11px] font-mono truncate mb-1"
+                          style={{ color: "#ef4444" }}
+                          title={error.message}
+                        >
+                          {error.message}
+                        </p>
+                        <span className="text-[10px] truncate block" style={{ color: "var(--t-text-faint)" }}>
+                          {error.source ? error.source.replace(/https?:\/\/[^/]+/, '') : "Unknown source"}
+                        </span>
                       </div>
                     ))}
                   </div>
