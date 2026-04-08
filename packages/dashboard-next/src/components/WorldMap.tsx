@@ -1,17 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
-import {
-  ComposableMap,
-  Geographies,
-  Geography,
-  Marker,
-  Graticule,
-} from "react-simple-maps";
+import { useEffect, useMemo, useState } from "react";
+import { feature } from "topojson-client";
+import type { Topology, GeometryCollection } from "topojson-specification";
 
 const GEO_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
 
-/* Country centroid coordinates [lat, lng] for marker placement */
+/* Country centroid coordinates [lng, lat] for marker placement */
 const CENTROIDS: Record<string, [number, number]> = {
   AF: [65, 33], AL: [20, 41], DZ: [3, 28], AO: [18.5, -12.5], AR: [-64, -34],
   AM: [45, 40], AU: [134, -25], AT: [14, 47.5], AZ: [50, 40.5], BS: [-76, 24],
@@ -48,12 +43,102 @@ const CENTROIDS: Record<string, [number, number]> = {
   YE: [48, 15.5], ZM: [28, -15], ZW: [29.8, -19],
 };
 
+const W = 960, H = 500;
+
+/* Natural Earth projection (looks more realistic than equirectangular) */
+function naturalEarth(lng: number, lat: number): [number, number] {
+  const toRad = Math.PI / 180;
+  const lambda = lng * toRad;
+  const phi = lat * toRad;
+  const phi2 = phi * phi;
+  const phi4 = phi2 * phi2;
+  const phi6 = phi2 * phi4;
+
+  const x = lambda * (0.8707 - 0.131979 * phi2 + phi6 * (-0.013791 + phi2 * 0.003971));
+  const y = phi * (1.007226 + phi2 * (0.015085 + phi6 * (-0.044475 + 0.028874 * phi2 - 0.005916 * phi4)));
+
+  const scale = 155;
+  const cx = W / 2;
+  const cy = H / 2;
+  return [cx + x * scale, cy - y * scale];
+}
+
+/* Convert GeoJSON coordinate ring to SVG path */
+function ringToPath(ring: number[][]): string {
+  return ring
+    .map((coord, i) => {
+      const [x, y] = naturalEarth(coord[0], coord[1]);
+      return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ") + " Z";
+}
+
+function geoToPath(geometry: GeoJSON.Geometry): string {
+  if (geometry.type === "Polygon") {
+    return geometry.coordinates.map(ringToPath).join(" ");
+  }
+  if (geometry.type === "MultiPolygon") {
+    return geometry.coordinates.map(poly => poly.map(ringToPath).join(" ")).join(" ");
+  }
+  return "";
+}
+
+/* Graticule lines */
+function graticuleLines(): string[] {
+  const lines: string[] = [];
+  // Meridians
+  for (let lng = -180; lng <= 180; lng += 30) {
+    const pts: string[] = [];
+    for (let lat = -90; lat <= 90; lat += 2) {
+      const [x, y] = naturalEarth(lng, lat);
+      pts.push(`${pts.length === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`);
+    }
+    lines.push(pts.join(" "));
+  }
+  // Parallels
+  for (let lat = -60; lat <= 80; lat += 30) {
+    const pts: string[] = [];
+    for (let lng = -180; lng <= 180; lng += 2) {
+      const [x, y] = naturalEarth(lng, lat);
+      pts.push(`${pts.length === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`);
+    }
+    lines.push(pts.join(" "));
+  }
+  return lines;
+}
+
 interface WorldMapProps {
   items: Array<{ country: string; country_code: string | null; city: string | null; count: number }>;
 }
 
+/* Cache fetched topology */
+let geoCache: GeoJSON.Feature[] | null = null;
+let geoPromise: Promise<GeoJSON.Feature[]> | null = null;
+
+function fetchGeo(): Promise<GeoJSON.Feature[]> {
+  if (geoCache) return Promise.resolve(geoCache);
+  if (geoPromise) return geoPromise;
+  geoPromise = fetch(GEO_URL)
+    .then(r => r.json())
+    .then((topo: Topology) => {
+      const countries = feature(topo, topo.objects.countries as GeometryCollection);
+      geoCache = countries.features;
+      return geoCache;
+    });
+  return geoPromise;
+}
+
 export function WorldMap({ items }: WorldMapProps) {
-  const { markers, maxCount } = useMemo(() => {
+  const [countries, setCountries] = useState<GeoJSON.Feature[]>(geoCache || []);
+
+  useEffect(() => {
+    if (geoCache) { setCountries(geoCache); return; }
+    fetchGeo().then(setCountries);
+  }, []);
+
+  const gratLines = useMemo(() => graticuleLines(), []);
+
+  const markers = useMemo(() => {
     const byCode: Record<string, { count: number; country: string }> = {};
     items.forEach(item => {
       const code = item.country_code?.toUpperCase();
@@ -62,83 +147,91 @@ export function WorldMap({ items }: WorldMapProps) {
       byCode[code].count += item.count;
     });
 
-    const countryCodes = new Set(Object.keys(byCode));
     const max = Math.max(...Object.values(byCode).map(v => v.count), 1);
 
-    const m = Object.entries(byCode)
+    return Object.entries(byCode)
       .map(([code, { count, country }]) => {
         const coords = CENTROIDS[code];
         if (!coords) return null;
+        const [x, y] = naturalEarth(coords[0], coords[1]);
         const ratio = count / max;
-        return { code, coords: coords as [number, number], count, country, ratio };
+        return { code, x, y, count, country, ratio };
       })
-      .filter(Boolean) as Array<{ code: string; coords: [number, number]; count: number; country: string; ratio: number }>;
-
-    return { markers: m, maxCount: max, countryCodes };
+      .filter(Boolean) as Array<{ code: string; x: number; y: number; count: number; country: string; ratio: number }>;
   }, [items]);
 
+  const countryPaths = useMemo(() => {
+    return countries.map(f => ({ key: f.id as string, d: geoToPath(f.geometry) }));
+  }, [countries]);
+
   return (
-    <ComposableMap
-      projectionConfig={{ rotate: [-10, 0, 0], scale: 147 }}
-      style={{ width: "100%", height: "100%" }}
-    >
-      {/* Grid lines */}
-      <Graticule stroke="var(--t-panel-border)" strokeWidth={0.4} strokeOpacity={0.3} />
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: "100%" }} preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <radialGradient id="wm-dot-glow">
+          <stop offset="0%" stopColor="var(--t-glow)" stopOpacity="0.8" />
+          <stop offset="60%" stopColor="var(--t-glow)" stopOpacity="0.2" />
+          <stop offset="100%" stopColor="var(--t-glow)" stopOpacity="0" />
+        </radialGradient>
+        <filter id="wm-blur" x="-100%" y="-100%" width="300%" height="300%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="4" />
+        </filter>
+      </defs>
 
-      {/* Country shapes */}
-      <Geographies geography={GEO_URL}>
-        {({ geographies }: { geographies: Array<{ rsmKey: string; properties: Record<string, string> }> }) =>
-          geographies.map((geo: { rsmKey: string; properties: Record<string, string> }) => (
-            <Geography
-              key={geo.rsmKey}
-              geography={geo}
-              fill="var(--t-panel-border)"
-              fillOpacity={0.35}
-              stroke="var(--t-panel-border)"
-              strokeWidth={0.4}
-              strokeOpacity={0.6}
-              style={{
-                default: { outline: "none" },
-                hover: { outline: "none", fillOpacity: 0.5 },
-                pressed: { outline: "none" },
-              }}
-            />
-          ))
-        }
-      </Geographies>
-
-      {/* Glow behind markers */}
-      {markers.map((m) => (
-        <Marker key={`glow-${m.code}`} coordinates={m.coords}>
-          <circle
-            r={4 + m.ratio * 18}
-            fill="var(--t-glow)"
-            opacity={0.1 + m.ratio * 0.15}
-            filter="url(#mapBlur)"
-          />
-        </Marker>
+      {/* Graticule */}
+      {gratLines.map((d, i) => (
+        <path key={i} d={d} fill="none" stroke="var(--t-panel-border)" strokeWidth="0.4" opacity="0.25" />
       ))}
 
-      {/* Session markers */}
+      {/* Country shapes */}
+      {countryPaths.map(({ key, d }) => (
+        <path
+          key={key}
+          d={d}
+          fill="var(--t-panel-border)"
+          fillOpacity={0.3}
+          stroke="var(--t-panel-border)"
+          strokeWidth={0.5}
+          strokeOpacity={0.5}
+        />
+      ))}
+
+      {/* Glow layer */}
+      {markers.map((m) => (
+        <circle
+          key={`g-${m.code}`}
+          cx={m.x}
+          cy={m.y}
+          r={5 + m.ratio * 22}
+          fill="url(#wm-dot-glow)"
+          opacity={0.25 + m.ratio * 0.35}
+          filter="url(#wm-blur)"
+        />
+      ))}
+
+      {/* Session dots */}
       {markers.map((m) => {
-        const r = 2.5 + m.ratio * 9;
+        const r = 3 + m.ratio * 10;
         return (
-          <Marker key={m.code} coordinates={m.coords}>
+          <g key={m.code} className="cursor-pointer">
             <circle
+              cx={m.x}
+              cy={m.y}
               r={r}
               fill="var(--t-glow)"
-              opacity={0.5 + m.ratio * 0.5}
+              opacity={0.45 + m.ratio * 0.55}
               className="transition-all duration-300"
             />
             <circle
-              r={r * 0.45}
+              cx={m.x}
+              cy={m.y}
+              r={r * 0.4}
               fill="white"
-              opacity={0.55 + m.ratio * 0.35}
+              opacity={0.5 + m.ratio * 0.4}
             />
             <title>{m.country}: {m.count.toLocaleString()} sessions</title>
-          </Marker>
+          </g>
         );
       })}
-    </ComposableMap>
+    </svg>
   );
 }
