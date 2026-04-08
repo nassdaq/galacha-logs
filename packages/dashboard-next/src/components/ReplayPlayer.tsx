@@ -254,6 +254,7 @@ export default function ReplayPlayer({
   const [hoverX, setHoverX] = useState(0);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("activity");
   const [showHeatmap, setShowHeatmap] = useState(false);
+  const [playerScale, setPlayerScale] = useState<{ scale: number; offsetX: number; offsetY: number; width: number; height: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const replayerRef = useRef<ReplayerInstance | null>(null);
   const segmentsLoadedRef = useRef(hasPreloadedEvents);
@@ -409,8 +410,13 @@ export default function ReplayPlayer({
         // Center the scaled wrapper within the container
         const scaledW = iframeW * scale;
         const scaledH = iframeH * scale;
-        wrapper.style.marginLeft = `${Math.max(0, (containerW - scaledW) / 2)}px`;
-        wrapper.style.marginTop = `${Math.max(0, (containerH - scaledH) / 2)}px`;
+        const offsetX = Math.max(0, (containerW - scaledW) / 2);
+        const offsetY = Math.max(0, (containerH - scaledH) / 2);
+        wrapper.style.marginLeft = `${offsetX}px`;
+        wrapper.style.marginTop = `${offsetY}px`;
+
+        // Update scale state for heatmap positioning
+        setPlayerScale({ scale, offsetX, offsetY, width: iframeW, height: iframeH });
         return true;
       };
 
@@ -1037,43 +1043,51 @@ export default function ReplayPlayer({
             )}
 
             {/* Click Heatmap Overlay */}
-            {showHeatmap && clickEvents.length > 0 && sessionMeta?.screenWidth && sessionMeta?.screenHeight && (
-              <div
-                className="absolute inset-0 z-20 pointer-events-none"
-                style={{
-                  background: "rgba(0,0,0,0.3)",
-                }}
-              >
-                {clickEvents.map((click, i) => {
-                  // Calculate position as percentage of screen size
-                  const xPct = (click.x / sessionMeta.screenWidth!) * 100;
-                  const yPct = (click.y / sessionMeta.screenHeight!) * 100;
-                  // Normalize intensity based on click density
-                  const clicksNearby = clickEvents.filter((c) =>
-                    Math.abs(c.x - click.x) < 30 && Math.abs(c.y - click.y) < 30
-                  ).length;
-                  const intensity = Math.min(clicksNearby / 3, 1);
-                  const size = 30 + intensity * 20;
+            {showHeatmap && clickEvents.length > 0 && playerScale && (
+              <>
+                {/* Semi-transparent background over full container */}
+                <div className="absolute inset-0 z-20 pointer-events-none bg-black/20" />
+                {/* Heatmap positioned to match scaled player */}
+                <div
+                  className="absolute z-20 pointer-events-none"
+                  style={{
+                    left: playerScale.offsetX,
+                    top: playerScale.offsetY,
+                    width: playerScale.width * playerScale.scale,
+                    height: playerScale.height * playerScale.scale,
+                  }}
+                >
+                  {clickEvents.map((click, i) => {
+                    // Calculate position relative to the recorded viewport, then scale
+                    const x = click.x * playerScale.scale;
+                    const y = click.y * playerScale.scale;
+                    // Normalize intensity based on click density
+                    const clicksNearby = clickEvents.filter((c) =>
+                      Math.abs(c.x - click.x) < 30 && Math.abs(c.y - click.y) < 30
+                    ).length;
+                    const intensity = Math.min(clicksNearby / 3, 1);
+                    const size = (30 + intensity * 20) * playerScale.scale;
 
-                  return (
-                    <div
-                      key={`click-${i}`}
-                      className="absolute rounded-full"
-                      style={{
-                        left: `${xPct}%`,
-                        top: `${yPct}%`,
-                        width: size,
-                        height: size,
-                        transform: "translate(-50%, -50%)",
-                        background: `radial-gradient(circle, rgba(239, 68, 68, ${0.4 + intensity * 0.4}) 0%, rgba(239, 68, 68, 0) 70%)`,
-                        boxShadow: `0 0 ${10 + intensity * 15}px rgba(239, 68, 68, ${0.3 + intensity * 0.3})`,
-                      }}
-                      title={click.target ? `Click: ${click.target.slice(0, 50)}` : `Click at ${click.x}, ${click.y}`}
-                    />
-                  );
-                })}
+                    return (
+                      <div
+                        key={`click-${i}`}
+                        className="absolute rounded-full"
+                        style={{
+                          left: x,
+                          top: y,
+                          width: size,
+                          height: size,
+                          transform: "translate(-50%, -50%)",
+                          background: `radial-gradient(circle, rgba(239, 68, 68, ${0.4 + intensity * 0.4}) 0%, rgba(239, 68, 68, 0) 70%)`,
+                          boxShadow: `0 0 ${(10 + intensity * 15) * playerScale.scale}px rgba(239, 68, 68, ${0.3 + intensity * 0.3})`,
+                        }}
+                        title={click.target ? `Click: ${click.target.slice(0, 50)}` : `Click at ${click.x}, ${click.y}`}
+                      />
+                    );
+                  })}
+                </div>
                 {/* Heatmap legend */}
-                <div className="absolute bottom-4 left-4 bg-black/70 backdrop-blur-sm rounded-lg px-3 py-2 text-xs text-white">
+                <div className="absolute bottom-4 left-4 z-30 bg-black/70 backdrop-blur-sm rounded-lg px-3 py-2 text-xs text-white">
                   <div className="flex items-center gap-2 mb-1">
                     <div className="w-3 h-3 rounded-full bg-red-500/40" />
                     <span>Low</span>
@@ -1082,7 +1096,7 @@ export default function ReplayPlayer({
                   </div>
                   <div className="text-white/60">{clickCount} total clicks</div>
                 </div>
-              </div>
+              </>
             )}
 
             {/* Skip indicator overlay — centered with animation */}
