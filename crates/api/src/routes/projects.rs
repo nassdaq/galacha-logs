@@ -1,4 +1,5 @@
-use axum::{extract::State, routing::post, Json, Router};
+use axum::{extract::{Path, State}, routing::{delete, post}, Json, Router};
+use uuid::Uuid;
 use serde::Serialize;
 
 use crate::error::AppError;
@@ -41,7 +42,17 @@ async fn list_projects(
     Ok(Json(ProjectsListResponse { projects }))
 }
 
+async fn delete_project_handler(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    project::delete_project(&state.pool, id, auth.user_id).await?;
+    Ok(Json(serde_json::json!({ "deleted": true })))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/projects", post(create_project).get(list_projects))
+        .route("/api/v1/projects/{id}", delete(delete_project_handler))
 }

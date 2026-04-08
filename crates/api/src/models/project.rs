@@ -71,6 +71,21 @@ pub async fn find_by_api_key(pool: &PgPool, api_key: &str) -> Result<Project, Ap
         .ok_or_else(|| AppError::Unauthorized("Invalid API key".to_string()))
 }
 
+pub async fn delete_project(pool: &PgPool, id: Uuid, user_id: Uuid) -> Result<(), AppError> {
+    // Only the owner can delete — verify ownership (not just membership)
+    let rows = sqlx::query("DELETE FROM projects WHERE id = $1 AND user_id = $2")
+        .bind(id)
+        .bind(user_id)
+        .execute(pool)
+        .await?;
+
+    if rows.rows_affected() == 0 {
+        return Err(AppError::NotFound("Project not found or not owned by you".to_string()));
+    }
+
+    Ok(())
+}
+
 pub async fn find_by_id(pool: &PgPool, id: Uuid, user_id: Uuid) -> Result<Project, AppError> {
     sqlx::query_as::<_, Project>(
         "SELECT * FROM projects WHERE id = $1 AND (
