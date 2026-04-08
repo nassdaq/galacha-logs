@@ -23,6 +23,7 @@ pub struct EventBatch {
     pub visitor_id: String,
     pub events: Vec<serde_json::Value>,
     pub user_identifier: Option<String>,
+    pub user_traits: Option<serde_json::Value>,
     pub timestamp: Option<i64>,
     pub platform: Option<String>,
 }

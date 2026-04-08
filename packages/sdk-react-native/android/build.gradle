@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.galacha.reactnative'
+version = '0.1.3'
+
+android {
+  namespace "com.galacha.reactnative"
+  defaultConfig {
+    minSdk 24
+    versionCode 1
+    versionName "0.1.3"
+  }
+}

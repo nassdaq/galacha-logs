@@ -37,7 +37,6 @@ import {
 export * from './types';
 export { TouchCaptureView, createTouchHandlers } from './recorder/touch';
 export { createNavigationRecorder, trackScreen } from './recorder/navigation';
-export { setPrivacyMode } from './recorder/screen';
 export { GalachaPrivate } from './components/GalachaPrivate';
 
 // Constants

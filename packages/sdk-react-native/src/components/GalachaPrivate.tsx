@@ -18,7 +18,7 @@ function updateNativeMask() {
 }
 
 export function GalachaPrivate({ children, style }: { children: React.ReactNode; style?: object }) {
-  const viewRef = useRef<View>(null);
+  const viewRef = useRef<InstanceType<typeof View>>(null);
 
   useEffect(() => {
     const node = viewRef.current;

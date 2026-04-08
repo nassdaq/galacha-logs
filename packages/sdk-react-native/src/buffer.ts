@@ -66,9 +66,8 @@ export class EventBuffer {
     this.events.push(event);
 
     // Estimate byte size — frame events carry base64 data
-    const evtAny = event as Record<string, unknown>;
-    if (typeof evtAny.data === 'string') {
-      this.estimatedBytes += (evtAny.data as string).length;
+    if ('data' in event && typeof (event as { data?: string }).data === 'string') {
+      this.estimatedBytes += ((event as { data: string }).data).length;
     } else {
       this.estimatedBytes += 200; // rough estimate for non-frame events
     }

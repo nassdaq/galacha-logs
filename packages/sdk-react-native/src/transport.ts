@@ -39,25 +39,21 @@ export class Transport {
     attempt: number
   ): Promise<boolean> {
     const json = JSON.stringify(batch);
-    const { body, compressed } = compress(json);
 
     const url = `${this.apiUrl}/api/v1/events`;
     const headers: Record<string, string> = {
       'X-API-Key': this.projectKey,
+      'Content-Type': 'application/json',
     };
 
-    if (compressed) {
-      headers['Content-Type'] = 'application/octet-stream';
-      headers['Content-Encoding'] = 'gzip';
-    } else {
-      headers['Content-Type'] = 'application/json';
-    }
+    // Send as plain JSON — React Native fetch doesn't reliably handle Uint8Array bodies
+    const body = json;
 
     try {
       const response = await fetch(url, {
         method: 'POST',
         headers,
-        body: body as string | Uint8Array,
+        body,
       });
 
       if (response.ok) {
@@ -68,7 +64,8 @@ export class Transport {
       // Handle different error types
       if (response.status >= 400 && response.status < 500 && response.status !== 429) {
         // Client error (except rate limit) - don't retry
-        warnLog(`Client error ${response.status}, not retrying`);
+        const errBody = await response.text().catch(() => '');
+        warnLog(`Client error ${response.status}: ${errBody}`);
         return false;
       }
 
