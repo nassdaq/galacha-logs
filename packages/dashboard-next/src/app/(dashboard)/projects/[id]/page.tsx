@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { getUser } from "@/lib/auth";
@@ -27,6 +27,8 @@ import {
   Laptop,
   BarChart3,
   Search,
+  AlertTriangle,
+  Trash2,
 } from "lucide-react";
 
 const PAGE_SIZE = 15;
@@ -147,6 +149,7 @@ function getLocation(meta: Record<string, unknown>): string | null {
 
 export default function ProjectDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const projectId = params.id as string;
 
   const [project, setProject] = useState<Project | null>(null);
@@ -168,6 +171,9 @@ export default function ProjectDetailPage() {
   const [snippetCopied, setSnippetCopied] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [errors, setErrors] = useState<Array<{ message: string; count: number; last_seen: string; source: string | null }>>([]);
+  const [totalErrors, setTotalErrors] = useState(0);
+  const [deleting, setDeleting] = useState(false);
 
   const loadSessions = useCallback(async (p: number, search?: string) => {
     setSessionsLoading(true);
@@ -195,13 +201,15 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     (async () => {
       try {
-        const [projData, credData] = await Promise.all([
+        const [projData, credData, errData] = await Promise.all([
           api.getProjects(),
           api.getCredits().catch(() => null),
+          api.getTopErrors(projectId, 30).catch(() => null),
         ]);
         const found = projData.projects.find((p) => p.id === projectId);
         if (found) setProject(found);
         if (credData) setCredits(credData);
+        if (errData) { setErrors(errData.errors); setTotalErrors(errData.total_errors); }
         await loadSessions(1);
       } catch {
         // handled
@@ -210,6 +218,18 @@ export default function ProjectDetailPage() {
       }
     })();
   }, [projectId, loadSessions]);
+
+  const handleDeleteProject = async () => {
+    if (!confirm("Are you sure you want to delete this project? This will permanently remove all sessions, errors, and analytics data. This cannot be undone.")) return;
+    setDeleting(true);
+    try {
+      await api.deleteProject(projectId);
+      router.push("/projects");
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Failed to delete project");
+      setDeleting(false);
+    }
+  };
 
   const loadMembers = useCallback(async () => {
     try {
@@ -560,6 +580,70 @@ export default function ProjectDetailPage() {
               </div>
               <ChevronRight className="relative w-4 h-4 text-white/50 group-hover:text-white transition-all group-hover:translate-x-0.5" />
             </Link>
+          )}
+
+          {/* Errors */}
+          {!loading && (
+            <div
+              className="rounded-xl p-4 shrink-0"
+              style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-[11px] font-medium uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--t-text-muted)" }}>
+                  <AlertTriangle className="w-3 h-3" style={{ color: totalErrors > 0 ? "#ef4444" : "var(--t-text-faint)" }} />
+                  Errors
+                  {totalErrors > 0 && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded font-medium" style={{ color: "#ef4444", backgroundColor: "rgba(239,68,68,0.1)" }}>
+                      {totalErrors.toLocaleString()}
+                    </span>
+                  )}
+                </h3>
+              </div>
+
+              {errors.length === 0 ? (
+                <p className="text-[11px] py-2" style={{ color: "var(--t-text-faint)" }}>
+                  No errors in the last 30 days
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {errors.slice(0, 5).map((err, i) => (
+                    <div key={i} className="rounded-lg p-2" style={{ backgroundColor: "var(--t-well-bg)" }}>
+                      <p className="text-[11px] font-medium truncate" style={{ color: "#ef4444" }}>
+                        {err.message}
+                      </p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>
+                          {err.count}x
+                        </span>
+                        {err.source && (
+                          <span className="text-[10px] truncate" style={{ color: "var(--t-text-faint)" }}>
+                            {err.source.replace(/https?:\/\/[^/]+/, '')}
+                          </span>
+                        )}
+                        <span className="text-[9px] ml-auto shrink-0" style={{ color: "var(--t-text-faint)" }}>
+                          {formatTimeAgo(err.last_seen)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Delete project — owner only */}
+          {!loading && isOwner && (
+            <button
+              onClick={handleDeleteProject}
+              disabled={deleting}
+              className="rounded-xl p-3 flex items-center gap-2 text-[12px] font-medium transition-colors shrink-0 disabled:opacity-50"
+              style={{ color: "var(--t-text-faint)", border: "1px solid var(--t-panel-border)", backgroundColor: "transparent" }}
+              onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#ef4444"; e.currentTarget.style.color = "#ef4444"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--t-panel-border)"; e.currentTarget.style.color = "var(--t-text-faint)"; }}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              {deleting ? "Deleting..." : "Delete Project"}
+            </button>
           )}
 
         </div>
