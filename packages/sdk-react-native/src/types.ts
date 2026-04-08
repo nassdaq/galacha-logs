@@ -20,6 +20,14 @@ export interface GalachaConfig {
   captureErrors?: boolean;
   /** Mask text input values for privacy (default: true) */
   maskTextInputs?: boolean;
+  /** Enable native screen capture (default: true) */
+  captureScreen?: boolean;
+  /** Screen capture FPS 1-4 (default: 2) */
+  screenCaptureFps?: number;
+  /** JPEG quality 0.1-1.0 (default: 0.65) */
+  screenCaptureQuality?: number;
+  /** Capture scale 0.25-1.0, lower = smaller frames (default: 0.5) */
+  screenCaptureScale?: number;
   /** Event flush interval in ms (default: 5000) */
   flushIntervalMs?: number;
   /** Max events before flush (default: 50) */
@@ -51,6 +59,10 @@ export enum MobileEventType {
   // Device
   DeviceInfo = 'device_info',
   MemoryWarning = 'memory_warning',
+
+  // Screen capture
+  ScreenSnapshot = 'screen_snapshot',
+  ScreenDiff = 'screen_diff',
 
   // Shared with web
   Identify = 'identify',
@@ -176,6 +188,26 @@ export interface SessionMetaEvent extends BaseEvent {
   device: DeviceInfoEvent;
 }
 
+// Screen capture events
+export interface ScreenSnapshotEvent extends BaseEvent {
+  type: MobileEventType.ScreenSnapshot;
+  width: number;
+  height: number;
+  scale: number;
+  format: 'jpeg' | 'png';
+  data: string; // base64
+}
+
+export interface ScreenDiffEvent extends BaseEvent {
+  type: MobileEventType.ScreenDiff;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  format: 'jpeg' | 'png';
+  data: string; // base64
+}
+
 // Union type of all events
 export type GalachaEvent =
   | AppStateChangeEvent
@@ -191,7 +223,9 @@ export type GalachaEvent =
   | JsErrorEvent
   | IdentifyEvent
   | CustomEventPayload
-  | SessionMetaEvent;
+  | SessionMetaEvent
+  | ScreenSnapshotEvent
+  | ScreenDiffEvent;
 
 // Event batch for transport
 export interface EventBatch {

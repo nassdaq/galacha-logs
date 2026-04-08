@@ -22,6 +22,7 @@ import { startLifecycleRecorder } from './recorder/lifecycle';
 import { startErrorRecorder } from './recorder/errors';
 import { startNetworkRecorder } from './recorder/network';
 import { startTouchRecorder } from './recorder/touch';
+import { startScreenRecorder, setPrivacyMode } from './recorder/screen';
 import { createNavigationRecorder, trackScreen } from './recorder/navigation';
 import {
   now,
@@ -36,6 +37,8 @@ import {
 export * from './types';
 export { TouchCaptureView, createTouchHandlers } from './recorder/touch';
 export { createNavigationRecorder, trackScreen } from './recorder/navigation';
+export { setPrivacyMode } from './recorder/screen';
+export { GalachaPrivate } from './components/GalachaPrivate';
 
 // Constants
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
@@ -49,6 +52,10 @@ const DEFAULT_CONFIG: Omit<ResolvedConfig, 'projectKey'> = {
   captureNetwork: true,
   captureErrors: true,
   maskTextInputs: true,
+  captureScreen: true,
+  screenCaptureFps: 2,
+  screenCaptureQuality: 0.65,
+  screenCaptureScale: 0.5,
   flushIntervalMs: 5000,
   flushMaxEvents: 50,
   sessionTimeoutMs: THIRTY_MINUTES_MS,
@@ -199,6 +206,16 @@ async function init(userConfig: GalachaConfig): Promise<void> {
   // Start touch recorder if enabled
   if (config.captureTouches) {
     recorderTeardowns.push(startTouchRecorder(buffer));
+  }
+
+  // Start native screen capture if enabled
+  if (config.captureScreen) {
+    recorderTeardowns.push(startScreenRecorder(buffer, {
+      fps: config.screenCaptureFps ?? 2,
+      quality: config.screenCaptureQuality ?? 0.65,
+      scale: config.screenCaptureScale ?? 0.5,
+      maskTextInputs: config.maskTextInputs ?? true,
+    }));
   }
 
   teardownFns = recorderTeardowns;
@@ -394,11 +411,11 @@ const Galacha = {
   screen,
   flush,
   stop,
+  setPrivacyMode,
   getSessionId,
   getVisitorId,
   isReady,
   getBuffer,
-  // Utility re-exports
   generateId,
 };
 
@@ -412,6 +429,7 @@ export {
   screen,
   flush,
   stop,
+  setPrivacyMode,
   getSessionId,
   getVisitorId,
   isReady,

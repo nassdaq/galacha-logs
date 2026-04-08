@@ -10,6 +10,7 @@ import { debugLog, warnLog } from './utils';
 
 // Maximum events to retain on failed flush (prevents memory issues)
 const MAX_RETRY_EVENTS = 100;
+const FLUSH_MAX_BYTES = 200_000; // 200KB byte-size flush threshold
 
 export class EventBuffer {
   private events: GalachaEvent[] = [];
@@ -18,6 +19,7 @@ export class EventBuffer {
   private session: SessionManager;
   private transport: Transport;
   private flushing: boolean = false;
+  private estimatedBytes: number = 0;
 
   constructor(
     config: ResolvedConfig,
@@ -62,10 +64,19 @@ export class EventBuffer {
    */
   push(event: GalachaEvent): void {
     this.events.push(event);
+
+    // Estimate byte size — frame events carry base64 data
+    const evtAny = event as Record<string, unknown>;
+    if (typeof evtAny.data === 'string') {
+      this.estimatedBytes += (evtAny.data as string).length;
+    } else {
+      this.estimatedBytes += 200; // rough estimate for non-frame events
+    }
+
     debugLog('Event buffered:', event.type);
 
-    // Threshold-based flush
-    if (this.events.length >= this.config.flushMaxEvents) {
+    // Threshold-based flush (count or bytes)
+    if (this.events.length >= this.config.flushMaxEvents || this.estimatedBytes >= FLUSH_MAX_BYTES) {
       debugLog('Buffer threshold reached, flushing');
       this.flush();
     }
@@ -85,6 +96,7 @@ export class EventBuffer {
       const batch = this._buildBatch();
       const eventsToSend = [...this.events];
       this.events = [];
+      this.estimatedBytes = 0;
 
       const success = await this.transport.send(batch);
 
