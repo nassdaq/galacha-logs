@@ -10,6 +10,7 @@ use chrono::Utc;
 use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
+use base64::Engine;
 use crate::error::AppError;
 use crate::middleware::api_key::ApiKeyProject;
 use crate::models::{credit, session};
@@ -23,6 +24,7 @@ pub struct EventBatch {
     pub events: Vec<serde_json::Value>,
     pub user_identifier: Option<String>,
     pub timestamp: Option<i64>,
+    pub platform: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -192,6 +194,16 @@ async fn collect_events(
         meta
     });
 
+    // Inject platform into metadata for mobile SDKs
+    let session_meta = session_meta.map(|mut meta| {
+        if let (Some(platform), Some(obj)) = (&batch.platform, meta.as_object_mut()) {
+            if matches!(platform.as_str(), "react-native" | "flutter" | "swift" | "kotlin") {
+                obj.insert("platform".to_string(), serde_json::Value::String(platform.clone()));
+            }
+        }
+        meta
+    });
+
     // ── Write metadata + user_identifier BEFORE responding ──
     // These are tiny DB updates (~1ms each) and ensure the dashboard
     // always shows location/device info immediately after recording.
@@ -285,6 +297,42 @@ async fn collect_events(
 
     // Clone error data for background task
     let js_errors: Vec<serde_json::Value> = js_errors.into_iter().cloned().collect();
+
+    // ── Extract screen frames before storage (strip base64 data, store as binary files) ──
+    let mut events_for_storage = batch.events.clone();
+    let storage_for_frames = state.storage.clone();
+    let session_dir_for_frames = session_dir.clone();
+
+    for event in events_for_storage.iter_mut() {
+        let event_type = event.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        if event_type == "screen_snapshot" || event_type == "screen_diff" {
+            if let Some(data_str) = event.get("data").and_then(|v| v.as_str()) {
+                let ts = event.get("timestamp").and_then(|v| v.as_i64()).unwrap_or(0);
+                let fmt = event.get("format").and_then(|v| v.as_str()).unwrap_or("jpeg");
+                let ext = if fmt == "png" { "png" } else { "jpg" };
+                let frame_ref = format!("frames/{}.{}", ts, ext);
+
+                // Decode base64 and store as binary
+                if let Ok(binary_data) = base64::engine::general_purpose::STANDARD.decode(data_str) {
+                    let frame_path = format!("{}/{}", session_dir_for_frames, frame_ref);
+                    if let Err(e) = storage_for_frames.store_segment(&frame_path, &binary_data).await {
+                        tracing::error!("Failed to store frame {}: {:?}", frame_ref, e);
+                    }
+                }
+
+                // Replace inline data with reference
+                if let Some(obj) = event.as_object_mut() {
+                    obj.remove("data");
+                    obj.insert("frame_ref".to_string(), serde_json::Value::String(frame_ref));
+                }
+            }
+        }
+    }
+
+    // Re-serialize events with frame refs (no inline base64)
+    let events_json = serde_json::to_vec(&events_for_storage)
+        .unwrap_or(events_json);
+    let compressed = compress_gzip(&events_json).unwrap_or(compressed);
 
     let session_dir_bg = session_dir.clone();
     tokio::spawn(async move {

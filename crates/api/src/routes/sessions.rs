@@ -201,11 +201,50 @@ async fn delete_session(
     Ok(Json(serde_json::json!({ "deleted": true })))
 }
 
+/// GET /api/v1/sessions/:session_id/frames/:filename — retrieve a screen capture frame
+async fn get_frame(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((session_id, filename)): Path<(Uuid, String)>,
+) -> Result<impl IntoResponse, AppError> {
+    // Verify session access
+    let sess = sqlx::query_as::<_, session::Session>(
+        "SELECT s.* FROM sessions s
+         JOIN projects p ON s.project_id = p.id
+         WHERE s.id = $1 AND (
+           p.user_id = $2
+           OR EXISTS (SELECT 1 FROM project_members WHERE project_id = p.id AND user_id = $2 AND accepted_at IS NOT NULL)
+         )"
+    )
+    .bind(session_id)
+    .bind(auth.user_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Session not found".to_string()))?;
+
+    let safe_filename = filename.replace("..", "").replace('/', "");
+    let frame_path = format!("{}/{}/frames/{}", sess.project_id, session_id, safe_filename);
+
+    let data = state.storage.read_segment(&frame_path).await
+        .map_err(|_| AppError::NotFound("Frame not found".to_string()))?;
+
+    let content_type = if safe_filename.ends_with(".png") { "image/png" } else { "image/jpeg" };
+
+    Ok((
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, content_type.to_string()),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable".to_string()),
+        ],
+        data,
+    ))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/sessions", get(list_sessions))
         .route("/api/v1/sessions/{session_id}", get(get_session).delete(delete_session))
-        // Both old and new paths point to same handler for backward compat
         .route("/api/v1/sessions/{session_id}/segments", get(get_session_events))
         .route("/api/v1/sessions/{session_id}/events", get(get_session_events))
+        .route("/api/v1/sessions/{session_id}/frames/{filename}", get(get_frame))
 }
