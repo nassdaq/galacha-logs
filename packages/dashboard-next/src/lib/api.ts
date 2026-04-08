@@ -78,6 +78,10 @@ class ApiClient {
     });
   }
 
+  async deleteProject(projectId: string): Promise<void> {
+    await this.request(`/projects/${projectId}`, { method: "DELETE" });
+  }
+
   // GitHub search
   async searchGithubUsers(q: string): Promise<{ login: string; avatar_url: string; html_url: string }[]> {
     return this.request(`/github/search?q=${encodeURIComponent(q)}`);
