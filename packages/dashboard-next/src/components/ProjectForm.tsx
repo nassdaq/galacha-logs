@@ -12,7 +12,7 @@ interface Props {
 
 const PLATFORMS: { value: ProjectPlatform; label: string; icon: typeof Globe; description: string; available: boolean }[] = [
   { value: 'web', label: 'Web', icon: Globe, description: 'JavaScript/TypeScript', available: true },
-  { value: 'react-native', label: 'React Native', icon: Smartphone, description: 'iOS & Android', available: false },
+  { value: 'react-native', label: 'React Native', icon: Smartphone, description: 'iOS & Android', available: true },
   { value: 'flutter', label: 'Flutter', icon: Layers, description: 'Cross-platform', available: false },
   { value: 'swift', label: 'Swift', icon: Apple, description: 'Native iOS/macOS', available: false },
   { value: 'kotlin', label: 'Kotlin', icon: Bot, description: 'Native Android', available: false },

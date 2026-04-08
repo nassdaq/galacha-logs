@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { api } from "@/lib/api";
 import type { SessionDetail } from "@/lib/types";
 import { isRrwebEvent } from "@/lib/types";
+import { MobileReplayPlayer } from "@/components/MobileReplayPlayer";
 
 // Replayer type from @rrweb/replay (imported dynamically to avoid SSR)
 type ReplayerInstance = {
@@ -850,6 +851,29 @@ export default function ReplayPlayer({
     city: sessionMeta.city || sessionGeo?.city,
     countryCode: sessionMeta.country_code || sessionGeo?.country_code,
   } : null;
+
+  // Detect mobile sessions — use MobileReplayPlayer for native app recordings
+  const sessionPlatform = (sessionDetail?.session?.metadata as Record<string, unknown>)?.platform as string | undefined;
+  const isMobileSession = sessionPlatform === "react-native" || sessionPlatform === "flutter" || sessionPlatform === "swift" || sessionPlatform === "kotlin";
+
+  if (isMobileSession && !segmentsLoading) {
+    const allEvents = [...rrwebEvents, ...metadataEvents];
+    return (
+      <div className="animate-fade-in" data-player-root>
+        <div className="flex items-center justify-between mb-4">
+          <a href={sessionDetail ? `/projects/${sessionDetail.session.project_id}` : "/projects"} className="text-dim hover:text-lite text-sm mb-1 inline-flex items-center gap-1 transition-colors">
+            <svg className="w-4 h-4" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10 12L6 8l4-4" /></svg>
+            Back to Sessions
+          </a>
+        </div>
+        <MobileReplayPlayer
+          sessionId={sessionId}
+          events={allEvents}
+          metadata={(sessionDetail?.session?.metadata as Record<string, unknown>) || {}}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="animate-fade-in" data-player-root>
