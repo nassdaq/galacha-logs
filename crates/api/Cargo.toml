@@ -35,6 +35,7 @@ sha2 = "0.10"
 maxminddb = { version = "0.24", features = ["mmap"] }
 reqwest = { version = "0.12", features = ["json"] }
 urlencoding = "2"
+base64 = "0.22"
 
 # Cloudflare R2 (S3-compatible) - using rust-s3 (simpler, no cmake needed)
 rust-s3 = { version = "0.35", default-features = false, features = ["tokio-rustls-tls"] }
