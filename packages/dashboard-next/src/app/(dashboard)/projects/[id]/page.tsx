@@ -27,7 +27,6 @@ import {
   Laptop,
   BarChart3,
   Search,
-  AlertTriangle,
   Trash2,
 } from "lucide-react";
 
@@ -171,8 +170,6 @@ export default function ProjectDetailPage() {
   const [snippetCopied, setSnippetCopied] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [errors, setErrors] = useState<Array<{ message: string; count: number; last_seen: string; source: string | null }>>([]);
-  const [totalErrors, setTotalErrors] = useState(0);
   const [deleting, setDeleting] = useState(false);
 
   const loadSessions = useCallback(async (p: number, search?: string) => {
@@ -201,15 +198,13 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     (async () => {
       try {
-        const [projData, credData, errData] = await Promise.all([
+        const [projData, credData] = await Promise.all([
           api.getProjects(),
           api.getCredits().catch(() => null),
-          api.getTopErrors(projectId, 30).catch(() => null),
         ]);
         const found = projData.projects.find((p) => p.id === projectId);
         if (found) setProject(found);
         if (credData) setCredits(credData);
-        if (errData) { setErrors(errData.errors); setTotalErrors(errData.total_errors); }
         await loadSessions(1);
       } catch {
         // handled
@@ -580,55 +575,6 @@ export default function ProjectDetailPage() {
               </div>
               <ChevronRight className="relative w-4 h-4 text-white/50 group-hover:text-white transition-all group-hover:translate-x-0.5" />
             </Link>
-          )}
-
-          {/* Errors */}
-          {!loading && (
-            <div
-              className="rounded-xl p-4 shrink-0"
-              style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-[11px] font-medium uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--t-text-muted)" }}>
-                  <AlertTriangle className="w-3 h-3" style={{ color: totalErrors > 0 ? "#ef4444" : "var(--t-text-faint)" }} />
-                  Errors
-                  {totalErrors > 0 && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded font-medium" style={{ color: "#ef4444", backgroundColor: "rgba(239,68,68,0.1)" }}>
-                      {totalErrors.toLocaleString()}
-                    </span>
-                  )}
-                </h3>
-              </div>
-
-              {errors.length === 0 ? (
-                <p className="text-[11px] py-2" style={{ color: "var(--t-text-faint)" }}>
-                  No errors in the last 30 days
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {errors.slice(0, 5).map((err, i) => (
-                    <div key={i} className="rounded-lg p-2" style={{ backgroundColor: "var(--t-well-bg)" }}>
-                      <p className="text-[11px] font-medium truncate" style={{ color: "#ef4444" }}>
-                        {err.message}
-                      </p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>
-                          {err.count}x
-                        </span>
-                        {err.source && (
-                          <span className="text-[10px] truncate" style={{ color: "var(--t-text-faint)" }}>
-                            {err.source.replace(/https?:\/\/[^/]+/, '')}
-                          </span>
-                        )}
-                        <span className="text-[9px] ml-auto shrink-0" style={{ color: "var(--t-text-faint)" }}>
-                          {formatTimeAgo(err.last_seen)}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
           )}
 
           {/* Delete project — owner only */}
