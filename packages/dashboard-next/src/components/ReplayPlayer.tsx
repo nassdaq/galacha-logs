@@ -854,7 +854,8 @@ export default function ReplayPlayer({
 
   // Detect mobile sessions — use MobileReplayPlayer for native app recordings
   const sessionPlatform = (sessionDetail?.session?.metadata as Record<string, unknown>)?.platform as string | undefined;
-  const isMobileSession = sessionPlatform === "react-native" || sessionPlatform === "flutter" || sessionPlatform === "swift" || sessionPlatform === "kotlin";
+  const hasMobileEvents = metadataEvents.some((e) => e.type === "app_launch" || e.type === "screen_snapshot" || e.type === "screen_diff" || e.type === "app_state_change");
+  const isMobileSession = sessionPlatform === "react-native" || sessionPlatform === "flutter" || sessionPlatform === "swift" || sessionPlatform === "kotlin" || (hasMobileEvents && rrwebEvents.length === 0);
 
   if (isMobileSession && !segmentsLoading) {
     const allEvents = [...rrwebEvents, ...metadataEvents];
