@@ -2,11 +2,7 @@
 
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { api } from "@/lib/api";
-import {
-  Play, Pause, SkipForward, SkipBack,
-  AlertTriangle, Globe, Activity, Smartphone,
-  Wifi, Clock,
-} from "lucide-react";
+import { Activity, Smartphone, Clock } from "lucide-react";
 
 interface FrameEvent {
   type: "screen_snapshot" | "screen_diff";
@@ -28,10 +24,35 @@ interface MobileReplayPlayerProps {
 }
 
 const SPEEDS = [0.5, 1, 2, 4];
-function fmtTime(ms: number) { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
-function fmtDuration(ms: number) { if (ms < 1000) return `${Math.round(ms)}ms`; return `${(ms / 1000).toFixed(1)}s`; }
 
-type Tab = "events" | "network" | "errors";
+function formatTime(ms: number): string {
+  const s = Math.floor(Math.max(0, ms) / 1000);
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${m}:${sec.toString().padStart(2, "0")}`;
+}
+
+function formatMs(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function getTimeTicks(totalMs: number): number[] {
+  if (totalMs <= 0) return [];
+  const totalSec = totalMs / 1000;
+  let interval: number;
+  if (totalSec < 60) interval = 10;
+  else if (totalSec < 300) interval = 30;
+  else if (totalSec < 600) interval = 60;
+  else interval = 120;
+  const ticks: number[] = [];
+  for (let t = interval; t * 1000 < totalMs; t += interval) {
+    ticks.push(t * 1000);
+  }
+  return ticks;
+}
+
+type SidebarTab = "activity" | "network" | "errors" | "touches";
 
 export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: MobileReplayPlayerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -39,11 +60,15 @@ export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: Mo
   const [currentTime, setCurrentTime] = useState(0);
   const [speedIdx, setSpeedIdx] = useState(1);
   const [imgCache] = useState<Map<string, HTMLImageElement>>(new Map());
-  const [tab, setTab] = useState<Tab>("events");
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("activity");
   const [activeTouches, setActiveTouches] = useState<Array<{ id: number; x: number; y: number; startTime: number }>>([]);
+  const [hoverTime, setHoverTime] = useState<number | null>(null);
+  const [hoverX, setHoverX] = useState(0);
   const rafRef = useRef<number>(0);
   const lastTickRef = useRef<number>(0);
   const [canvasDims, setCanvasDims] = useState<{ w: number; h: number } | null>(null);
+  const timelineRef = useRef<HTMLDivElement>(null);
+  const liveFeedRef = useRef<HTMLDivElement>(null);
 
   const parsed = useMemo(() => {
     const frames: FrameEvent[] = [];
@@ -155,36 +180,152 @@ export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: Mo
   const screenW = (deviceMeta?.screenWidth as number) || (metadata.screenWidth as number) || 390;
   const screenH = (deviceMeta?.screenHeight as number) || (metadata.screenHeight as number) || 844;
 
-  const sidebarItems = useMemo(() => {
-    if (tab === "network") return nets.map(n => ({ ts: n.timestamp, label: `${n.method} ${(n.url || "").replace(/https?:\/\/[^/]+/, "") || "/"}`, sub: `${n.status} · ${fmtDuration(n.duration)}`, color: n.status >= 400 ? "#ef4444" : n.status >= 300 ? "#f59e0b" : "#22c55e", badge: String(n.status) }));
-    if (tab === "errors") return errs.map(e => ({ ts: e.timestamp, label: e.message, sub: e.source || "", color: "#ef4444", badge: "" }));
-    return activity.map(a => ({ ts: a.timestamp, label: a.label, sub: "", color: a.color, badge: "" }));
-  }, [tab, activity, nets, errs]);
+  // ── Seek helpers ──
 
-  // Embedded mode: just the canvas viewport, no surrounding UI
+  const seekTo = useCallback((time: number) => {
+    setCurrentTime(Math.max(0, Math.min(duration, time)));
+    setPlaying(false);
+  }, [duration]);
+
+  const seekBy = useCallback((deltaMs: number) => {
+    setCurrentTime(prev => Math.max(0, Math.min(duration, prev + deltaMs)));
+    setPlaying(false);
+  }, [duration]);
+
+  const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (duration <= 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    seekTo(pct * duration);
+  };
+
+  const handleTimelineHover = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (duration <= 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    setHoverTime(pct * duration);
+    setHoverX(e.clientX - rect.left);
+  };
+
+  const handleToggle = () => {
+    if (playing) {
+      setPlaying(false);
+    } else {
+      if (currentTime >= duration) setCurrentTime(0);
+      setPlaying(true);
+    }
+  };
+
+  // ── Keyboard shortcuts ──
+  useEffect(() => {
+    if (embedded) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      switch (e.key) {
+        case " ":
+          e.preventDefault();
+          handleToggle();
+          break;
+        case "ArrowLeft":
+          e.preventDefault();
+          seekBy(e.shiftKey ? -10000 : -5000);
+          break;
+        case "ArrowRight":
+          e.preventDefault();
+          seekBy(e.shiftKey ? 10000 : 5000);
+          break;
+        case "ArrowUp":
+          e.preventDefault();
+          setSpeedIdx(i => (i + 1) % SPEEDS.length);
+          break;
+        case "ArrowDown":
+          e.preventDefault();
+          setSpeedIdx(i => (i - 1 + SPEEDS.length) % SPEEDS.length);
+          break;
+        case "0":
+        case "Home":
+          e.preventDefault();
+          seekTo(0);
+          break;
+        case "End":
+          e.preventDefault();
+          seekTo(duration);
+          break;
+        case "f":
+        case "F":
+          if (!e.ctrlKey && !e.metaKey) {
+            e.preventDefault();
+            const root = document.querySelector("[data-player-root]");
+            if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+            else root?.requestFullscreen().catch(() => {});
+          }
+          break;
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [embedded, playing, duration, seekBy, seekTo]);
+
+  // Auto-scroll live feed
+  useEffect(() => {
+    if (!liveFeedRef.current) return;
+    const items = liveFeedRef.current.querySelectorAll("[data-live-active='true']");
+    const lastActive = items[items.length - 1];
+    if (lastActive) lastActive.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [currentTime]);
+
+  // ── Computed values ──
+
+  const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const timeTicks = getTimeTicks(duration);
+  const errorCount = errs.length;
+  const networkCount = nets.length;
+  const failedCount = nets.filter(n => n.status >= 400).length;
+  const touchCount = touches.filter(t => t.action === "press").length;
+
+  const errorMarkers = errs
+    .map(e => ({ pct: ((e.timestamp - startTime) / duration) * 100, evt: e }))
+    .filter(m => m.pct >= 0 && m.pct <= 100);
+
+  const failedNetMarkers = nets
+    .filter(n => n.status >= 400)
+    .map(n => ({ pct: ((n.timestamp - startTime) / duration) * 100, evt: n }))
+    .filter(m => m.pct >= 0 && m.pct <= 100);
+
+  const touchPresses = touches.filter(t => t.action === "press");
+
+  // ── Touch ripple renderer ──
+  const renderTouchRipples = () => {
+    if (!canvasDims) return null;
+    return activeTouches.map((touch) => {
+      const age = (startTime + currentTime - touch.startTime) / 500;
+      const canvas = canvasRef.current;
+      if (!canvas || age > 1) return null;
+      const sx = canvas.clientWidth / canvasDims.w;
+      const sy = canvas.clientHeight / canvasDims.h;
+      const px = touch.x * sx;
+      const py = touch.y * sy;
+      const rippleScale = 1 + age * 1.2;
+      const opacity = Math.max(0, 1 - age);
+      return (
+        <div key={touch.id} className="pointer-events-none absolute" style={{ left: px, top: py, transform: "translate(-50%, -50%)", zIndex: 3 }}>
+          <div style={{ width: 24, height: 24, borderRadius: "50%", border: `1.5px solid rgba(59,130,246,${opacity * 0.5})`, transform: `scale(${rippleScale})`, position: "absolute", top: -12, left: -12 }} />
+          <div style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: `rgba(59,130,246,${opacity * 0.7})`, position: "absolute", top: -4, left: -4 }} />
+        </div>
+      );
+    });
+  };
+
+  // ── Embedded mode: just the canvas viewport ──
   if (embedded) {
     return (
       <div className="absolute inset-0 flex items-center justify-center" style={{ backgroundColor: "#0c0c14" }}>
         {frames.length > 0 ? (
           <div className="relative overflow-hidden rounded-lg" style={{ maxHeight: "100%", maxWidth: 380, aspectRatio: `${screenW} / ${screenH}` }}>
             <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain", display: "block" }} />
-            {canvasDims && activeTouches.map((touch) => {
-              const age = (startTime + currentTime - touch.startTime) / 500;
-              const canvas = canvasRef.current;
-              if (!canvas || age > 1) return null;
-              const sx = canvas.clientWidth / canvasDims.w;
-              const sy = canvas.clientHeight / canvasDims.h;
-              const px = touch.x * sx;
-              const py = touch.y * sy;
-              const rippleScale = 1 + age * 1.2;
-              const opacity = Math.max(0, 1 - age);
-              return (
-                <div key={touch.id} className="pointer-events-none absolute" style={{ left: px, top: py, transform: "translate(-50%, -50%)", zIndex: 3 }}>
-                  <div style={{ width: 24, height: 24, borderRadius: "50%", border: `1.5px solid rgba(59,130,246,${opacity * 0.5})`, transform: `scale(${rippleScale})`, position: "absolute", top: -12, left: -12 }} />
-                  <div style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: `rgba(59,130,246,${opacity * 0.7})`, position: "absolute", top: -4, left: -4 }} />
-                </div>
-              );
-            })}
+            {renderTouchRipples()}
           </div>
         ) : (
           <div className="text-center">
@@ -196,142 +337,613 @@ export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: Mo
     );
   }
 
+  // ── Full layout — matches web ReplayPlayer exactly ──
+
   return (
-    <div className="flex gap-3 w-full" style={{ height: "calc(100vh - 160px)", minHeight: 500 }}>
-      {/* Player area */}
-      <div className="flex-1 flex flex-col min-w-0 rounded-xl overflow-hidden" style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}>
-        {/* Top bar with screen info */}
-        <div className="flex items-center justify-between px-4 py-2 shrink-0" style={{ borderBottom: "1px solid var(--t-panel-border)" }}>
-          <div className="flex items-center gap-2">
-            <Smartphone className="w-3.5 h-3.5" style={{ color: "var(--t-glow)" }} />
-            <span className="text-[11px] font-medium" style={{ color: "var(--t-text-muted)" }}>
-              {String(deviceMeta?.deviceModel || metadata.deviceModel || "Mobile")}
-              {deviceMeta?.osVersion ? ` · ${deviceMeta.platform} ${deviceMeta.osVersion}` : ""}
+    <div className="animate-fade-in" data-player-root>
+      {/* Header */}
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <a href="/projects" className="text-dim hover:text-lite text-sm mb-1 inline-flex items-center gap-1 transition-colors">
+            <svg className="w-4 h-4" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M10 12L6 8l4-4" />
+            </svg>
+            Back to Sessions
+          </a>
+          <h2 className="text-xl font-bold">
+            Session <span className="text-glow font-mono">{sessionId.slice(0, 8)}</span>
+          </h2>
+          <p className="text-dim text-sm mt-0.5">
+            {events.length} events
+            {duration > 0 && <> &middot; {formatTime(duration)} duration</>}
+            {(deviceMeta?.deviceModel ?? metadata.deviceModel) ? (
+              <> &middot; {String(deviceMeta?.deviceModel ?? metadata.deviceModel)}</>
+            ) : null}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {errorCount > 0 && (
+            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-danger/10 border border-danger/20 text-xs font-semibold text-danger">
+              <span className="w-1.5 h-1.5 rounded-full bg-danger animate-pulse" />
+              {errorCount} error{errorCount !== 1 ? "s" : ""}
             </span>
-            {currentScreen && <span className="text-[10px] px-2 py-0.5 rounded font-medium" style={{ backgroundColor: "rgba(34,197,94,0.1)", color: "#22c55e" }}>{currentScreen}</span>}
-          </div>
-          <div className="flex items-center gap-2 text-[10px]" style={{ color: "var(--t-text-faint)" }}>
-            <span>{frames.length} frames</span>
-            <span>·</span>
-            <span>{touches.filter(t => t.action === "press").length} taps</span>
-            {errs.length > 0 && <><span>·</span><span style={{ color: "#ef4444" }}>{errs.length} errors</span></>}
-          </div>
-        </div>
-
-        {/* Viewport */}
-        <div className="flex-1 flex items-center justify-center overflow-hidden p-4" style={{ backgroundColor: "#0c0c14" }}>
-          {frames.length > 0 ? (
-            <div className="relative overflow-hidden rounded-lg" style={{ aspectRatio: `${screenW} / ${screenH}`, maxHeight: "100%", maxWidth: 380 }}>
-              <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain", display: "block" }} />
-              {/* Touch ripples */}
-              {canvasDims && activeTouches.map((touch) => {
-                const age = (startTime + currentTime - touch.startTime) / 500;
-                const canvas = canvasRef.current;
-                if (!canvas || age > 1) return null;
-                const sx = canvas.clientWidth / canvasDims.w;
-                const sy = canvas.clientHeight / canvasDims.h;
-                const px = touch.x * sx;
-                const py = touch.y * sy;
-                const rippleScale = 1 + age * 1.2;
-                const opacity = Math.max(0, 1 - age);
-                return (
-                  <div key={touch.id} className="pointer-events-none absolute" style={{ left: px, top: py, transform: "translate(-50%, -50%)", zIndex: 3 }}>
-                    {/* Small expanding ring */}
-                    <div style={{ width: 24, height: 24, borderRadius: "50%", border: `1.5px solid rgba(59,130,246,${opacity * 0.5})`, transform: `scale(${rippleScale})`, position: "absolute", top: -12, left: -12 }} />
-                    {/* Dot */}
-                    <div style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: `rgba(59,130,246,${opacity * 0.7})`, position: "absolute", top: -4, left: -4 }} />
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="text-center">
-              <Smartphone className="w-10 h-10 mx-auto mb-3" style={{ color: "var(--t-text-faint)" }} />
-              <p className="text-[13px]" style={{ color: "var(--t-text-muted)" }}>{events.length > 0 ? "No screen frames recorded" : "No data"}</p>
-              <p className="text-[11px] mt-1" style={{ color: "var(--t-text-faint)" }}>{events.length} events captured</p>
-            </div>
           )}
-        </div>
-
-        {/* Timeline + controls */}
-        <div className="px-4 py-3 shrink-0" style={{ borderTop: "1px solid var(--t-panel-border)" }}>
-          <div className="relative mb-2">
-            <input type="range" min={0} max={duration || 1} value={currentTime} onChange={e => setCurrentTime(Number(e.target.value))}
-              className="w-full h-1.5 rounded-full appearance-none cursor-pointer" style={{ backgroundColor: "var(--t-well-bg)", accentColor: "var(--t-glow)" }} />
-            {errs.map((e, i) => { const p = duration > 0 ? ((e.timestamp - startTime) / duration) * 100 : 0; return p >= 0 && p <= 100 ? <div key={`e${i}`} className="absolute top-0 w-2 h-2 rounded-full -translate-x-1/2 -translate-y-1" style={{ left: `${p}%`, backgroundColor: "#ef4444" }} title={e.message} /> : null; })}
-            {navs.map((n, i) => { const p = duration > 0 ? ((n.timestamp - startTime) / duration) * 100 : 0; return p >= 0 && p <= 100 ? <div key={`n${i}`} className="absolute bottom-0 w-2 h-2 rounded-full -translate-x-1/2 translate-y-1" style={{ left: `${p}%`, backgroundColor: "#22c55e" }} title={n.screenName} /> : null; })}
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-mono w-20" style={{ color: "var(--t-text-faint)" }}>{fmtTime(currentTime)}</span>
-            <div className="flex items-center gap-1.5">
-              <button onClick={() => setCurrentTime(Math.max(0, currentTime - 5000))} className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text-muted)" }}><SkipBack className="w-3.5 h-3.5" /></button>
-              <button onClick={() => setPlaying(!playing)} className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}>{playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}</button>
-              <button onClick={() => setCurrentTime(Math.min(duration, currentTime + 5000))} className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text-muted)" }}><SkipForward className="w-3.5 h-3.5" /></button>
-            </div>
-            <button onClick={() => setSpeedIdx((speedIdx + 1) % SPEEDS.length)} className="text-[11px] font-mono w-20 text-right" style={{ color: "var(--t-text-faint)" }}>{SPEEDS[speedIdx]}x · {fmtTime(duration)}</button>
-          </div>
+          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-3 border border-surface-4 text-xs font-semibold text-dim">
+            {networkCount} request{networkCount !== 1 ? "s" : ""}
+            {failedCount > 0 && <span className="text-danger"> ({failedCount} failed)</span>}
+          </span>
         </div>
       </div>
 
-      {/* Sidebar */}
-      <div className="w-80 shrink-0 flex flex-col rounded-xl overflow-hidden" style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}>
-        {/* Tabs */}
-        <div className="flex shrink-0" style={{ borderBottom: "1px solid var(--t-panel-border)" }}>
-          {([
-            { id: "events" as Tab, label: "Events", icon: Activity, count: activity.length },
-            { id: "network" as Tab, label: "Network", icon: Wifi, count: nets.length },
-            { id: "errors" as Tab, label: "Errors", icon: AlertTriangle, count: errs.length },
-          ]).map(t => (
-            <button key={t.id} onClick={() => setTab(t.id)}
-              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-[10px] font-medium uppercase tracking-wider transition-colors"
-              style={{ color: tab === t.id ? "var(--t-glow)" : "var(--t-text-faint)", borderBottom: tab === t.id ? "2px solid var(--t-glow)" : "2px solid transparent" }}>
-              <t.icon className="w-3 h-3" />
-              {t.label}
-              {t.count > 0 && <span className="text-[9px] px-1.5 py-0.5 rounded-full" style={{ backgroundColor: t.id === "errors" && t.count > 0 ? "rgba(239,68,68,0.15)" : "var(--t-well-bg)", color: t.id === "errors" && t.count > 0 ? "#ef4444" : "var(--t-text-faint)" }}>{t.count}</span>}
-            </button>
-          ))}
+      {/* Session Info Bar */}
+      <div className="mb-4 p-3 bg-surface-1 border border-surface-3 rounded-xl flex flex-wrap items-center gap-4 text-xs">
+        {/* Device Model */}
+        <div className="flex items-center gap-2">
+          <Smartphone className="w-4 h-4 text-glow" />
+          <span className="text-lite">
+            {String(deviceMeta?.deviceModel || metadata.deviceModel || "Mobile Device")}
+          </span>
         </div>
 
-        {/* Network summary when on network tab */}
-        {tab === "network" && nets.length > 0 && (
-          <div className="flex gap-2 px-3 py-2 shrink-0" style={{ borderBottom: "1px solid var(--t-panel-border)" }}>
-            <div className="flex-1 rounded-lg p-2 text-center" style={{ backgroundColor: "var(--t-well-bg)" }}>
-              <p className="text-[13px] font-bold" style={{ color: "#22c55e" }}>{nets.filter(n => n.status < 400).length}</p>
-              <p className="text-[8px] uppercase" style={{ color: "var(--t-text-faint)" }}>Success</p>
-            </div>
-            <div className="flex-1 rounded-lg p-2 text-center" style={{ backgroundColor: "var(--t-well-bg)" }}>
-              <p className="text-[13px] font-bold" style={{ color: "#ef4444" }}>{nets.filter(n => n.status >= 400).length}</p>
-              <p className="text-[8px] uppercase" style={{ color: "var(--t-text-faint)" }}>Failed</p>
-            </div>
-            <div className="flex-1 rounded-lg p-2 text-center" style={{ backgroundColor: "var(--t-well-bg)" }}>
-              <p className="text-[13px] font-bold" style={{ color: "var(--t-text)" }}>{fmtDuration(nets.reduce((s, n) => s + n.duration, 0) / nets.length)}</p>
-              <p className="text-[8px] uppercase" style={{ color: "var(--t-text-faint)" }}>Avg time</p>
-            </div>
+        {/* OS */}
+        {(deviceMeta?.platform ?? deviceMeta?.osVersion) ? (
+          <div className="flex items-center gap-2">
+            <svg className="w-4 h-4 text-dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M2 12h20M12 2c2.5 2.5 4 6 4 10s-1.5 7.5-4 10c-2.5-2.5-4-6-4-10s1.5-7.5 4-10" />
+            </svg>
+            <span className="text-dim">
+              {String(deviceMeta?.platform || "")} {String(deviceMeta?.osVersion || "")}
+            </span>
+          </div>
+        ) : null}
+
+        {/* Screen Size */}
+        <div className="flex items-center gap-2">
+          <svg className="w-4 h-4 text-dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <rect x="5" y="2" width="14" height="20" rx="2" />
+            <path d="M12 18h.01" />
+          </svg>
+          <span className="text-dim">{screenW} &times; {screenH}</span>
+        </div>
+
+        {/* Current Screen */}
+        {currentScreen && (
+          <div className="flex items-center gap-2">
+            <Activity className="w-4 h-4 text-dim" />
+            <span className="text-glow">{currentScreen}</span>
           </div>
         )}
 
-        {/* Items */}
-        <div className="flex-1 overflow-y-auto p-1.5">
-          {sidebarItems.length === 0 && <p className="text-[11px] text-center py-8" style={{ color: "var(--t-text-faint)" }}>No {tab}</p>}
-          {sidebarItems.map((item, i) => {
-            const isActive = startTime + currentTime >= item.ts;
-            const isCurrent = i < sidebarItems.length - 1 ? isActive && startTime + currentTime < sidebarItems[i + 1].ts : isActive;
-            return (
-              <button key={i} onClick={() => setCurrentTime(item.ts - startTime)}
-                className="w-full text-left px-2.5 py-2 rounded-lg flex items-start gap-2 transition-all group"
-                style={{ opacity: isActive ? 1 : 0.35, backgroundColor: isCurrent ? "var(--t-well-bg)" : "transparent", borderLeft: isCurrent ? `2px solid ${item.color}` : "2px solid transparent" }}>
-                <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ backgroundColor: item.color }} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] leading-tight truncate" style={{ color: isActive ? "var(--t-text)" : "var(--t-text-faint)" }}>{item.label}</p>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-[9px]" style={{ color: "var(--t-text-faint)" }}>{fmtTime(item.ts - startTime)}</span>
-                    {item.sub && <span className="text-[9px] truncate" style={{ color: "var(--t-text-faint)" }}>{item.sub}</span>}
-                    {item.badge && <span className="text-[9px] px-1 rounded" style={{ backgroundColor: item.color + "20", color: item.color }}>{item.badge}</span>}
-                  </div>
+        {/* Stats */}
+        <div className="flex items-center gap-2">
+          <Clock className="w-4 h-4 text-dim" />
+          <span className="text-dim">{frames.length} frames &middot; {touchCount} taps</span>
+        </div>
+      </div>
+
+      {/* Main layout: Player (left) + Live Feed (right) */}
+      <div className="flex gap-4" style={{ height: "calc(100vh - 180px)", minHeight: 520 }}>
+        {/* Player + Controls */}
+        <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+          {/* Player viewport */}
+          <div
+            className="rounded-xl overflow-hidden border border-surface-3 flex-1 relative bg-black"
+            style={{ minHeight: 0 }}
+          >
+            <div className="absolute inset-0 flex items-center justify-center">
+              {frames.length > 0 ? (
+                <div className="relative overflow-hidden rounded-lg" style={{ aspectRatio: `${screenW} / ${screenH}`, maxHeight: "100%", maxWidth: 380 }}>
+                  <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain", display: "block" }} />
+                  {renderTouchRipples()}
                 </div>
+              ) : (
+                <div className="text-center">
+                  <Smartphone className="w-10 h-10 mx-auto mb-3 text-dim" />
+                  <p className="text-sm text-dim">{events.length > 0 ? "No screen frames recorded" : "No data"}</p>
+                  <p className="text-xs mt-1 text-dim/60">{events.length} events captured</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Controls */}
+          <div className="mt-3 bg-surface-1 border border-surface-3 rounded-xl px-4 py-3">
+            {/* Enhanced Timeline with markers + time ticks */}
+            <div
+              ref={timelineRef}
+              className="relative cursor-pointer group mb-1"
+              onClick={handleSeek}
+              onMouseMove={handleTimelineHover}
+              onMouseLeave={() => setHoverTime(null)}
+              role="slider"
+              aria-label="Seek timeline"
+              aria-valuemin={0}
+              aria-valuemax={duration}
+              aria-valuenow={currentTime}
+              tabIndex={0}
+            >
+              {/* Scrub bar */}
+              <div className="relative h-8">
+                {/* Track background */}
+                <div
+                  className="absolute top-1/2 -translate-y-1/2 left-0 right-0 rounded-full overflow-hidden transition-all"
+                  style={{ height: 6, backgroundColor: "var(--color-surface-3, #1e1e2e)" }}
+                >
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${progress}%`,
+                      backgroundColor: "var(--color-glow, #00e5ff)",
+                      boxShadow: "0 0 6px var(--color-glow, #00e5ff)",
+                      transition: "width 75ms linear",
+                    }}
+                  />
+                </div>
+
+                {/* Hover: thicker track */}
+                <div
+                  className="absolute top-1/2 -translate-y-1/2 left-0 right-0 rounded-full overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity"
+                  style={{ height: 10, backgroundColor: "var(--color-surface-3, #1e1e2e)" }}
+                >
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${progress}%`,
+                      backgroundColor: "var(--color-glow, #00e5ff)",
+                      boxShadow: "0 0 8px var(--color-glow, #00e5ff)",
+                      transition: "width 75ms linear",
+                    }}
+                  />
+                </div>
+
+                {/* Error markers */}
+                {errorMarkers.map((m, i) => (
+                  <div
+                    key={`em-${i}`}
+                    className="absolute top-1/2 w-2.5 h-2.5 rounded-full border z-10 hover:scale-150 transition-transform"
+                    style={{
+                      left: `${m.pct}%`,
+                      transform: "translateX(-50%) translateY(-50%)",
+                      backgroundColor: "#e53e3e",
+                      borderColor: "var(--color-surface-0, #0a0a0f)",
+                    }}
+                    title={`Error: ${String(m.evt.message || "JS Error")} at ${formatTime(m.evt.timestamp - startTime)}`}
+                    onClick={(e) => { e.stopPropagation(); seekTo(m.evt.timestamp - startTime); }}
+                  />
+                ))}
+
+                {/* Failed network markers */}
+                {failedNetMarkers.map((m, i) => (
+                  <div
+                    key={`nm-${i}`}
+                    className="absolute top-1/2 w-2 h-2 rounded-sm border z-10 hover:scale-150 transition-transform"
+                    style={{
+                      left: `${m.pct}%`,
+                      transform: "translateX(-50%) translateY(-50%)",
+                      backgroundColor: "#ecc94b",
+                      borderColor: "var(--color-surface-0, #0a0a0f)",
+                    }}
+                    title={`${m.evt.method} ${String(m.evt.url).split("?")[0]} → ${m.evt.status}`}
+                    onClick={(e) => { e.stopPropagation(); seekTo(m.evt.timestamp - startTime); }}
+                  />
+                ))}
+
+                {/* Playhead thumb */}
+                <div
+                  className="absolute top-1/2 rounded-full shadow-lg z-20 group-hover:scale-125 transition-transform"
+                  style={{
+                    left: `${progress}%`,
+                    transform: "translateX(-50%) translateY(-50%)",
+                    width: 14,
+                    height: 14,
+                    backgroundColor: "var(--color-glow, #00e5ff)",
+                    border: "2px solid var(--color-surface-0, #0a0a0f)",
+                    boxShadow: "0 0 8px var(--color-glow, #00e5ff)",
+                  }}
+                />
+
+                {/* Hover tooltip */}
+                {hoverTime !== null && (
+                  <div
+                    className="absolute z-30 px-1.5 py-0.5 rounded font-mono pointer-events-none"
+                    style={{
+                      top: -28,
+                      left: `${hoverX}px`,
+                      transform: "translateX(-50%)",
+                      fontSize: 10,
+                      backgroundColor: "var(--color-surface-3, #1e1e2e)",
+                      color: "var(--color-lite, #e0e0e0)",
+                    }}
+                  >
+                    {formatTime(hoverTime)}
+                  </div>
+                )}
+              </div>
+
+              {/* Time tick labels */}
+              {timeTicks.length > 0 && (
+                <div className="relative h-4 -mt-1">
+                  <span className="absolute left-0 text-[9px] font-mono text-dim/50">0:00</span>
+                  {timeTicks.map((t) => {
+                    const pct = (t / duration) * 100;
+                    return (
+                      <span
+                        key={t}
+                        className="absolute text-[9px] font-mono text-dim/50"
+                        style={{ left: `${pct}%`, transform: "translateX(-50%)" }}
+                      >
+                        {formatTime(t)}
+                      </span>
+                    );
+                  })}
+                  <span className="absolute right-0 text-[9px] font-mono text-dim/50">{formatTime(duration)}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Controls row */}
+            <div className="flex items-center justify-between mt-1">
+              <div className="flex items-center gap-3">
+                {/* Skip back 5s */}
+                <button
+                  onClick={() => seekBy(-5000)}
+                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-surface-3 text-dim hover:text-lite transition-colors"
+                  aria-label="Skip back 5 seconds"
+                  title="Skip back 5s (←)"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12.5 3C7.26 3 3 7.26 3 12.5S7.26 22 12.5 22c4.5 0 8.27-3.14 9.24-7.35l-1.93-.51c-.72 3.14-3.53 5.48-6.81 5.48C8.96 19.62 6 16.66 6 12.5S8.96 5.38 12.5 5.38c1.77 0 3.37.72 4.53 1.88L13 11.3h8V3.3l-2.89 2.89A9.46 9.46 0 0012.5 3z"/>
+                    <text x="10" y="15.5" fontSize="7" fontWeight="bold" fill="currentColor" textAnchor="middle">5</text>
+                  </svg>
+                </button>
+
+                {/* Play/Pause */}
+                <button
+                  onClick={handleToggle}
+                  className="w-9 h-9 flex items-center justify-center rounded-full bg-glow/10 hover:bg-glow/20 text-glow transition-colors"
+                  aria-label={playing ? "Pause" : "Play"}
+                  title={playing ? "Pause (Space)" : "Play (Space)"}
+                >
+                  {playing ? (
+                    <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor">
+                      <rect x="3" y="2" width="4" height="12" rx="1" />
+                      <rect x="9" y="2" width="4" height="12" rx="1" />
+                    </svg>
+                  ) : (
+                    <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor">
+                      <path d="M4 2.5v11l9-5.5z" />
+                    </svg>
+                  )}
+                </button>
+
+                {/* Skip forward 5s */}
+                <button
+                  onClick={() => seekBy(5000)}
+                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-surface-3 text-dim hover:text-lite transition-colors"
+                  aria-label="Skip forward 5 seconds"
+                  title="Skip forward 5s (→)"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M11.5 3c5.24 0 9.5 4.26 9.5 9.5S16.74 22 11.5 22c-4.5 0-8.27-3.14-9.24-7.35l1.93-.51c.72 3.14 3.53 5.48 6.81 5.48 3.54 0 6.5-2.96 6.5-7.12S15.04 5.38 11.5 5.38c-1.77 0-3.37.72-4.53 1.88L11 11.3H3V3.3l2.89 2.89A9.46 9.46 0 0111.5 3z"/>
+                    <text x="14" y="15.5" fontSize="7" fontWeight="bold" fill="currentColor" textAnchor="middle">5</text>
+                  </svg>
+                </button>
+
+                <span className="text-xs font-mono text-dim">
+                  {formatTime(currentTime)} / {formatTime(duration)}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3">
+                {/* Keyboard shortcuts hint */}
+                <div className="hidden md:flex items-center gap-1.5 text-dim/40 text-[10px]">
+                  <kbd className="px-1 py-0.5 rounded bg-surface-3/50 font-mono">Space</kbd>
+                  <kbd className="px-1 py-0.5 rounded bg-surface-3/50 font-mono">&larr;</kbd>
+                  <kbd className="px-1 py-0.5 rounded bg-surface-3/50 font-mono">&rarr;</kbd>
+                  <kbd className="px-1 py-0.5 rounded bg-surface-3/50 font-mono">F</kbd>
+                </div>
+
+                {/* Speed control */}
+                <button
+                  onClick={() => setSpeedIdx((speedIdx + 1) % SPEEDS.length)}
+                  className="px-2.5 py-1 rounded-md text-xs font-bold transition-colors bg-surface-3 hover:bg-surface-4 text-dim"
+                  aria-label="Change playback speed (↑/↓)"
+                  title="Change speed (↑/↓)"
+                >
+                  {SPEEDS[speedIdx]}x
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Live Feed Sidebar */}
+        <div className="w-[340px] shrink-0 flex flex-col bg-surface-1 border border-surface-3 rounded-xl overflow-hidden">
+          {/* Tab Navigation */}
+          <div className="px-2 py-2 border-b border-surface-3 bg-surface-2/50">
+            <div className="flex gap-1">
+              <button
+                onClick={() => setSidebarTab("activity")}
+                className={`flex-1 px-2 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                  sidebarTab === "activity"
+                    ? "bg-glow/20 text-glow"
+                    : "text-dim hover:text-lite hover:bg-surface-3"
+                }`}
+              >
+                Activity
+                {errorCount > 0 && (
+                  <span className="ml-1 w-1.5 h-1.5 rounded-full bg-danger inline-block" />
+                )}
               </button>
-            );
-          })}
+              <button
+                onClick={() => setSidebarTab("network")}
+                className={`flex-1 px-2 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                  sidebarTab === "network"
+                    ? "bg-glow/20 text-glow"
+                    : "text-dim hover:text-lite hover:bg-surface-3"
+                }`}
+              >
+                Network
+                <span className="ml-1 text-[9px] opacity-60">({networkCount})</span>
+              </button>
+              <button
+                onClick={() => setSidebarTab("errors")}
+                className={`flex-1 px-2 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                  sidebarTab === "errors"
+                    ? "bg-glow/20 text-glow"
+                    : "text-dim hover:text-lite hover:bg-surface-3"
+                }`}
+              >
+                Errors
+                <span className="ml-1 text-[9px] opacity-60">({errorCount})</span>
+              </button>
+              <button
+                onClick={() => setSidebarTab("touches")}
+                className={`flex-1 px-2 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                  sidebarTab === "touches"
+                    ? "bg-glow/20 text-glow"
+                    : "text-dim hover:text-lite hover:bg-surface-3"
+                }`}
+              >
+                Touches
+                <span className="ml-1 text-[9px] opacity-60">({touchCount})</span>
+              </button>
+            </div>
+          </div>
+
+          <div ref={liveFeedRef} className="flex-1 overflow-y-auto">
+            {/* Activity Tab — mixed feed of all events */}
+            {sidebarTab === "activity" && (
+              activity.length === 0 ? (
+                <div className="flex items-center justify-center h-full text-dim text-sm">
+                  <p>Events will appear here during playback</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-surface-3/30">
+                  {activity.map((evt, i) => {
+                    const offset = evt.timestamp - startTime;
+                    const isVisible = offset <= currentTime + 500;
+                    const isLatest = isVisible && (i === activity.length - 1 || (activity[i + 1].timestamp - startTime) > currentTime + 500);
+                    const isFuture = !isVisible;
+
+                    const typeColors: Record<string, string> = {
+                      error: "bg-danger/10 border-danger",
+                      network: "bg-glow/5 border-glow",
+                      screen: "bg-success/5 border-success",
+                      touch: "bg-blue-500/5 border-blue-500",
+                    };
+                    const bgColor = typeColors[evt.type] || "bg-glow/5 border-glow";
+
+                    return (
+                      <div
+                        key={`a-${i}`}
+                        data-live-active={isLatest ? "true" : undefined}
+                        onClick={() => seekTo(offset)}
+                        className={`px-3 py-2.5 cursor-pointer transition-all duration-300 ${
+                          isFuture ? "opacity-20 grayscale"
+                          : isLatest ? `${bgColor} border-l-2`
+                          : "opacity-70 hover:opacity-100 hover:bg-surface-2/50"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
+                          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: evt.color }} />
+                          <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: evt.color }}>
+                            {evt.type}
+                          </span>
+                        </div>
+                        <div className="ml-12">
+                          <p className="text-xs text-lite/80 leading-snug truncate">{evt.label}</p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            )}
+
+            {/* Network Tab */}
+            {sidebarTab === "network" && (
+              nets.length === 0 ? (
+                <div className="flex items-center justify-center h-full text-dim text-sm">
+                  <p>No network requests recorded</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-surface-3/30">
+                  {nets.map((evt, i) => {
+                    const offset = evt.timestamp - startTime;
+                    const isErr = evt.status >= 400 || evt.status === 0;
+                    const isSlow = evt.duration > 1000;
+                    const url = evt.url || "";
+                    const urlPath = url.split("?")[0];
+                    const pathParts = urlPath.replace(/https?:\/\/[^/]+/, "").split("/").filter(Boolean);
+                    const shortPath = pathParts.length > 2
+                      ? "/.../" + pathParts.slice(-2).join("/")
+                      : "/" + pathParts.join("/");
+                    const host = url.match(/https?:\/\/([^/]+)/)?.[1] || "";
+
+                    return (
+                      <div
+                        key={`net-${i}`}
+                        onClick={() => seekTo(offset)}
+                        className="px-3 py-2.5 cursor-pointer hover:bg-surface-2/50 transition-colors"
+                      >
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${isErr ? "bg-danger" : "bg-success"}`} />
+                          <span className={`text-[10px] font-bold uppercase tracking-wider ${
+                            evt.method === "POST" ? "text-warning" : evt.method === "DELETE" ? "text-danger" : evt.method === "PUT" ? "text-glow" : "text-dim"
+                          }`}>
+                            {evt.method}
+                          </span>
+                          <span className={`text-[10px] font-mono font-bold ${isErr ? "text-danger" : "text-success"}`}>
+                            {evt.status || "ERR"}
+                          </span>
+                        </div>
+                        <div className="ml-12">
+                          <p className="text-xs font-mono text-lite/80 truncate leading-snug" title={url}>{shortPath}</p>
+                          <p className="text-[10px] font-mono text-dim/60 truncate">{host}</p>
+                          <div className="flex items-center gap-2 mt-1.5">
+                            <div className="flex-1 h-1.5 bg-surface-3/50 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all ${isErr ? "bg-danger" : isSlow ? "bg-warning" : "bg-glow"}`}
+                                style={{ width: `${Math.min(Math.max((evt.duration / 2000) * 100, 3), 100)}%` }}
+                              />
+                            </div>
+                            <span className={`text-[10px] font-mono font-bold shrink-0 ${isErr ? "text-danger" : isSlow ? "text-warning" : "text-dim"}`}>
+                              {formatMs(evt.duration)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            )}
+
+            {/* Errors Tab */}
+            {sidebarTab === "errors" && (
+              errs.length === 0 ? (
+                <div className="flex items-center justify-center h-full text-dim text-sm">
+                  <p>No errors recorded</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-surface-3/30">
+                  {errs.map((evt, i) => {
+                    const offset = evt.timestamp - startTime;
+                    return (
+                      <div
+                        key={`err-${i}`}
+                        onClick={() => seekTo(offset)}
+                        className="px-3 py-2.5 cursor-pointer hover:bg-surface-2/50 transition-colors"
+                      >
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
+                          <span className="w-2 h-2 rounded-full bg-danger shrink-0" />
+                          <span className="text-[10px] font-bold uppercase text-danger tracking-wider">Error</span>
+                        </div>
+                        <div className="ml-12">
+                          <p className="text-xs text-danger font-medium leading-snug">{evt.message}</p>
+                          {evt.source && (
+                            <p className="text-[10px] font-mono text-dim mt-0.5 truncate">{evt.source}</p>
+                          )}
+                          {evt.stack && (
+                            <pre className="text-[10px] font-mono text-dim/60 mt-1 whitespace-pre-wrap line-clamp-2 leading-tight">
+                              {evt.stack.split("\n").slice(0, 2).join("\n")}
+                            </pre>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            )}
+
+            {/* Touches Tab */}
+            {sidebarTab === "touches" && (
+              touchPresses.length === 0 ? (
+                <div className="flex items-center justify-center h-full text-dim text-sm">
+                  <p>No touch events recorded</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-surface-3/30">
+                  {/* Touch summary header */}
+                  <div className="px-3 py-2 bg-surface-2/30">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[10px] font-bold uppercase text-dim">Touch Summary</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="bg-surface-3/50 rounded px-2 py-1.5">
+                        <div className="text-glow font-bold">{touchCount}</div>
+                        <div className="text-dim/60 text-[10px]">Total Taps</div>
+                      </div>
+                      <div className="bg-surface-3/50 rounded px-2 py-1.5">
+                        <div className="text-lite font-bold">
+                          {duration > 0 ? (touchCount / (duration / 60000)).toFixed(1) : 0}
+                        </div>
+                        <div className="text-dim/60 text-[10px]">Taps/min</div>
+                      </div>
+                    </div>
+                  </div>
+                  {/* Touch list */}
+                  {touchPresses.map((evt, i) => {
+                    const offset = evt.timestamp - startTime;
+                    // Find current screen at time of touch
+                    let screenAtTouch = "";
+                    for (const n of navs) { if (n.timestamp <= evt.timestamp) screenAtTouch = n.screenName; }
+
+                    return (
+                      <div
+                        key={`touch-${i}`}
+                        onClick={() => seekTo(offset)}
+                        className="px-3 py-2 cursor-pointer hover:bg-surface-2/50 transition-colors"
+                      >
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
+                          <svg className="w-3 h-3 text-blue-400 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                            <circle cx="12" cy="12" r="4" />
+                          </svg>
+                          <span className="text-[10px] font-mono text-lite">
+                            ({Math.round(evt.x)}, {Math.round(evt.y)})
+                          </span>
+                        </div>
+                        {screenAtTouch && (
+                          <div className="ml-12">
+                            <p className="text-[10px] font-mono text-dim truncate">
+                              <span className="text-success">{screenAtTouch}</span>
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            )}
+          </div>
+
+          {/* Footer status */}
+          <div className="px-4 py-2 border-t border-surface-3 bg-surface-2/30 flex items-center justify-between text-[10px] text-dim">
+            <span className="font-mono text-glow">{formatTime(currentTime)}</span>
+            <span>
+              {sidebarTab === "activity" && (
+                <>
+                  {errorCount} errors &middot; {networkCount} requests
+                  {touchCount > 0 && <> &middot; {touchCount} taps</>}
+                </>
+              )}
+              {sidebarTab === "network" && (
+                <>
+                  {networkCount} total{failedCount > 0 && <> &middot; <span className="text-danger">{failedCount} failed</span></>}
+                </>
+              )}
+              {sidebarTab === "errors" && <>{errorCount} errors</>}
+              {sidebarTab === "touches" && <>{touchCount} taps</>}
+            </span>
+          </div>
         </div>
       </div>
     </div>
