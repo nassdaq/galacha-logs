@@ -181,11 +181,11 @@ export function MobileReplayPlayer({ sessionId, events, metadata }: MobileReplay
           </div>
         </div>
 
-        {/* Viewport — centered, consistent with web player */}
-        <div className="flex-1 flex items-center justify-center overflow-hidden" style={{ backgroundColor: "#0c0c14" }}>
+        {/* Viewport — phone-width centered, no bezel */}
+        <div className="flex-1 flex items-center justify-center overflow-hidden p-4" style={{ backgroundColor: "#0c0c14" }}>
           {frames.length > 0 ? (
-            <div className="relative overflow-hidden" style={{ maxHeight: "100%", maxWidth: "100%" }}>
-              <canvas ref={canvasRef} style={{ maxWidth: "100%", maxHeight: "100%", display: "block" }} />
+            <div className="relative overflow-hidden rounded-lg" style={{ aspectRatio: `${screenW} / ${screenH}`, maxHeight: "100%", maxWidth: 380 }}>
+              <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain", display: "block" }} />
               {/* Touch ripples */}
               {canvasDims && activeTouches.map((touch) => {
                 const age = (startTime + currentTime - touch.startTime) / 700;
