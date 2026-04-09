@@ -188,20 +188,21 @@ export function MobileReplayPlayer({ sessionId, events, metadata }: MobileReplay
               <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain", display: "block" }} />
               {/* Touch ripples */}
               {canvasDims && activeTouches.map((touch) => {
-                const age = (startTime + currentTime - touch.startTime) / 700;
+                const age = (startTime + currentTime - touch.startTime) / 500;
                 const canvas = canvasRef.current;
-                if (!canvas) return null;
+                if (!canvas || age > 1) return null;
                 const sx = canvas.clientWidth / canvasDims.w;
                 const sy = canvas.clientHeight / canvasDims.h;
                 const px = touch.x * sx;
                 const py = touch.y * sy;
-                const scale = 1 + age * 2;
+                const rippleScale = 1 + age * 1.2;
                 const opacity = Math.max(0, 1 - age);
                 return (
                   <div key={touch.id} className="pointer-events-none absolute" style={{ left: px, top: py, transform: "translate(-50%, -50%)", zIndex: 3 }}>
-                    <div style={{ width: 48, height: 48, borderRadius: "50%", border: `2px solid rgba(239,68,68,${opacity * 0.6})`, transform: `scale(${scale})`, position: "absolute", top: -24, left: -24 }} />
-                    <div style={{ width: 18, height: 18, borderRadius: "50%", backgroundColor: `rgba(239,68,68,${opacity * 0.5})`, position: "absolute", top: -9, left: -9 }} />
-                    <div style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: `rgba(255,255,255,${opacity * 0.9})`, boxShadow: `0 0 8px rgba(239,68,68,${opacity * 0.6})`, position: "absolute", top: -4, left: -4 }} />
+                    {/* Small expanding ring */}
+                    <div style={{ width: 24, height: 24, borderRadius: "50%", border: `1.5px solid rgba(59,130,246,${opacity * 0.5})`, transform: `scale(${rippleScale})`, position: "absolute", top: -12, left: -12 }} />
+                    {/* Dot */}
+                    <div style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: `rgba(59,130,246,${opacity * 0.7})`, position: "absolute", top: -4, left: -4 }} />
                   </div>
                 );
               })}

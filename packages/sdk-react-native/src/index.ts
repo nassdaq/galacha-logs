@@ -24,6 +24,7 @@ import { startNetworkRecorder } from './recorder/network';
 import { startTouchRecorder } from './recorder/touch';
 import { startScreenRecorder, setPrivacyMode } from './recorder/screen';
 import { startViewTreeRecorder } from './recorder/viewtree';
+import { setGlobalBuffer } from './components/TouchCapture';
 import { createNavigationRecorder, trackScreen } from './recorder/navigation';
 import {
   now,
@@ -36,7 +37,9 @@ import {
 
 // Re-export types
 export * from './types';
-export { TouchCaptureView, createTouchHandlers } from './recorder/touch';
+export { createTouchHandlers } from './recorder/touch';
+// Re-export TouchCaptureView with auto-connected buffer
+export { GalachaTouchCaptureView as TouchCaptureView } from './components/TouchCapture';
 export { createNavigationRecorder, trackScreen } from './recorder/navigation';
 export { GalachaPrivate } from './components/GalachaPrivate';
 
@@ -164,6 +167,7 @@ async function init(userConfig: GalachaConfig): Promise<void> {
 
   // Initialize buffer
   buffer = new EventBuffer(config, sessionManager, transport);
+  setGlobalBuffer(buffer as unknown as { push: (event: unknown) => void });
 
   // Emit session meta event with device info
   const deviceInfo = getDeviceInfo();
@@ -374,6 +378,7 @@ async function stop(): Promise<void> {
   sessionManager = null;
   transport = null;
   buffer = null;
+  setGlobalBuffer(null);
   config = null;
   isInitialized = false;
 
