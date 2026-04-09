@@ -37,6 +37,8 @@ type NativeViewTreeEvent = Record<string, any>;
 let nativeModule: {
   startScreenCapture: (config: Record<string, unknown>) => Promise<void>;
   stopScreenCapture: () => Promise<void>;
+  startTouchCapture: () => void;
+  stopTouchCapture: () => void;
   setMaskViewTags: (tags: number[]) => void;
   setPrivacyMode: (enabled: boolean) => void;
 } | null = null;
@@ -105,6 +107,21 @@ export function startScreenRecorder(
     if (sub) subscriptions.push(sub);
   }
 
+  // Listen for native touches (captured at Activity level, never blocks gestures)
+  const touchSub = nativeEmitter?.addListener('onNativeTouch', (event: { action: string; x: number; y: number; timestamp: number }) => {
+    buffer.push({
+      type: 'touch' as unknown as MobileEventType,
+      timestamp: event.timestamp,
+      action: event.action,
+      x: event.x,
+      y: event.y,
+    } as unknown as ScreenSnapshotEvent);
+  });
+  if (touchSub) subscriptions.push(touchSub);
+
+  // Start native touch observer
+  try { nativeModule.startTouchCapture(); } catch (e) { debugLog('Touch capture failed:', e); }
+
   // Start native capture with mode
   nativeModule.startScreenCapture({
     fps: config.fps,
@@ -119,6 +136,7 @@ export function startScreenRecorder(
   return () => {
     subscriptions.forEach(s => s.remove());
     nativeModule?.stopScreenCapture().catch(() => {});
+    try { nativeModule?.stopTouchCapture(); } catch (_) {}
     debugLog('Screen recorder stopped');
   };
 }

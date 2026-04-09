@@ -41,7 +41,7 @@ class GalachaModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("GalachaModule")
 
-    Events("onScreenFrame", "onViewTree")
+    Events("onScreenFrame", "onViewTree", "onNativeTouch")
 
     AsyncFunction("startScreenCapture") { config: Map<String, Any?> ->
       val fps = (config["fps"] as? Number)?.toDouble() ?: 3.0
@@ -82,6 +82,37 @@ class GalachaModule : Module() {
       captureHandler = null
       previousPixels = null
       previousTreeHash = ""
+    }
+
+    Function("startTouchCapture") {
+      val activity = appContext.currentActivity ?: return@Function null
+      activity.runOnUiThread {
+        activity.window.decorView.setOnTouchListener { _, event ->
+          val action = when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> "press"
+            android.view.MotionEvent.ACTION_UP -> "release"
+            else -> null
+          }
+          if (action != null) {
+            sendEvent("onNativeTouch", mapOf(
+              "action" to action,
+              "x" to event.rawX.toInt(),
+              "y" to event.rawY.toInt(),
+              "timestamp" to System.currentTimeMillis()
+            ))
+          }
+          false
+        }
+      }
+      null
+    }
+
+    Function("stopTouchCapture") {
+      val activity = appContext.currentActivity ?: return@Function null
+      activity.runOnUiThread {
+        activity.window.decorView.setOnTouchListener(null)
+      }
+      null
     }
 
     Function("setMaskViewTags") { _: List<Int> -> }
