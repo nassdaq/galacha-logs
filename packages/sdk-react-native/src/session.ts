@@ -68,29 +68,9 @@ export class SessionManager {
       await this._saveVisitor();
     }
 
-    // Load or create session
-    try {
-      const sessionData = await AsyncStorage.getItem(SESSION_KEY);
-      if (sessionData) {
-        const parsed: StoredSession = JSON.parse(sessionData);
-        const elapsed = now() - parsed.lastActivity;
-
-        if (elapsed < this.sessionTimeoutMs && parsed.sessionId) {
-          this._sessionId = parsed.sessionId;
-          this._lastActivity = parsed.lastActivity;
-          debugLog('Loaded existing session:', this._sessionId);
-        } else {
-          debugLog('Session expired, using new session');
-          await this._saveSession();
-        }
-      } else {
-        debugLog('Created new session:', this._sessionId);
-        await this._saveSession();
-      }
-    } catch {
-      debugLog('Failed to load session from storage, using generated ID');
-      await this._saveSession();
-    }
+    // Always create a new session on app launch (each launch = new session)
+    debugLog('New session for app launch:', this._sessionId);
+    await this._saveSession();
   }
 
   private async _saveVisitor(): Promise<void> {
