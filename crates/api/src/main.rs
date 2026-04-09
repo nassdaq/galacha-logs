@@ -29,12 +29,13 @@ pub struct AppState {
     pub geoip: Arc<GeoIpLookup>,
 }
 
-/// Delete sessions older than 5 min that have no userAgent in metadata (zombies).
+/// Delete sessions older than 5 min that have no userAgent AND no platform in metadata (zombies).
+/// Sessions from mobile SDKs have `platform` but no `userAgent` — they must NOT be deleted.
 async fn cleanup_zombie_sessions(pool: &sqlx::PgPool, storage: &Arc<Storage>) -> Result<usize, Box<dyn std::error::Error + Send + Sync>> {
     use storage::StorageBackend;
 
     let rows: Vec<(uuid::Uuid, uuid::Uuid)> = sqlx::query_as(
-        "SELECT id, project_id FROM sessions WHERE metadata->>'userAgent' IS NULL AND start_time < NOW() - INTERVAL '5 minutes'"
+        "SELECT id, project_id FROM sessions WHERE metadata->>'userAgent' IS NULL AND metadata->>'platform' IS NULL AND start_time < NOW() - INTERVAL '5 minutes'"
     )
     .fetch_all(pool)
     .await?;
