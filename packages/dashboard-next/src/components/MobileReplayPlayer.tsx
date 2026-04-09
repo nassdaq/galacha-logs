@@ -181,37 +181,30 @@ export function MobileReplayPlayer({ sessionId, events, metadata }: MobileReplay
           </div>
         </div>
 
-        {/* Phone viewport — centered, phone-sized */}
-        <div className="flex-1 flex items-center justify-center overflow-hidden p-4" style={{ backgroundColor: "#0c0c14" }}>
+        {/* Viewport — centered, consistent with web player */}
+        <div className="flex-1 flex items-center justify-center overflow-hidden" style={{ backgroundColor: "#0c0c14" }}>
           {frames.length > 0 ? (
-            <div className="relative" style={{ aspectRatio: `${screenW} / ${screenH}`, maxHeight: "100%", maxWidth: "100%" }}>
-              {/* Phone bezel */}
-              <div className="absolute inset-0 rounded-[2rem] pointer-events-none" style={{ boxShadow: "0 0 0 8px #1a1a2e, 0 0 40px rgba(0,0,0,0.5)", zIndex: 1 }} />
-              {/* Notch */}
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-28 h-6 rounded-b-2xl pointer-events-none" style={{ backgroundColor: "#1a1a2e", zIndex: 2 }} />
-              {/* Screen */}
-              <div className="w-full h-full rounded-[1.5rem] overflow-hidden relative" style={{ backgroundColor: "#000" }}>
-                <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain" }} />
-                {/* CSS touch ripples */}
-                {canvasDims && activeTouches.map((touch) => {
-                  const age = (startTime + currentTime - touch.startTime) / 700;
-                  const canvas = canvasRef.current;
-                  if (!canvas) return null;
-                  const sx = canvas.clientWidth / canvasDims.w;
-                  const sy = canvas.clientHeight / canvasDims.h;
-                  const px = touch.x * sx;
-                  const py = touch.y * sy;
-                  const scale = 1 + age * 2;
-                  const opacity = Math.max(0, 1 - age);
-                  return (
-                    <div key={touch.id} className="pointer-events-none absolute" style={{ left: px, top: py, transform: "translate(-50%, -50%)", zIndex: 3 }}>
-                      <div style={{ width: 48, height: 48, borderRadius: "50%", border: `2px solid rgba(239,68,68,${opacity * 0.6})`, transform: `scale(${scale})`, position: "absolute", top: -24, left: -24 }} />
-                      <div style={{ width: 18, height: 18, borderRadius: "50%", backgroundColor: `rgba(239,68,68,${opacity * 0.5})`, position: "absolute", top: -9, left: -9 }} />
-                      <div style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: `rgba(255,255,255,${opacity * 0.9})`, boxShadow: `0 0 8px rgba(239,68,68,${opacity * 0.6})`, position: "absolute", top: -4, left: -4 }} />
-                    </div>
-                  );
-                })}
-              </div>
+            <div className="relative overflow-hidden" style={{ maxHeight: "100%", maxWidth: "100%" }}>
+              <canvas ref={canvasRef} style={{ maxWidth: "100%", maxHeight: "100%", display: "block" }} />
+              {/* Touch ripples */}
+              {canvasDims && activeTouches.map((touch) => {
+                const age = (startTime + currentTime - touch.startTime) / 700;
+                const canvas = canvasRef.current;
+                if (!canvas) return null;
+                const sx = canvas.clientWidth / canvasDims.w;
+                const sy = canvas.clientHeight / canvasDims.h;
+                const px = touch.x * sx;
+                const py = touch.y * sy;
+                const scale = 1 + age * 2;
+                const opacity = Math.max(0, 1 - age);
+                return (
+                  <div key={touch.id} className="pointer-events-none absolute" style={{ left: px, top: py, transform: "translate(-50%, -50%)", zIndex: 3 }}>
+                    <div style={{ width: 48, height: 48, borderRadius: "50%", border: `2px solid rgba(239,68,68,${opacity * 0.6})`, transform: `scale(${scale})`, position: "absolute", top: -24, left: -24 }} />
+                    <div style={{ width: 18, height: 18, borderRadius: "50%", backgroundColor: `rgba(239,68,68,${opacity * 0.5})`, position: "absolute", top: -9, left: -9 }} />
+                    <div style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: `rgba(255,255,255,${opacity * 0.9})`, boxShadow: `0 0 8px rgba(239,68,68,${opacity * 0.6})`, position: "absolute", top: -4, left: -4 }} />
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <div className="text-center">

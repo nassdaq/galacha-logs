@@ -20,8 +20,10 @@ export interface GalachaConfig {
   captureErrors?: boolean;
   /** Mask text input values for privacy (default: true) */
   maskTextInputs?: boolean;
-  /** Enable native screen capture (default: true) */
+  /** Enable screen capture (default: true) */
   captureScreen?: boolean;
+  /** Capture mode: 'pixel' for screenshots, 'semantic' for view tree serialization (default: 'semantic') */
+  captureMode?: string;
   /** Screen capture FPS 1-4 (default: 2) */
   screenCaptureFps?: number;
   /** JPEG quality 0.1-1.0 (default: 0.65) */

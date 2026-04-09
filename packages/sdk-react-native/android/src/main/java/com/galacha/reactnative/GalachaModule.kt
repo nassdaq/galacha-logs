@@ -3,48 +3,71 @@ package com.galacha.reactnative
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Base64
 import android.view.PixelCopy
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.TextView
+import android.widget.ScrollView
+import android.widget.HorizontalScrollView
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
 class GalachaModule : Module() {
   private var captureThread: HandlerThread? = null
   private var captureHandler: Handler? = null
   private var isCapturing = false
+  private var captureMode = "pixel" // "pixel" or "semantic"
+
+  // Pixel capture state
   private var previousPixels: IntArray? = null
   private var prevWidth = 0
   private var prevHeight = 0
   private var frameCount = 0
-  private val KEYFRAME_INTERVAL = 15 // send full snapshot every N frames (~5s at 3fps)
+  private val KEYFRAME_INTERVAL = 15
+
+  // Semantic capture state
+  private var previousTreeHash = ""
 
   override fun definition() = ModuleDefinition {
     Name("GalachaModule")
 
-    Events("onScreenFrame")
+    Events("onScreenFrame", "onViewTree")
 
     AsyncFunction("startScreenCapture") { config: Map<String, Any?> ->
-      val fps = (config["fps"] as? Number)?.toDouble() ?: 2.0
-      val quality = (config["quality"] as? Number)?.toInt() ?: 65
-      val scale = (config["scale"] as? Number)?.toFloat() ?: 0.5f
+      val fps = (config["fps"] as? Number)?.toDouble() ?: 3.0
+      val quality = (config["quality"] as? Number)?.toInt() ?: 85
+      val scale = (config["scale"] as? Number)?.toFloat() ?: 1.0f
+      captureMode = (config["mode"] as? String) ?: "pixel"
 
       val activity = appContext.currentActivity ?: return@AsyncFunction
 
       isCapturing = true
       previousPixels = null
+      previousTreeHash = ""
+      frameCount = 0
       captureThread = HandlerThread("GalachaCapture").apply { start() }
       captureHandler = Handler(captureThread!!.looper)
 
-      val intervalMs = (1000.0 / fps.coerceIn(0.5, 4.0)).toLong()
+      val intervalMs = (1000.0 / fps.coerceIn(0.5, 10.0)).toLong()
 
       fun scheduleCapture() {
         captureHandler?.postDelayed({
           if (!isCapturing) return@postDelayed
-          captureFrame(activity, quality, scale)
+          if (captureMode == "semantic") {
+            captureViewTree(activity)
+          } else {
+            captureFrame(activity, quality, scale)
+          }
           scheduleCapture()
         }, intervalMs)
       }
@@ -58,11 +81,206 @@ class GalachaModule : Module() {
       captureThread = null
       captureHandler = null
       previousPixels = null
+      previousTreeHash = ""
     }
 
     Function("setMaskViewTags") { _: List<Int> -> }
     Function("setPrivacyMode") { _: Boolean -> }
   }
+
+  // ═══════════════════════════════════════════════════════════════
+  // SEMANTIC CAPTURE — Native view tree serialization
+  // ═══════════════════════════════════════════════════════════════
+
+  private fun captureViewTree(activity: Activity) {
+    try {
+      val rootView = activity.window.decorView
+      val timestamp = System.currentTimeMillis()
+
+      // Must access view hierarchy on main thread
+      activity.runOnUiThread {
+        try {
+          val tree = JSONObject()
+          val nodes = JSONArray()
+          serializeView(rootView, nodes, true)
+
+          tree.put("type", "view_tree_snapshot")
+          tree.put("timestamp", timestamp)
+          tree.put("nodeCount", nodes.length())
+
+          val display = activity.windowManager.defaultDisplay
+          val metrics = android.util.DisplayMetrics()
+          display.getMetrics(metrics)
+          tree.put("screenWidth", metrics.widthPixels)
+          tree.put("screenHeight", metrics.heightPixels)
+          tree.put("density", metrics.density)
+          tree.put("nodes", nodes)
+
+          // Check if tree changed
+          val hash = tree.toString().hashCode().toString()
+          if (hash == previousTreeHash) return@runOnUiThread // No change
+          previousTreeHash = hash
+
+          // Convert to Map for Expo event
+          sendEvent("onViewTree", jsonToMap(tree))
+        } catch (_: Exception) { }
+      }
+    } catch (_: Exception) { }
+  }
+
+  private fun serializeView(view: View, nodes: JSONArray, maskInputs: Boolean) {
+    val node = JSONObject()
+
+    // ID
+    node.put("id", view.hashCode())
+
+    // Type
+    node.put("type", getViewType(view))
+
+    // Layout (absolute position on screen)
+    val loc = IntArray(2)
+    view.getLocationOnScreen(loc)
+    node.put("x", loc[0])
+    node.put("y", loc[1])
+    node.put("w", view.width)
+    node.put("h", view.height)
+
+    // Visibility
+    if (view.visibility != View.VISIBLE) {
+      node.put("hidden", true)
+    }
+    if (view.alpha < 1f) {
+      node.put("opacity", view.alpha)
+    }
+
+    // Background color
+    val bg = view.background
+    if (bg is android.graphics.drawable.ColorDrawable) {
+      node.put("bgColor", String.format("#%06X", 0xFFFFFF and bg.color))
+    }
+
+    // Elevation / shadow
+    if (view.elevation > 0) {
+      node.put("elevation", view.elevation)
+    }
+
+    // Border radius (if available)
+    if (bg is android.graphics.drawable.GradientDrawable) {
+      try {
+        val radii = bg.cornerRadii
+        if (radii != null && radii.isNotEmpty()) {
+          node.put("borderRadius", radii[0])
+        }
+      } catch (_: Exception) { }
+    }
+
+    // Text content
+    if (view is TextView) {
+      val text = view.text?.toString() ?: ""
+      if (text.isNotEmpty()) {
+        if (maskInputs && view is EditText) {
+          node.put("text", "•".repeat(text.length.coerceAtMost(20)))
+        } else {
+          node.put("text", text.take(500)) // Cap text length
+        }
+      }
+      node.put("fontSize", view.textSize / view.resources.displayMetrics.density)
+      val color = view.currentTextColor
+      node.put("textColor", String.format("#%06X", 0xFFFFFF and color))
+      node.put("fontWeight", if (view.typeface?.isBold == true) "bold" else "normal")
+    }
+
+    // Image source
+    if (view is ImageView) {
+      node.put("hasImage", true)
+      val drawable = view.drawable
+      if (drawable != null) {
+        node.put("imageWidth", drawable.intrinsicWidth)
+        node.put("imageHeight", drawable.intrinsicHeight)
+      }
+    }
+
+    // Scroll position
+    if (view is ScrollView || view is HorizontalScrollView) {
+      node.put("scrollX", view.scrollX)
+      node.put("scrollY", view.scrollY)
+    }
+
+    // Clickable
+    if (view.isClickable) {
+      node.put("clickable", true)
+    }
+
+    // Children
+    if (view is ViewGroup) {
+      val childIds = JSONArray()
+      for (i in 0 until view.childCount) {
+        val child = view.getChildAt(i)
+        if (child.visibility == View.VISIBLE || child.visibility == View.INVISIBLE) {
+          childIds.put(child.hashCode())
+          serializeView(child, nodes, maskInputs)
+        }
+      }
+      if (childIds.length() > 0) {
+        node.put("children", childIds)
+      }
+    }
+
+    nodes.put(node)
+  }
+
+  private fun getViewType(view: View): String {
+    return when {
+      view is EditText -> "TextInput"
+      view is TextView -> "Text"
+      view is ImageView -> "Image"
+      view is ScrollView -> "ScrollView"
+      view is HorizontalScrollView -> "HScrollView"
+      view is android.widget.Switch -> "Switch"
+      view is android.widget.ProgressBar -> "ProgressBar"
+      view.javaClass.simpleName.contains("ReactTextView") -> "Text"
+      view.javaClass.simpleName.contains("ReactEditText") -> "TextInput"
+      view.javaClass.simpleName.contains("ReactImageView") -> "Image"
+      view.javaClass.simpleName.contains("ReactScrollView") -> "ScrollView"
+      view.javaClass.simpleName.contains("ReactSwitch") -> "Switch"
+      view is ViewGroup -> "View"
+      else -> view.javaClass.simpleName
+    }
+  }
+
+  private fun jsonToMap(json: JSONObject): Map<String, Any?> {
+    val map = mutableMapOf<String, Any?>()
+    val keys = json.keys()
+    while (keys.hasNext()) {
+      val key = keys.next()
+      val value = json.get(key)
+      map[key] = when (value) {
+        is JSONObject -> jsonToMap(value)
+        is JSONArray -> jsonArrayToList(value)
+        JSONObject.NULL -> null
+        else -> value
+      }
+    }
+    return map
+  }
+
+  private fun jsonArrayToList(arr: JSONArray): List<Any?> {
+    val list = mutableListOf<Any?>()
+    for (i in 0 until arr.length()) {
+      val value = arr.get(i)
+      list.add(when (value) {
+        is JSONObject -> jsonToMap(value)
+        is JSONArray -> jsonArrayToList(value)
+        JSONObject.NULL -> null
+        else -> value
+      })
+    }
+    return list
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // PIXEL CAPTURE — Screenshots with diffing
+  // ═══════════════════════════════════════════════════════════════
 
   private fun captureFrame(activity: Activity, quality: Int, scale: Float) {
     try {
@@ -85,7 +303,6 @@ class GalachaModule : Module() {
           return
         } catch (_: Exception) { }
       }
-
       fallbackCapture(activity, bitmap, w, h, quality, scale)
     } catch (_: Exception) { }
   }
@@ -105,107 +322,64 @@ class GalachaModule : Module() {
 
   private fun processFrame(bitmap: Bitmap, width: Int, height: Int, quality: Int) {
     val timestamp = System.currentTimeMillis()
-
-    // JPEG is the right format: fast encode, small size, visually perfect at 85%+
     val stream = ByteArrayOutputStream()
     bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
     val imageBytes = stream.toByteArray()
     val format = "jpeg"
 
-    // Get current pixels for diffing
     val currentPixels = IntArray(width * height)
     bitmap.getPixels(currentPixels, 0, width, 0, 0, width, height)
 
     frameCount++
     val forceKeyframe = frameCount % KEYFRAME_INTERVAL == 0
-
     val prev = previousPixels
+
     if (prev == null || prevWidth != width || prevHeight != height || forceKeyframe) {
-      // Full snapshot: first frame, resolution change, or periodic keyframe
-      previousPixels = currentPixels
-      prevWidth = width
-      prevHeight = height
+      previousPixels = currentPixels; prevWidth = width; prevHeight = height
       emitFrame("screen_snapshot", 0, 0, width, height, format, imageBytes, timestamp)
       return
     }
 
-    // Block-level diff (16x16 blocks)
-    val blockSize = 16
-    val blocksX = (width + blockSize - 1) / blockSize
-    val blocksY = (height + blockSize - 1) / blockSize
-    var changedCount = 0
-    var minBx = blocksX; var maxBx = 0; var minBy = blocksY; var maxBy = 0
-
-    for (by in 0 until blocksY) {
-      for (bx in 0 until blocksX) {
-        if (isBlockChanged(prev, currentPixels, bx, by, width, height, blockSize)) {
-          changedCount++
-          minBx = minOf(minBx, bx); maxBx = maxOf(maxBx, bx)
-          minBy = minOf(minBy, by); maxBy = maxOf(maxBy, by)
-        }
+    // Block diff
+    val bs = 16
+    val bx = (width + bs - 1) / bs; val by = (height + bs - 1) / bs
+    var changed = 0; var minBx = bx; var maxBx = 0; var minBy = by; var maxBy = 0
+    for (r in 0 until by) for (c in 0 until bx) {
+      if (blockChanged(prev, currentPixels, c, r, width, height, bs)) {
+        changed++; minBx = minOf(minBx, c); maxBx = maxOf(maxBx, c); minBy = minOf(minBy, r); maxBy = maxOf(maxBy, r)
       }
     }
-
     previousPixels = currentPixels
-    val totalBlocks = blocksX * blocksY
-    val changeRatio = changedCount.toDouble() / totalBlocks
+    val ratio = changed.toDouble() / (bx * by)
+    if (ratio < 0.01) return
+    if (ratio > 0.30) { emitFrame("screen_snapshot", 0, 0, width, height, format, imageBytes, timestamp); return }
 
-    // Skip if <1% changed
-    if (changeRatio < 0.01) return
-
-    // Full snapshot if >30% changed
-    if (changeRatio > 0.30) {
-      emitFrame("screen_snapshot", 0, 0, width, height, format, imageBytes, timestamp)
-      return
-    }
-
-    // Send diff region as PNG
-    val cropX = minBx * blockSize
-    val cropY = minBy * blockSize
-    val cropW = minOf((maxBx + 1) * blockSize, width) - cropX
-    val cropH = minOf((maxBy + 1) * blockSize, height) - cropY
-
+    val cx = minBx * bs; val cy = minBy * bs
+    val cw = minOf((maxBx + 1) * bs, width) - cx; val ch = minOf((maxBy + 1) * bs, height) - cy
     try {
-      val cropped = Bitmap.createBitmap(bitmap, cropX, cropY, cropW, cropH)
-      val diffStream = ByteArrayOutputStream()
-      cropped.compress(Bitmap.CompressFormat.PNG, 100, diffStream)
-      cropped.recycle()
-      emitFrame("screen_diff", cropX, cropY, cropW, cropH, "png", diffStream.toByteArray(), timestamp)
-    } catch (_: Exception) {
-      emitFrame("screen_snapshot", 0, 0, width, height, format, imageBytes, timestamp)
-    }
-
+      val crop = Bitmap.createBitmap(bitmap, cx, cy, cw, ch)
+      val ds = ByteArrayOutputStream(); crop.compress(Bitmap.CompressFormat.PNG, 100, ds); crop.recycle()
+      emitFrame("screen_diff", cx, cy, cw, ch, "png", ds.toByteArray(), timestamp)
+    } catch (_: Exception) { emitFrame("screen_snapshot", 0, 0, width, height, format, imageBytes, timestamp) }
     bitmap.recycle()
   }
 
-  private fun isBlockChanged(prev: IntArray, curr: IntArray, bx: Int, by: Int, width: Int, height: Int, blockSize: Int): Boolean {
-    val startX = bx * blockSize
-    val startY = by * blockSize
-    val endX = minOf(startX + blockSize, width)
-    val endY = minOf(startY + blockSize, height)
-    for (y in startY until endY step 4) {
-      for (x in startX until endX step 4) {
-        val idx = y * width + x
-        if (idx >= prev.size) continue
-        val p = prev[idx]; val c = curr[idx]
-        val dr = kotlin.math.abs((c shr 16 and 0xFF) - (p shr 16 and 0xFF))
-        val dg = kotlin.math.abs((c shr 8 and 0xFF) - (p shr 8 and 0xFF))
-        val db = kotlin.math.abs((c and 0xFF) - (p and 0xFF))
-        if (dr + dg + db > 30) return true
-      }
+  private fun blockChanged(prev: IntArray, curr: IntArray, bx: Int, by: Int, w: Int, h: Int, bs: Int): Boolean {
+    val sx = bx * bs; val sy = by * bs
+    for (y in sy until minOf(sy + bs, h) step 4) for (x in sx until minOf(sx + bs, w) step 4) {
+      val i = y * w + x; if (i >= prev.size) continue
+      val p = prev[i]; val c = curr[i]
+      if (kotlin.math.abs((c shr 16 and 0xFF) - (p shr 16 and 0xFF)) +
+          kotlin.math.abs((c shr 8 and 0xFF) - (p shr 8 and 0xFF)) +
+          kotlin.math.abs((c and 0xFF) - (p and 0xFF)) > 30) return true
     }
     return false
   }
 
-  private fun emitFrame(type: String, x: Int, y: Int, width: Int, height: Int, format: String, data: ByteArray, timestamp: Long) {
+  private fun emitFrame(type: String, x: Int, y: Int, w: Int, h: Int, fmt: String, data: ByteArray, ts: Long) {
     sendEvent("onScreenFrame", mapOf(
-      "type" to type,
-      "timestamp" to timestamp,
-      "x" to x,
-      "y" to y,
-      "width" to width,
-      "height" to height,
-      "format" to format,
+      "type" to type, "timestamp" to ts, "x" to x, "y" to y,
+      "width" to w, "height" to h, "format" to fmt,
       "data" to Base64.encodeToString(data, Base64.NO_WRAP)
     ))
   }

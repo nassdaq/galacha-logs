@@ -1,6 +1,8 @@
 /**
  * Galacha React Native SDK - Screen Recorder
- * Native screen capture via Expo Module (GalachaModule)
+ * Supports two modes:
+ *  - 'pixel': native screenshots via PixelCopy (JPEG/PNG frames)
+ *  - 'semantic': native view tree serialization (JSON diffs, like rrweb)
  */
 
 import {
@@ -10,34 +12,37 @@ import {
   TeardownFn,
 } from '../types';
 import type { EventBuffer } from '../buffer';
-import { debugLog, warnLog } from '../utils';
+import { debugLog, warnLog, now } from '../utils';
 
 interface ScreenCaptureConfig {
   fps: number;
   quality: number;
   scale: number;
   maskTextInputs: boolean;
+  mode?: string; // 'pixel' | 'semantic'
 }
 
 interface NativeFrameEvent {
   type: 'screen_snapshot' | 'screen_diff';
   timestamp: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
+  x: number; y: number;
+  width: number; height: number;
   format: 'jpeg' | 'png';
   data: string;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type NativeViewTreeEvent = Record<string, any>;
+
 let nativeModule: {
-  startScreenCapture: (config: ScreenCaptureConfig) => Promise<void>;
+  startScreenCapture: (config: Record<string, unknown>) => Promise<void>;
   stopScreenCapture: () => Promise<void>;
   setMaskViewTags: (tags: number[]) => void;
   setPrivacyMode: (enabled: boolean) => void;
 } | null = null;
 
-let nativeEmitter: { addListener: (name: string, cb: (e: NativeFrameEvent) => void) => { remove: () => void } } | null = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let nativeEmitter: { addListener: (name: string, cb: (e: any) => void) => { remove: () => void } } | null = null;
 
 function loadNativeModule(): boolean {
   if (nativeModule) return true;
@@ -62,41 +67,57 @@ export function startScreenRecorder(
     return () => {};
   }
 
-  debugLog('Starting screen recorder:', config);
+  const mode = config.mode || 'pixel';
+  debugLog('Starting screen recorder:', mode, config);
 
-  const subscription = nativeEmitter?.addListener('onScreenFrame', (event: NativeFrameEvent) => {
-    if (event.type === 'screen_snapshot') {
-      const evt: ScreenSnapshotEvent = {
-        type: MobileEventType.ScreenSnapshot,
-        timestamp: event.timestamp,
-        width: event.width,
-        height: event.height,
-        scale: 1,
-        format: event.format,
-        data: event.data,
-      };
-      buffer.push(evt);
-    } else {
-      const evt: ScreenDiffEvent = {
-        type: MobileEventType.ScreenDiff,
-        timestamp: event.timestamp,
-        x: event.x,
-        y: event.y,
-        width: event.width,
-        height: event.height,
-        format: event.format,
-        data: event.data,
-      };
-      buffer.push(evt);
-    }
-  });
+  const subscriptions: Array<{ remove: () => void }> = [];
 
-  nativeModule.startScreenCapture(config).catch((err: Error) => {
+  // Listen for pixel frames
+  if (mode === 'pixel') {
+    const sub = nativeEmitter?.addListener('onScreenFrame', (event: NativeFrameEvent) => {
+      if (event.type === 'screen_snapshot') {
+        buffer.push({
+          type: MobileEventType.ScreenSnapshot,
+          timestamp: event.timestamp,
+          width: event.width, height: event.height,
+          scale: 1, format: event.format, data: event.data,
+        } as ScreenSnapshotEvent);
+      } else {
+        buffer.push({
+          type: MobileEventType.ScreenDiff,
+          timestamp: event.timestamp,
+          x: event.x, y: event.y,
+          width: event.width, height: event.height,
+          format: event.format, data: event.data,
+        } as ScreenDiffEvent);
+      }
+    });
+    if (sub) subscriptions.push(sub);
+  }
+
+  // Listen for view tree events
+  if (mode === 'semantic') {
+    const sub = nativeEmitter?.addListener('onViewTree', (event: NativeViewTreeEvent) => {
+      // Send as-is — the dashboard reconstructs the UI from the tree
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      buffer.push({ ...event, type: event.type || 'view_tree_snapshot', timestamp: event.timestamp || now() } as any);
+    });
+    if (sub) subscriptions.push(sub);
+  }
+
+  // Start native capture with mode
+  nativeModule.startScreenCapture({
+    fps: config.fps,
+    quality: config.quality * 100, // native expects 0-100
+    scale: config.scale,
+    maskTextInputs: config.maskTextInputs,
+    mode,
+  }).catch((err: Error) => {
     warnLog('Failed to start screen capture:', err.message);
   });
 
   return () => {
-    subscription?.remove();
+    subscriptions.forEach(s => s.remove());
     nativeModule?.stopScreenCapture().catch(() => {});
     debugLog('Screen recorder stopped');
   };
