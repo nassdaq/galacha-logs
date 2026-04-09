@@ -206,8 +206,46 @@ async fn collect_events(
     });
 
     // ── Write metadata + user_identifier BEFORE responding ──
-    // These are tiny DB updates (~1ms each) and ensure the dashboard
-    // always shows location/device info immediately after recording.
+    // For mobile SDKs: if no session_meta but batch.platform is set, create minimal metadata
+    let session_meta = match session_meta {
+        Some(meta) => Some(meta),
+        None if batch.platform.is_some() => {
+            let mut meta = serde_json::json!({});
+            if let Some(ref platform) = batch.platform {
+                meta["platform"] = serde_json::Value::String(platform.clone());
+            }
+            // Extract device info from session_meta event (RN format: nested under "device")
+            if let Some(device_meta) = batch.events.iter().find(|e| {
+                e.get("type").and_then(|v| v.as_str()) == Some("session_meta")
+            }) {
+                if let Some(device) = device_meta.get("device") {
+                    if let Some(obj) = meta.as_object_mut() {
+                        // Flatten device info into top-level metadata
+                        if let Some(d) = device.as_object() {
+                            for (k, v) in d {
+                                obj.insert(k.clone(), v.clone());
+                            }
+                        }
+                        obj.insert("platform".to_string(), serde_json::Value::String(batch.platform.clone().unwrap_or_default()));
+                    }
+                }
+            }
+            // GeoIP from client IP
+            match state.geoip.lookup(&client_ip) {
+                Some(geo) => {
+                    if let Some(obj) = meta.as_object_mut() {
+                        if let Some(city) = &geo.city { obj.insert("city".to_string(), serde_json::Value::String(city.clone())); }
+                        if let Some(country) = &geo.country { obj.insert("country".to_string(), serde_json::Value::String(country.clone())); }
+                        if let Some(code) = &geo.country_code { obj.insert("countryCode".to_string(), serde_json::Value::String(code.clone())); }
+                    }
+                }
+                None => {}
+            }
+            Some(meta)
+        }
+        None => None,
+    };
+
     match &session_meta {
         Some(meta) => {
             tracing::info!(session_id = %sess_id, "Storing session metadata with keys: {:?}",
