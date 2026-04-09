@@ -19,6 +19,8 @@ class GalachaModule : Module() {
   private var previousPixels: IntArray? = null
   private var prevWidth = 0
   private var prevHeight = 0
+  private var frameCount = 0
+  private val KEYFRAME_INTERVAL = 15 // send full snapshot every N frames (~5s at 3fps)
 
   override fun definition() = ModuleDefinition {
     Name("GalachaModule")
@@ -104,24 +106,22 @@ class GalachaModule : Module() {
   private fun processFrame(bitmap: Bitmap, width: Int, height: Int, quality: Int) {
     val timestamp = System.currentTimeMillis()
 
-    // Use PNG for high quality (lossless), JPEG otherwise
-    val usePng = quality >= 90
+    // JPEG is the right format: fast encode, small size, visually perfect at 85%+
     val stream = ByteArrayOutputStream()
-    if (usePng) {
-      bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-    } else {
-      bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
-    }
+    bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
     val imageBytes = stream.toByteArray()
-    val format = if (usePng) "png" else "jpeg"
+    val format = "jpeg"
 
     // Get current pixels for diffing
     val currentPixels = IntArray(width * height)
     bitmap.getPixels(currentPixels, 0, width, 0, 0, width, height)
 
+    frameCount++
+    val forceKeyframe = frameCount % KEYFRAME_INTERVAL == 0
+
     val prev = previousPixels
-    if (prev == null || prevWidth != width || prevHeight != height) {
-      // First frame — send full snapshot
+    if (prev == null || prevWidth != width || prevHeight != height || forceKeyframe) {
+      // Full snapshot: first frame, resolution change, or periodic keyframe
       previousPixels = currentPixels
       prevWidth = width
       prevHeight = height
