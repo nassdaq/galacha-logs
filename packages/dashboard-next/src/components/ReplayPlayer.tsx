@@ -4,7 +4,6 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { api } from "@/lib/api";
 import type { SessionDetail } from "@/lib/types";
 import { isRrwebEvent } from "@/lib/types";
-import { MobileReplayPlayer } from "@/components/MobileReplayPlayer";
 
 // Replayer type from @rrweb/replay (imported dynamically to avoid SSR)
 type ReplayerInstance = {
@@ -852,14 +851,6 @@ export default function ReplayPlayer({
     countryCode: sessionMeta.country_code || sessionGeo?.country_code,
   } : null;
 
-  // Detect mobile sessions — use MobileReplayPlayer for native app recordings
-  const sessionPlatform = (sessionDetail?.session?.metadata as Record<string, unknown>)?.platform as string | undefined;
-  const hasMobileEvents = metadataEvents.some((e) => e.type === "app_launch" || e.type === "screen_snapshot" || e.type === "screen_diff" || e.type === "app_state_change");
-  const isMobileSession = sessionPlatform === "react-native" || sessionPlatform === "flutter" || sessionPlatform === "swift" || sessionPlatform === "kotlin" || (hasMobileEvents && rrwebEvents.length === 0);
-
-  // For mobile sessions, render the MobileReplayPlayer inside the same layout as web
-  // This is handled below — isMobileSession is used to swap the rrweb div for a canvas
-
   return (
     <div className="animate-fade-in" data-player-root>
       {/* Header */}
@@ -1009,17 +1000,7 @@ export default function ReplayPlayer({
             }`}
             style={{ minHeight: 0 }}
           >
-            {/* Mobile: render canvas instead of rrweb */}
-            {isMobileSession && !segmentsLoading && (
-              <MobileReplayPlayer
-                sessionId={sessionId}
-                events={[...rrwebEvents, ...metadataEvents]}
-                metadata={(sessionDetail?.session?.metadata as Record<string, unknown>) || {}}
-                embedded={true}
-              />
-            )}
-
-            {!isMobileSession && rrwebEvents.length === 0 && (
+            {rrwebEvents.length === 0 && (
               <div className="flex items-center justify-center h-full text-dim">
                 {segmentsLoading || loading ? (
                   <div className="text-center w-64">

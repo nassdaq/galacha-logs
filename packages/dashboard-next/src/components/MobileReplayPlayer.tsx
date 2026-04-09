@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { api } from "@/lib/api";
+import type { SessionDetail } from "@/lib/types";
 import { Activity, Smartphone, Clock } from "lucide-react";
 
 interface FrameEvent {
@@ -16,11 +17,8 @@ interface FrameEvent {
 
 interface MobileReplayPlayerProps {
   sessionId: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  events: any[];
-  metadata: Record<string, unknown>;
-  /** When true, renders only the canvas viewport (no controls/sidebar — parent provides those) */
-  embedded?: boolean;
+  /** Pre-loaded from server component — skips client-side fetch */
+  preloadedDetail?: SessionDetail | null;
 }
 
 const SPEEDS = [0.5, 1, 2, 4];
@@ -35,6 +33,12 @@ function formatTime(ms: number): string {
 function formatMs(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)}ms`;
   return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function getTimeTicks(totalMs: number): number[] {
@@ -54,7 +58,18 @@ function getTimeTicks(totalMs: number): number[] {
 
 type SidebarTab = "activity" | "network" | "errors" | "touches";
 
-export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: MobileReplayPlayerProps) {
+export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayPlayerProps) {
+  // ── Data loading state ──
+  const [sessionDetail, setSessionDetail] = useState<SessionDetail | null>(preloadedDetail ?? null);
+  const [loading, setLoading] = useState(!preloadedDetail);
+  const [error, setError] = useState("");
+  const [events, setEvents] = useState<unknown[]>([]);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [downloadProgress, setDownloadProgress] = useState<{ loaded: number; total: number | null } | null>(null);
+  const [creditBlocked, setCreditBlocked] = useState(false);
+  const [creditInfo, setCreditInfo] = useState<{ credits: number; remaining: number; used: number } | null>(null);
+
+  // ── Playback state ──
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -70,6 +85,46 @@ export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: Mo
   const timelineRef = useRef<HTMLDivElement>(null);
   const liveFeedRef = useRef<HTMLDivElement>(null);
 
+  // ── Load session detail (only if not preloaded) ──
+  useEffect(() => {
+    if (preloadedDetail) return;
+    api.getSession(sessionId)
+      .then(setSessionDetail)
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load session"))
+      .finally(() => setLoading(false));
+  }, [sessionId, preloadedDetail]);
+
+  // ── Check credits ──
+  useEffect(() => {
+    if (!sessionDetail) return;
+    const projectId = sessionDetail.session.project_id;
+    api.getCredits(projectId).then((c) => {
+      setCreditInfo(c);
+      if (c.remaining <= 0) setCreditBlocked(true);
+    }).catch(() => {});
+  }, [sessionDetail]);
+
+  // ── Load segments ──
+  useEffect(() => {
+    if (!sessionDetail) return;
+    setEventsLoading(true);
+    api.getAllSegmentData(sessionId, (loaded, total) => {
+      setDownloadProgress({ loaded, total });
+    })
+      .then((allEvents) => {
+        setEvents(allEvents);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load events"))
+      .finally(() => setEventsLoading(false));
+  }, [sessionId, sessionDetail]);
+
+  // ── Derived session data ──
+  const metadata = (sessionDetail?.session?.metadata as Record<string, unknown>) || {};
+  const projectId = sessionDetail?.session?.project_id;
+  const totalEvents = sessionDetail?.session?.total_events;
+  const userIdentifier = sessionDetail?.session?.user_identifier;
+
+  // ── Parse events into typed arrays ──
   const parsed = useMemo(() => {
     const frames: FrameEvent[] = [];
     const touches: Array<{ timestamp: number; x: number; y: number; action: string }> = [];
@@ -79,16 +134,17 @@ export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: Mo
     const activity: Array<{ timestamp: number; label: string; color: string; type: string }> = [];
 
     events.forEach((e) => {
-      const t = e.type as string;
-      if (t === "screen_snapshot" || t === "screen_diff") { if (e.data || e.frame_ref) frames.push(e); }
-      else if (t === "touch") { touches.push(e); if (e.action === "press") activity.push({ timestamp: e.timestamp, label: `Tap (${Math.round(e.x)}, ${Math.round(e.y)})`, color: "#3b82f6", type: "touch" }); }
-      else if (t === "js_error") { errs.push(e); activity.push({ timestamp: e.timestamp, label: e.message, color: "#ef4444", type: "error" }); }
-      else if (t === "screen_view") { navs.push(e); activity.push({ timestamp: e.timestamp, label: e.screenName, color: "#22c55e", type: "screen" }); }
-      else if (t === "network_request") { nets.push(e); activity.push({ timestamp: e.timestamp, label: `${e.method} ${(e.url || "").replace(/https?:\/\/[^/]+/, "")}`, color: e.status >= 400 ? "#ef4444" : "#f59e0b", type: "network" }); }
-      else if (t === "custom") { activity.push({ timestamp: e.timestamp, label: e.name, color: "#a855f7", type: "custom" }); }
-      else if (t === "identify") { activity.push({ timestamp: e.timestamp, label: `${e.userId}`, color: "#14b8a6", type: "user" }); }
-      else if (t === "app_state_change") { activity.push({ timestamp: e.timestamp, label: `App → ${e.state}`, color: "#6b7280", type: "lifecycle" }); }
-      else if (t === "app_launch") { activity.push({ timestamp: e.timestamp, label: "App launched", color: "#8b5cf6", type: "launch" }); }
+      const ev = e as Record<string, unknown>;
+      const t = ev.type as string;
+      if (t === "screen_snapshot" || t === "screen_diff") { if (ev.data || ev.frame_ref) frames.push(ev as unknown as FrameEvent); }
+      else if (t === "touch") { touches.push(ev as never); if (ev.action === "press") activity.push({ timestamp: ev.timestamp as number, label: `Tap (${Math.round(ev.x as number)}, ${Math.round(ev.y as number)})`, color: "#3b82f6", type: "touch" }); }
+      else if (t === "js_error") { errs.push(ev as never); activity.push({ timestamp: ev.timestamp as number, label: ev.message as string, color: "#ef4444", type: "error" }); }
+      else if (t === "screen_view") { navs.push(ev as never); activity.push({ timestamp: ev.timestamp as number, label: ev.screenName as string, color: "#22c55e", type: "screen" }); }
+      else if (t === "network_request") { nets.push(ev as never); activity.push({ timestamp: ev.timestamp as number, label: `${ev.method} ${((ev.url as string) || "").replace(/https?:\/\/[^/]+/, "")}`, color: (ev.status as number) >= 400 ? "#ef4444" : "#f59e0b", type: "network" }); }
+      else if (t === "custom") { activity.push({ timestamp: ev.timestamp as number, label: ev.name as string, color: "#a855f7", type: "custom" }); }
+      else if (t === "identify") { activity.push({ timestamp: ev.timestamp as number, label: `${ev.userId}`, color: "#14b8a6", type: "user" }); }
+      else if (t === "app_state_change") { activity.push({ timestamp: ev.timestamp as number, label: `App → ${ev.state}`, color: "#6b7280", type: "lifecycle" }); }
+      else if (t === "app_launch") { activity.push({ timestamp: ev.timestamp as number, label: "App launched", color: "#8b5cf6", type: "launch" }); }
     });
 
     frames.sort((a, b) => a.timestamp - b.timestamp);
@@ -100,6 +156,8 @@ export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: Mo
   }, [events]);
 
   const { frames, touches, errs, navs, nets, activity, startTime, duration } = parsed;
+
+  // ── Frame loading & drawing ──
 
   const loadFrame = useCallback(async (frame: FrameEvent): Promise<HTMLImageElement | null> => {
     const key = frame.frame_ref || `f-${frame.timestamp}`;
@@ -152,7 +210,7 @@ export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: Mo
     );
   }, [currentTime, touches, startTime]);
 
-  // Playback
+  // Playback loop
   useEffect(() => {
     if (!playing) return;
     lastTickRef.current = performance.now();
@@ -218,7 +276,6 @@ export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: Mo
 
   // ── Keyboard shortcuts ──
   useEffect(() => {
-    if (embedded) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -266,7 +323,7 @@ export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: Mo
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [embedded, playing, duration, seekBy, seekTo]);
+  }, [playing, duration, seekBy, seekTo]);
 
   // Auto-scroll live feed
   useEffect(() => {
@@ -318,33 +375,61 @@ export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: Mo
     });
   };
 
-  // ── Embedded mode: just the canvas viewport ──
-  if (embedded) {
+  // ── Render states ──
+
+  if (loading) {
     return (
-      <div className="absolute inset-0 flex items-center justify-center" style={{ backgroundColor: "#0c0c14" }}>
-        {frames.length > 0 ? (
-          <div className="relative overflow-hidden rounded-lg" style={{ maxHeight: "100%", maxWidth: 380, aspectRatio: `${screenW} / ${screenH}` }}>
-            <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain", display: "block" }} />
-            {renderTouchRipples()}
-          </div>
-        ) : (
-          <div className="text-center">
-            <Smartphone className="w-10 h-10 mx-auto mb-3" style={{ color: "var(--t-text-faint)" }} />
-            <p className="text-[13px]" style={{ color: "var(--t-text-muted)" }}>{events.length > 0 ? "No screen frames" : "No data"}</p>
-          </div>
-        )}
+      <div className="flex items-center justify-center h-96">
+        <div className="text-center">
+          <div className="w-8 h-8 border-2 border-glow border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-dim text-sm">Loading session...</p>
+        </div>
       </div>
     );
   }
 
-  // ── Full layout — matches web ReplayPlayer exactly ──
+  if (error) {
+    return (
+      <div className="card border-danger/20 max-w-lg mx-auto mt-12">
+        <div className="text-center py-8">
+          <p className="text-danger mb-4">{error}</p>
+          <a href={projectId ? `/projects/${projectId}` : "/projects"} className="btn-secondary">Back to Sessions</a>
+        </div>
+      </div>
+    );
+  }
+
+  if (creditBlocked) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="max-w-[340px] w-full mx-4 text-center">
+          <p className="text-[11px] tracking-[.15em] uppercase mb-3" style={{ color: "var(--t-text-faint)" }}>
+            {creditInfo?.used ?? 0}/{creditInfo?.credits ?? 0} sessions used
+          </p>
+          <p className="text-[15px] mb-6" style={{ color: "var(--t-text)" }}>
+            Free tier limit reached.
+          </p>
+          <div className="flex gap-2 justify-center">
+            <a href="/upgrade" className="px-5 py-2 rounded-lg text-[12px] font-medium no-underline" style={{ background: "var(--t-glow)", color: "#fff" }}>
+              Buy More Sessions
+            </a>
+            <a href={projectId ? `/projects/${projectId}` : "/projects"} className="px-5 py-2 rounded-lg text-[12px] font-medium no-underline" style={{ color: "var(--t-text-muted)", border: "1px solid var(--t-separator)" }}>
+              Sessions
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Full layout — matches web ReplayPlayer ──
 
   return (
     <div className="animate-fade-in" data-player-root>
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div>
-          <a href="/projects" className="text-dim hover:text-lite text-sm mb-1 inline-flex items-center gap-1 transition-colors">
+          <a href={projectId ? `/projects/${projectId}` : "/projects"} className="text-dim hover:text-lite text-sm mb-1 inline-flex items-center gap-1 transition-colors">
             <svg className="w-4 h-4" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M10 12L6 8l4-4" />
             </svg>
@@ -354,11 +439,14 @@ export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: Mo
             Session <span className="text-glow font-mono">{sessionId.slice(0, 8)}</span>
           </h2>
           <p className="text-dim text-sm mt-0.5">
-            {events.length} events
+            {totalEvents ?? events.length} events
             {duration > 0 && <> &middot; {formatTime(duration)} duration</>}
             {(deviceMeta?.deviceModel ?? metadata.deviceModel) ? (
               <> &middot; {String(deviceMeta?.deviceModel ?? metadata.deviceModel)}</>
             ) : null}
+            {userIdentifier && (
+              <> &middot; <span className="text-glow">{userIdentifier}</span></>
+            )}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -432,7 +520,36 @@ export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: Mo
             style={{ minHeight: 0 }}
           >
             <div className="absolute inset-0 flex items-center justify-center">
-              {frames.length > 0 ? (
+              {eventsLoading ? (
+                <div className="text-center w-64">
+                  <div className="w-10 h-10 border-2 border-glow/30 border-t-glow rounded-full animate-spin mx-auto mb-4" />
+                  <p className="text-sm font-medium text-dim mb-2">
+                    {downloadProgress ? "Downloading session..." : "Preparing replay..."}
+                  </p>
+                  {downloadProgress && (
+                    <div className="mb-2">
+                      <div className="w-full h-1.5 rounded-full bg-surface-3 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-300 ease-out"
+                          style={{
+                            width: downloadProgress.total
+                              ? `${Math.min(100, (downloadProgress.loaded / downloadProgress.total) * 100)}%`
+                              : "60%",
+                            background: "linear-gradient(90deg, var(--color-glow), #c4b5fd)",
+                          }}
+                        />
+                      </div>
+                      <p className="text-xs mt-1.5 text-dim/60">
+                        {formatBytes(downloadProgress.loaded)}
+                        {downloadProgress.total ? ` / ${formatBytes(downloadProgress.total)}` : " downloaded"}
+                      </p>
+                    </div>
+                  )}
+                  {!downloadProgress && (
+                    <p className="text-xs text-dim/60">This may take a moment for longer sessions</p>
+                  )}
+                </div>
+              ) : frames.length > 0 ? (
                 <div className="relative overflow-hidden rounded-lg" style={{ aspectRatio: `${screenW} / ${screenH}`, maxHeight: "100%", maxWidth: 380 }}>
                   <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain", display: "block" }} />
                   {renderTouchRipples()}
@@ -891,7 +1008,6 @@ export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: Mo
                   {/* Touch list */}
                   {touchPresses.map((evt, i) => {
                     const offset = evt.timestamp - startTime;
-                    // Find current screen at time of touch
                     let screenAtTouch = "";
                     for (const n of navs) { if (n.timestamp <= evt.timestamp) screenAtTouch = n.screenName; }
 

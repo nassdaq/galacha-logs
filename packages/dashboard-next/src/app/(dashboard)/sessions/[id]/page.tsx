@@ -1,10 +1,13 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import ReplayPlayer from "@/components/ReplayPlayer";
+import { MobileReplayPlayer } from "@/components/MobileReplayPlayer";
 import type { SessionDetail } from "@/lib/types";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1";
+
+const MOBILE_PLATFORMS = new Set(["react-native", "flutter", "swift", "kotlin"]);
 
 /** Server-side: fetch ONLY session detail (lightweight, ~50ms).
  *  Returns null on any failure — client component will retry via API client. */
@@ -48,6 +51,21 @@ export default async function SessionPage({
   // Try to preload session detail server-side (fast path).
   // If it fails, the client component will load it via the API client.
   const detail = await loadSessionDetail(sessionId, token);
+
+  // Detect mobile from session metadata — route to the right player immediately.
+  // This avoids loading the entire web replay pipeline (rrweb, segment caching, etc.)
+  // for native app sessions that use canvas-based frame rendering.
+  const platform = (detail?.session?.metadata as Record<string, unknown>)?.platform as string | undefined;
+  const isMobile = platform ? MOBILE_PLATFORMS.has(platform) : false;
+
+  if (isMobile) {
+    return (
+      <MobileReplayPlayer
+        sessionId={sessionId}
+        preloadedDetail={detail}
+      />
+    );
+  }
 
   return (
     <ReplayPlayer
