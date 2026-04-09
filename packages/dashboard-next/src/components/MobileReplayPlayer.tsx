@@ -23,6 +23,8 @@ interface MobileReplayPlayerProps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   events: any[];
   metadata: Record<string, unknown>;
+  /** When true, renders only the canvas viewport (no controls/sidebar — parent provides those) */
+  embedded?: boolean;
 }
 
 const SPEEDS = [0.5, 1, 2, 4];
@@ -31,7 +33,7 @@ function fmtDuration(ms: number) { if (ms < 1000) return `${Math.round(ms)}ms`; 
 
 type Tab = "events" | "network" | "errors";
 
-export function MobileReplayPlayer({ sessionId, events, metadata }: MobileReplayPlayerProps) {
+export function MobileReplayPlayer({ sessionId, events, metadata, embedded }: MobileReplayPlayerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -159,6 +161,41 @@ export function MobileReplayPlayer({ sessionId, events, metadata }: MobileReplay
     return activity.map(a => ({ ts: a.timestamp, label: a.label, sub: "", color: a.color, badge: "" }));
   }, [tab, activity, nets, errs]);
 
+  // Embedded mode: just the canvas viewport, no surrounding UI
+  if (embedded) {
+    return (
+      <div className="absolute inset-0 flex items-center justify-center" style={{ backgroundColor: "#0c0c14" }}>
+        {frames.length > 0 ? (
+          <div className="relative overflow-hidden rounded-lg" style={{ maxHeight: "100%", maxWidth: 380, aspectRatio: `${screenW} / ${screenH}` }}>
+            <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain", display: "block" }} />
+            {canvasDims && activeTouches.map((touch) => {
+              const age = (startTime + currentTime - touch.startTime) / 500;
+              const canvas = canvasRef.current;
+              if (!canvas || age > 1) return null;
+              const sx = canvas.clientWidth / canvasDims.w;
+              const sy = canvas.clientHeight / canvasDims.h;
+              const px = touch.x * sx;
+              const py = touch.y * sy;
+              const rippleScale = 1 + age * 1.2;
+              const opacity = Math.max(0, 1 - age);
+              return (
+                <div key={touch.id} className="pointer-events-none absolute" style={{ left: px, top: py, transform: "translate(-50%, -50%)", zIndex: 3 }}>
+                  <div style={{ width: 24, height: 24, borderRadius: "50%", border: `1.5px solid rgba(59,130,246,${opacity * 0.5})`, transform: `scale(${rippleScale})`, position: "absolute", top: -12, left: -12 }} />
+                  <div style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: `rgba(59,130,246,${opacity * 0.7})`, position: "absolute", top: -4, left: -4 }} />
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="text-center">
+            <Smartphone className="w-10 h-10 mx-auto mb-3" style={{ color: "var(--t-text-faint)" }} />
+            <p className="text-[13px]" style={{ color: "var(--t-text-muted)" }}>{events.length > 0 ? "No screen frames" : "No data"}</p>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex gap-3 w-full" style={{ height: "calc(100vh - 160px)", minHeight: 500 }}>
       {/* Player area */}
@@ -181,7 +218,7 @@ export function MobileReplayPlayer({ sessionId, events, metadata }: MobileReplay
           </div>
         </div>
 
-        {/* Viewport — phone-width centered, no bezel */}
+        {/* Viewport */}
         <div className="flex-1 flex items-center justify-center overflow-hidden p-4" style={{ backgroundColor: "#0c0c14" }}>
           {frames.length > 0 ? (
             <div className="relative overflow-hidden rounded-lg" style={{ aspectRatio: `${screenW} / ${screenH}`, maxHeight: "100%", maxWidth: 380 }}>

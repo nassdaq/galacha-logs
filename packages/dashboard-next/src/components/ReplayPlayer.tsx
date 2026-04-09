@@ -857,61 +857,8 @@ export default function ReplayPlayer({
   const hasMobileEvents = metadataEvents.some((e) => e.type === "app_launch" || e.type === "screen_snapshot" || e.type === "screen_diff" || e.type === "app_state_change");
   const isMobileSession = sessionPlatform === "react-native" || sessionPlatform === "flutter" || sessionPlatform === "swift" || sessionPlatform === "kotlin" || (hasMobileEvents && rrwebEvents.length === 0);
 
-  if (isMobileSession && !segmentsLoading) {
-    const allMobileEvents = [...rrwebEvents, ...metadataEvents];
-    const mobileMetadata = (sessionDetail?.session?.metadata as Record<string, unknown>) || {};
-    const mobileDevice = mobileMetadata.device as Record<string, unknown> | undefined;
-    const mobileErrorCount = metadataEvents.filter((e) => e.type === "js_error").length;
-    const mobileNetCount = metadataEvents.filter((e) => e.type === "network_request").length;
-    const mobileScreens = metadataEvents.filter((e) => e.type === "screen_view").length;
-
-    return (
-      <div className="animate-fade-in" data-player-root>
-        {/* Header — same as web */}
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <a href={sessionDetail ? `/projects/${sessionDetail.session.project_id}` : "/projects"} className="text-dim hover:text-lite text-sm mb-1 inline-flex items-center gap-1 transition-colors">
-              <svg className="w-4 h-4" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10 12L6 8l4-4" /></svg>
-              Back to Sessions
-            </a>
-            <h2 className="text-xl font-bold">
-              Session <span className="text-glow font-mono">{sessionId.slice(0, 8)}</span>
-            </h2>
-            <p className="text-dim text-sm mt-0.5">
-              {sessionDetail && (
-                <>
-                  {sessionDetail.session.total_events} events
-                  {mobileDevice && <> &middot; {String(mobileDevice.deviceModel || "")} {String(mobileDevice.platform || "")} {String(mobileDevice.osVersion || "")}</>}
-                  {sessionDetail.session.user_identifier && (
-                    <> &middot; <span className="text-glow">{sessionDetail.session.user_identifier}</span></>
-                  )}
-                </>
-              )}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {mobileErrorCount > 0 && (
-              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-danger/10 border border-danger/20 text-xs font-semibold text-danger">
-                <span className="w-1.5 h-1.5 rounded-full bg-danger animate-pulse" />
-                {mobileErrorCount} error{mobileErrorCount !== 1 ? "s" : ""}
-              </span>
-            )}
-            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-3 border border-surface-4 text-xs font-semibold text-dim">
-              {mobileNetCount} request{mobileNetCount !== 1 ? "s" : ""}
-            </span>
-            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-3 border border-surface-4 text-xs font-semibold text-dim">
-              {mobileScreens} screen{mobileScreens !== 1 ? "s" : ""}
-            </span>
-          </div>
-        </div>
-        <MobileReplayPlayer
-          sessionId={sessionId}
-          events={allMobileEvents}
-          metadata={mobileMetadata}
-        />
-      </div>
-    );
-  }
+  // For mobile sessions, render the MobileReplayPlayer inside the same layout as web
+  // This is handled below — isMobileSession is used to swap the rrweb div for a canvas
 
   return (
     <div className="animate-fade-in" data-player-root>
@@ -1062,7 +1009,17 @@ export default function ReplayPlayer({
             }`}
             style={{ minHeight: 0 }}
           >
-            {rrwebEvents.length === 0 && (
+            {/* Mobile: render canvas instead of rrweb */}
+            {isMobileSession && !segmentsLoading && (
+              <MobileReplayPlayer
+                sessionId={sessionId}
+                events={[...rrwebEvents, ...metadataEvents]}
+                metadata={(sessionDetail?.session?.metadata as Record<string, unknown>) || {}}
+                embedded={true}
+              />
+            )}
+
+            {!isMobileSession && rrwebEvents.length === 0 && (
               <div className="flex items-center justify-center h-full text-dim">
                 {segmentsLoading || loading ? (
                   <div className="text-center w-64">
