@@ -71,6 +71,16 @@ class ApiClient {
     return this.request<{ projects: Project[] }>("/projects");
   }
 
+  async getProjectsSummary(days = 7): Promise<{
+    total_sessions: number;
+    total_events: number;
+    unique_visitors: number;
+    avg_duration_ms: number;
+    project_count: number;
+  }> {
+    return this.request(`/projects/summary?days=${days}`);
+  }
+
   async createProject(name: string, platform: ProjectPlatform = 'web'): Promise<{ project: Project }> {
     return this.request<{ project: Project }>("/projects", {
       method: "POST",

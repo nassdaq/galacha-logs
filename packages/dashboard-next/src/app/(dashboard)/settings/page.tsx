@@ -9,7 +9,6 @@ import {
   Mail,
   Shield,
   LogOut,
-  ExternalLink,
 } from "lucide-react";
 
 export default function SettingsPage() {
@@ -56,73 +55,76 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      <div className="flex flex-col gap-5 flex-1 min-h-0 overflow-y-auto pb-6">
-        {/* Account Section */}
-        <div
-          className="rounded-2xl p-6"
-          style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
-        >
-          <h3
-            className="text-[12px] font-medium uppercase tracking-wider mb-5"
-            style={{ color: "var(--t-text-muted)" }}
-          >
-            Account
-          </h3>
-
-          <div className="space-y-4">
-            {/* Avatar + name — centered */}
-            <div className="flex flex-col items-center gap-3 pb-4" style={{ borderBottom: "1px solid var(--t-separator)" }}>
-              <div
-                className="w-16 h-16 rounded-2xl flex items-center justify-center"
-                style={{
-                  background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
-                }}
+      <div className="flex-1 min-h-0 overflow-y-auto pb-6">
+        {/* Two-col grid: Account (sidebar) left, Credits+Pricing right */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* LEFT: Account (compact card) */}
+          <div className="lg:col-span-4">
+            <div
+              className="rounded-2xl p-6 lg:sticky lg:top-0"
+              style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
+            >
+              <h3
+                className="text-[12px] font-medium uppercase tracking-wider mb-5"
+                style={{ color: "var(--t-text-muted)" }}
               >
-                <User className="w-7 h-7 text-white" />
-              </div>
-              <div className="text-center">
-                <p className="text-[16px] font-semibold" style={{ color: "var(--t-text)" }}>
-                  {user?.name || user?.email?.split("@")[0] || "User"}
-                </p>
-                <p className="text-[12px] mt-0.5" style={{ color: "var(--t-text-faint)" }}>
-                  Free Plan
-                </p>
-              </div>
-            </div>
+                Account
+              </h3>
 
-            {/* Email */}
-            <div className="flex items-center gap-3">
-              <div
-                className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
-                style={{ backgroundColor: "var(--t-well-bg)" }}
-              >
-                <Mail className="w-4 h-4" style={{ color: "var(--t-glow)" }} />
+              {/* Avatar + name */}
+              <div className="flex flex-col items-center gap-3 pb-5 mb-4" style={{ borderBottom: "1px solid var(--t-separator)" }}>
+                <div
+                  className="w-20 h-20 rounded-2xl flex items-center justify-center"
+                  style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))" }}
+                >
+                  <User className="w-8 h-8 text-white" />
+                </div>
+                <div className="text-center">
+                  <p className="text-[16px] font-semibold" style={{ color: "var(--t-text)" }}>
+                    {user?.name || user?.email?.split("@")[0] || "User"}
+                  </p>
+                  <p className="text-[11px] mt-1" style={{ color: "var(--t-text-faint)" }}>
+                    Pay-as-you-go
+                  </p>
+                </div>
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>Email</p>
-                <p className="text-[13px]" style={{ color: "var(--t-text)" }}>
-                  {user?.email || "—"}
-                </p>
-              </div>
-            </div>
 
-            {/* User ID */}
-            <div className="flex items-center gap-3">
-              <div
-                className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
-                style={{ backgroundColor: "var(--t-well-bg)" }}
-              >
-                <Shield className="w-4 h-4" style={{ color: "var(--t-glow)" }} />
+              {/* Email */}
+              <div className="flex items-center gap-3 mb-3">
+                <div
+                  className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: "var(--t-well-bg)" }}
+                >
+                  <Mail className="w-4 h-4" style={{ color: "var(--t-glow)" }} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[10px] uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>Email</p>
+                  <p className="text-[13px] truncate" style={{ color: "var(--t-text)" }}>
+                    {user?.email || "—"}
+                  </p>
+                </div>
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>User ID</p>
-                <p className="text-[13px] font-mono" style={{ color: "var(--t-text)" }}>
-                  {user?.user_id?.slice(0, 8) || "—"}...
-                </p>
+
+              {/* User ID */}
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: "var(--t-well-bg)" }}
+                >
+                  <Shield className="w-4 h-4" style={{ color: "var(--t-glow)" }} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[10px] uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>User ID</p>
+                  <p className="text-[13px] font-mono truncate" style={{ color: "var(--t-text)" }}>
+                    {user?.user_id?.slice(0, 8) || "—"}…
+                  </p>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+
+          {/* RIGHT: Credits + Pricing + Danger */}
+          <div className="lg:col-span-8 flex flex-col gap-5">
 
         {/* Credits — centered donut */}
         <div
@@ -322,6 +324,8 @@ export default function SettingsPage() {
               <LogOut className="w-3.5 h-3.5" />
               Sign Out
             </button>
+          </div>
+        </div>
           </div>
         </div>
       </div>

@@ -69,49 +69,32 @@ export default function ProjectsPage() {
 
   const loadProjects = useCallback(async () => {
     try {
-      const data = await api.getProjects();
-      setProjects(data.projects);
+      // Fire all 3 requests in parallel. Previously: getProjects →
+      // 5x getProjectAnalytics (80 SQL queries) → getTopErrors sequentially.
+      // Now: single aggregated summary + errors + projects fire at once.
+      const [projectsRes, summaryRes, errorsRes] = await Promise.allSettled([
+        api.getProjects(),
+        api.getProjectsSummary(7),
+        api.getTopErrors(undefined, 7),
+      ]);
 
-      // Load analytics for projects to aggregate stats
-      if (data.projects.length > 0) {
-        const analyticsPromises = data.projects.slice(0, 5).map(p =>
-          api.getProjectAnalytics(p.id, 7).catch(() => null)
-        );
-        const analyticsResults = await Promise.all(analyticsPromises);
-
-        let totalSessions = 0;
-        let totalEvents = 0;
-        let totalDuration = 0;
-        let uniqueVisitors = 0;
-        let projectCount = 0;
-
-        analyticsResults.forEach((analytics) => {
-          if (analytics) {
-            totalSessions += analytics.totals.sessions;
-            totalEvents += analytics.totals.events;
-            totalDuration += analytics.totals.avg_duration_ms;
-            uniqueVisitors += analytics.totals.unique_visitors;
-            projectCount++;
-          }
-        });
-
-        setStats({
-          totalSessions,
-          totalEvents,
-          avgDuration: projectCount > 0 ? totalDuration / projectCount : 0,
-          uniqueVisitors,
-        });
-
-        // Load top errors
-        try {
-          const errorsData = await api.getTopErrors(undefined, 7);
-          setTopErrors(errorsData.errors);
-        } catch {
-          // Errors endpoint might not exist yet
-        }
+      if (projectsRes.status === "fulfilled") {
+        setProjects(projectsRes.value.projects);
       }
-    } catch {
-      // handled by API client
+
+      if (summaryRes.status === "fulfilled") {
+        const s = summaryRes.value;
+        setStats({
+          totalSessions: s.total_sessions,
+          totalEvents: s.total_events,
+          avgDuration: s.avg_duration_ms,
+          uniqueVisitors: s.unique_visitors,
+        });
+      }
+
+      if (errorsRes.status === "fulfilled") {
+        setTopErrors(errorsRes.value.errors);
+      }
     } finally {
       setLoading(false);
     }
