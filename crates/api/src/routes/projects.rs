@@ -1,6 +1,6 @@
-use axum::{extract::{Path, State}, routing::{delete, post}, Json, Router};
+use axum::{extract::{Path, Query, State}, routing::{delete, get, post}, Json, Router};
 use uuid::Uuid;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
 use crate::middleware::auth::AuthUser;
@@ -51,8 +51,78 @@ async fn delete_project_handler(
     Ok(Json(serde_json::json!({ "deleted": true })))
 }
 
+#[derive(Deserialize)]
+struct SummaryQuery {
+    #[serde(default = "default_days")]
+    days: i64,
+}
+
+fn default_days() -> i64 { 7 }
+
+#[derive(Serialize)]
+struct ProjectsSummary {
+    total_sessions: i64,
+    total_events: i64,
+    unique_visitors: i64,
+    avg_duration_ms: i64,
+    project_count: i64,
+}
+
+/// GET /api/v1/projects/summary?days=7
+/// Aggregated stats across all projects the user has access to (owned + member).
+/// Single query instead of N x analytics calls on the dashboard. Uses the
+/// idx_sessions_visible partial index for fast filtering.
+async fn get_projects_summary(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Query(params): Query<SummaryQuery>,
+) -> Result<Json<ProjectsSummary>, AppError> {
+    let days = params.days.clamp(1, 90);
+
+    let row: (i64, i64, i64, i64, i64) = sqlx::query_as(
+        r#"
+        WITH user_projects AS (
+            SELECT p.id
+            FROM projects p
+            WHERE p.user_id = $1
+            UNION
+            SELECT pm.project_id
+            FROM project_members pm
+            WHERE pm.user_id = $1 AND pm.accepted_at IS NOT NULL
+        ),
+        scoped AS (
+            SELECT s.*
+            FROM sessions s
+            WHERE s.project_id IN (SELECT id FROM user_projects)
+              AND s.start_time >= NOW() - ($2 || ' days')::interval
+              AND (s.metadata->>'userAgent' IS NOT NULL OR s.metadata->>'platform' IS NOT NULL)
+        )
+        SELECT
+            COUNT(*)::bigint                                                AS total_sessions,
+            COALESCE(SUM(total_events)::bigint, 0)                          AS total_events,
+            COUNT(DISTINCT visitor_id)::bigint                              AS unique_visitors,
+            COALESCE(AVG(EXTRACT(EPOCH FROM (end_time - start_time)) * 1000)::bigint, 0) AS avg_duration_ms,
+            (SELECT COUNT(*)::bigint FROM user_projects)                    AS project_count
+        FROM scoped
+        "#
+    )
+    .bind(auth.user_id)
+    .bind(days.to_string())
+    .fetch_one(&state.pool)
+    .await?;
+
+    Ok(Json(ProjectsSummary {
+        total_sessions: row.0,
+        total_events: row.1,
+        unique_visitors: row.2,
+        avg_duration_ms: row.3,
+        project_count: row.4,
+    }))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/projects", post(create_project).get(list_projects))
+        .route("/api/v1/projects/summary", get(get_projects_summary))
         .route("/api/v1/projects/{id}", delete(delete_project_handler))
 }

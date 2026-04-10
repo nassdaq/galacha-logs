@@ -108,8 +108,11 @@ async fn get_admin_stats(
         return Err(AppError::Unauthorized("Forbidden".to_string()));
     }
 
-    // User stats
-    let user_stats = sqlx::query_as::<_, (i64, i64, i64, i64)>(
+    // Run all 10 queries IN PARALLEL instead of sequentially.
+    // Was 10 round-trips, now 1. Huge latency win on high-RTT DB connections.
+    let pool = &state.pool;
+
+    let user_stats_fut = sqlx::query_as::<_, (i64, i64, i64, i64)>(
         r#"
         SELECT
             COUNT(*) AS total,
@@ -119,11 +122,9 @@ async fn get_admin_stats(
         FROM users
         "#,
     )
-    .fetch_one(&state.pool)
-    .await?;
+    .fetch_one(pool);
 
-    // Project stats
-    let project_stats = sqlx::query_as::<_, (i64, i64)>(
+    let project_stats_fut = sqlx::query_as::<_, (i64, i64)>(
         r#"
         SELECT
             COUNT(*) AS total,
@@ -131,50 +132,34 @@ async fn get_admin_stats(
         FROM projects
         "#,
     )
-    .fetch_one(&state.pool)
-    .await?;
+    .fetch_one(pool);
 
-    // Session stats
-    let session_stats = sqlx::query_as::<_, (i64, i64, i64, i64, i64)>(
+    // Combined session + storage stats in ONE query (same table).
+    let session_and_storage_fut = sqlx::query_as::<_, (i64, i64, i64, i64, i64, i64)>(
         r#"
         SELECT
-            COUNT(*) AS total,
+            COUNT(*)::bigint AS total,
             COALESCE(SUM(total_events)::bigint, 0) AS total_events,
-            COUNT(*) FILTER (WHERE created_at >= CURRENT_DATE) AS today,
-            COUNT(*) FILTER (WHERE created_at >= date_trunc('week', CURRENT_DATE)) AS this_week,
-            COUNT(*) FILTER (WHERE created_at >= date_trunc('month', CURRENT_DATE)) AS this_month
-        FROM sessions
-        "#,
-    )
-    .fetch_one(&state.pool)
-    .await?;
-
-    // Storage stats (from sessions table directly)
-    let storage_stats = sqlx::query_as::<_, (i64, i64)>(
-        r#"
-        SELECT
-            COUNT(*) AS total_sessions,
+            COUNT(*) FILTER (WHERE created_at >= CURRENT_DATE)::bigint AS today,
+            COUNT(*) FILTER (WHERE created_at >= date_trunc('week', CURRENT_DATE))::bigint AS this_week,
+            COUNT(*) FILTER (WHERE created_at >= date_trunc('month', CURRENT_DATE))::bigint AS this_month,
             COALESCE(SUM(storage_bytes)::bigint, 0) AS total_bytes
         FROM sessions
         "#,
     )
-    .fetch_one(&state.pool)
-    .await?;
+    .fetch_one(pool);
 
-    // Credit stats
-    let credit_stats = sqlx::query_as::<_, (i64, i64)>(
+    let credit_stats_fut = sqlx::query_as::<_, (i64, i64)>(
         r#"
         SELECT
-            COALESCE(SUM(used_this_month), 0) AS total_used,
-            COUNT(*) FILTER (WHERE used_this_month >= monthly_limit) AS users_at_limit
+            COALESCE(SUM(used_total), 0) AS total_used,
+            COUNT(*) FILTER (WHERE used_total >= (granted_credits + purchased_credits)) AS users_at_limit
         FROM session_credits
         "#,
     )
-    .fetch_one(&state.pool)
-    .await?;
+    .fetch_one(pool);
 
-    // Top 10 projects by session count
-    let top_projects = sqlx::query_as::<_, (String, String, i64, i64)>(
+    let top_projects_fut = sqlx::query_as::<_, (String, String, i64, i64)>(
         r#"
         SELECT
             p.name,
@@ -189,77 +174,123 @@ async fn get_admin_stats(
         LIMIT 10
         "#,
     )
-    .fetch_all(&state.pool)
-    .await?;
+    .fetch_all(pool);
 
-    // Recent 10 users with project and session counts
-    let recent_users = sqlx::query_as::<_, (Uuid, String, Option<String>, Option<String>, String, chrono::DateTime<chrono::Utc>, i64, i64)>(
+    // Recent users: single query with GROUP BY aggregation instead of
+    // per-row correlated subqueries. Fixes the N+1 pattern (was 21 queries
+    // — 1 outer + 2 correlated × 10 rows — now just 1).
+    let recent_users_fut = sqlx::query_as::<_, (Uuid, String, Option<String>, Option<String>, String, chrono::DateTime<chrono::Utc>, i64, i64)>(
         r#"
+        WITH recent AS (
+            SELECT id, email, display_name, avatar_url, plan, created_at
+            FROM users
+            ORDER BY created_at DESC
+            LIMIT 10
+        ),
+        project_counts AS (
+            SELECT user_id, COUNT(*)::bigint AS n
+            FROM projects
+            WHERE user_id IN (SELECT id FROM recent)
+            GROUP BY user_id
+        ),
+        session_counts AS (
+            SELECT p.user_id, COUNT(*)::bigint AS n
+            FROM sessions s
+            JOIN projects p ON p.id = s.project_id
+            WHERE p.user_id IN (SELECT id FROM recent)
+            GROUP BY p.user_id
+        )
         SELECT
-            u.id,
-            u.email,
-            u.display_name,
-            u.avatar_url,
-            u.plan,
-            u.created_at,
-            (SELECT COUNT(*) FROM projects p WHERE p.user_id = u.id) AS project_count,
-            (SELECT COUNT(*) FROM sessions s JOIN projects p ON p.id = s.project_id WHERE p.user_id = u.id) AS session_count
-        FROM users u
-        ORDER BY u.created_at DESC
-        LIMIT 10
+            r.id, r.email, r.display_name, r.avatar_url, r.plan, r.created_at,
+            COALESCE(pc.n, 0) AS project_count,
+            COALESCE(sc.n, 0) AS session_count
+        FROM recent r
+        LEFT JOIN project_counts pc ON pc.user_id = r.id
+        LEFT JOIN session_counts sc ON sc.user_id = r.id
+        ORDER BY r.created_at DESC
         "#,
     )
-    .fetch_all(&state.pool)
-    .await?;
+    .fetch_all(pool);
 
-    // Sessions per day (last 30 days)
-    let sessions_per_day = sqlx::query_as::<_, (chrono::NaiveDate, i64)>(
+    let sessions_per_day_fut = sqlx::query_as::<_, (chrono::NaiveDate, i64)>(
         r#"
         SELECT
             d::date AS date,
             COUNT(s.id) AS count
         FROM generate_series(CURRENT_DATE - INTERVAL '29 days', CURRENT_DATE, '1 day') d
-        LEFT JOIN sessions s ON s.created_at::date = d::date
+        LEFT JOIN sessions s
+            ON s.created_at >= d::date
+           AND s.created_at < (d::date + INTERVAL '1 day')
         GROUP BY d::date
         ORDER BY d::date
         "#,
     )
-    .fetch_all(&state.pool)
-    .await?;
+    .fetch_all(pool);
 
-    // Geo breakdown (top 10 countries)
-    let geo_breakdown = sqlx::query_as::<_, (String, Option<String>, i64)>(
+    let geo_breakdown_fut = sqlx::query_as::<_, (String, Option<String>, i64)>(
         r#"
         SELECT
             COALESCE(metadata->>'country', 'Unknown') AS country,
             metadata->>'countryCode' AS country_code,
             COUNT(*) AS count
         FROM sessions
+        WHERE metadata->>'country' IS NOT NULL
         GROUP BY country, country_code
         ORDER BY count DESC
         LIMIT 10
         "#,
     )
-    .fetch_all(&state.pool)
-    .await?;
+    .fetch_all(pool);
 
-    // Device breakdown
-    let device_breakdown = sqlx::query_as::<_, (String, i64)>(
+    let device_breakdown_fut = sqlx::query_as::<_, (String, i64)>(
         r#"
         SELECT
             CASE
                 WHEN metadata->>'userAgent' ILIKE '%tablet%' THEN 'Tablet'
                 WHEN metadata->>'userAgent' ILIKE '%mobile%' THEN 'Mobile'
+                WHEN metadata->>'platform' IS NOT NULL THEN 'Mobile'
                 ELSE 'Desktop'
             END AS device_type,
             COUNT(*) AS count
         FROM sessions
+        WHERE metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL
         GROUP BY device_type
         ORDER BY count DESC
         "#,
     )
-    .fetch_all(&state.pool)
-    .await?;
+    .fetch_all(pool);
+
+    // Fire them all at once. tokio::try_join! awaits in parallel.
+    let (
+        user_stats,
+        project_stats,
+        session_and_storage,
+        credit_stats,
+        top_projects,
+        recent_users,
+        sessions_per_day,
+        geo_breakdown,
+        device_breakdown,
+    ) = tokio::try_join!(
+        user_stats_fut,
+        project_stats_fut,
+        session_and_storage_fut,
+        credit_stats_fut,
+        top_projects_fut,
+        recent_users_fut,
+        sessions_per_day_fut,
+        geo_breakdown_fut,
+        device_breakdown_fut,
+    )?;
+
+    let session_stats = (
+        session_and_storage.0,
+        session_and_storage.1,
+        session_and_storage.2,
+        session_and_storage.3,
+        session_and_storage.4,
+    );
+    let storage_stats = (session_and_storage.0, session_and_storage.5);
 
     Ok(Json(AdminStatsResponse {
         users: UserStats {

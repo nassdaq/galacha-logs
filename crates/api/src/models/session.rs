@@ -141,22 +141,30 @@ pub async fn list_for_project(
 ) -> Result<(Vec<Session>, i64)> {
     let offset = (page - 1) * limit;
 
-    let total: (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM sessions WHERE project_id = $1 AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)"
+    // Both queries use the partial index `idx_sessions_visible` from migration 015,
+    // which indexes (project_id, start_time DESC) WHERE metadata has userAgent OR platform.
+    // Count + list run in parallel on the same connection pool.
+    let count_fut = sqlx::query_as::<_, (i64,)>(
+        "SELECT COUNT(*) FROM sessions
+         WHERE project_id = $1
+           AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)"
     )
-        .bind(project_id)
-        .fetch_one(pool)
-        .await?;
+    .bind(project_id)
+    .fetch_one(pool);
 
-    let sessions = sqlx::query_as::<_, Session>(
-        "SELECT * FROM sessions WHERE project_id = $1 AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL) ORDER BY start_time DESC LIMIT $2 OFFSET $3"
+    let list_fut = sqlx::query_as::<_, Session>(
+        "SELECT * FROM sessions
+         WHERE project_id = $1
+           AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)
+         ORDER BY start_time DESC
+         LIMIT $2 OFFSET $3"
     )
     .bind(project_id)
     .bind(limit)
     .bind(offset)
-    .fetch_all(pool)
-    .await?;
+    .fetch_all(pool);
 
+    let (total, sessions) = tokio::try_join!(count_fut, list_fut)?;
     Ok((sessions, total.0))
 }
 
@@ -170,24 +178,34 @@ pub async fn list_for_project_search(
     let offset = (page - 1) * limit;
     let pattern = format!("%{}%", search);
 
-    let total: (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM sessions WHERE project_id = $1 AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL) AND (user_identifier ILIKE $2 OR metadata::text ILIKE $2)"
+    // Parallelized count + list. Uses idx_sessions_visible partial index
+    // for the userAgent/platform filter. `metadata::text ILIKE` is still
+    // unindexed — consider a dedicated search column if this gets slow.
+    let count_fut = sqlx::query_as::<_, (i64,)>(
+        "SELECT COUNT(*) FROM sessions
+         WHERE project_id = $1
+           AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)
+           AND (user_identifier ILIKE $2 OR metadata::text ILIKE $2)"
     )
     .bind(project_id)
     .bind(&pattern)
-    .fetch_one(pool)
-    .await?;
+    .fetch_one(pool);
 
-    let sessions = sqlx::query_as::<_, Session>(
-        "SELECT * FROM sessions WHERE project_id = $1 AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL) AND (user_identifier ILIKE $2 OR metadata::text ILIKE $2) ORDER BY start_time DESC LIMIT $3 OFFSET $4"
+    let list_fut = sqlx::query_as::<_, Session>(
+        "SELECT * FROM sessions
+         WHERE project_id = $1
+           AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)
+           AND (user_identifier ILIKE $2 OR metadata::text ILIKE $2)
+         ORDER BY start_time DESC
+         LIMIT $3 OFFSET $4"
     )
     .bind(project_id)
     .bind(&pattern)
     .bind(limit)
     .bind(offset)
-    .fetch_all(pool)
-    .await?;
+    .fetch_all(pool);
 
+    let (total, sessions) = tokio::try_join!(count_fut, list_fut)?;
     Ok((sessions, total.0))
 }
 
