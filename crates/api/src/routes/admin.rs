@@ -542,10 +542,74 @@ async fn grant_credits(
     })))
 }
 
+/// GET /api/v1/admin/users?search=email
+/// Search users by email or display name. Returns up to 20 matches with credit info.
+async fn search_users(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    // Verify admin
+    let is_admin: bool = sqlx::query_scalar(
+        "SELECT COALESCE(is_admin, false) FROM users WHERE id = $1"
+    )
+    .bind(auth.user_id)
+    .fetch_one(&state.pool)
+    .await
+    .unwrap_or(false);
+
+    if !is_admin {
+        return Err(AppError::Unauthorized("Admin access required".to_string()));
+    }
+
+    let search = params.get("search").cloned().unwrap_or_default();
+    let pattern = format!("%{}%", search);
+
+    let rows: Vec<(Uuid, String, Option<String>, Option<String>, String, i32, i32, i32)> = sqlx::query_as(
+        r#"
+        SELECT
+            u.id,
+            u.email,
+            u.display_name,
+            u.avatar_url,
+            COALESCE(sc.plan, 'free'),
+            COALESCE(sc.granted_credits, 0),
+            COALESCE(sc.purchased_credits, 0),
+            COALESCE(sc.used_total, 0)
+        FROM users u
+        LEFT JOIN session_credits sc ON sc.user_id = u.id
+        WHERE u.email ILIKE $1 OR COALESCE(u.display_name, '') ILIKE $1
+        ORDER BY u.email
+        LIMIT 20
+        "#
+    )
+    .bind(&pattern)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let users: Vec<serde_json::Value> = rows.into_iter().map(|(id, email, display_name, avatar_url, plan, granted, purchased, used)| {
+        serde_json::json!({
+            "id": id,
+            "email": email,
+            "display_name": display_name,
+            "avatar_url": avatar_url,
+            "plan": plan,
+            "granted": granted,
+            "purchased": purchased,
+            "used": used,
+            "total": granted + purchased,
+            "remaining": (granted + purchased - used).max(0),
+        })
+    }).collect();
+
+    Ok(Json(serde_json::json!({ "users": users })))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/admin/stats", get(get_admin_stats))
         .route("/api/v1/admin/cleanup", delete(cleanup_zombie_sessions))
         .route("/api/v1/admin/refund-orphan-credits", post(refund_orphan_credits))
         .route("/api/v1/admin/grant-credits", post(grant_credits))
+        .route("/api/v1/admin/users", get(search_users))
 }
