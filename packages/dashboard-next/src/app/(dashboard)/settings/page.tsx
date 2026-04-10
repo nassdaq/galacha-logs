@@ -4,15 +4,12 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { getUser, clearAuth } from "@/lib/auth";
 import type { CreditsResponse } from "@/lib/types";
+import BuySessionsCard from "@/components/BuySessionsCard";
 import {
   User,
   Mail,
   Shield,
   LogOut,
-  Check,
-  Infinity as InfinityIcon,
-  Zap,
-  Globe,
 } from "lucide-react";
 
 export default function SettingsPage() {
@@ -246,84 +243,19 @@ export default function SettingsPage() {
         </div>
           </div>
 
-          {/* Pricing */}
+          {/* Buy Sessions */}
           <div className="lg:col-span-4">
             <div
               className="rounded-2xl p-6 h-full"
               style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
             >
-          <h3
-            className="text-[12px] font-medium uppercase tracking-wider mb-4"
-            style={{ color: "var(--t-text-muted)" }}
-          >
-            Pricing
-          </h3>
-
-          {/* Free trial — one-time */}
-          <div
-            className="rounded-xl px-4 py-3 mb-3 flex items-center justify-between"
-            style={{ backgroundColor: "rgba(167,139,250,0.06)", border: "1px solid var(--t-glow)" }}
-          >
-            <div>
-              <p className="text-[13px] font-semibold" style={{ color: "var(--t-text)" }}>
-                2,000 free sessions
-                <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full font-medium" style={{ backgroundColor: "var(--t-glow)", color: "#fff" }}>
-                  Free trial
-                </span>
-              </p>
-              <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>One-time, no card needed</p>
-            </div>
-            <p className="text-[14px] font-bold" style={{ color: "var(--t-glow)" }}>Free</p>
-          </div>
-
-          {/* Sliding scale */}
-          <div className="grid grid-cols-3 gap-1.5 text-center mb-3">
-            {[
-              { n: "10K", r: "2.50" },
-              { n: "50K", r: "2.00" },
-              { n: "100K", r: "1.50" },
-            ].map((e) => (
-              <div key={e.n} className="rounded-lg py-2" style={{ backgroundColor: "var(--t-well-bg)" }}>
-                <p className="text-[13px] font-bold" style={{ color: "var(--t-text)" }}>{e.n}</p>
-                <p className="text-[10px]" style={{ color: "var(--t-glow)" }}>TZS {e.r}/ea</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="flex items-center justify-center gap-3 mt-3 mb-4">
-            <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>
-              Buy more → pay less per session
-            </p>
-            <a
-              href="/upgrade"
-              className="px-4 py-1.5 rounded-lg text-[11px] font-medium no-underline transition-colors"
-              style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}
-            >
-              Buy More
-            </a>
-          </div>
-
-          {/* What's included */}
-          <div className="pt-4" style={{ borderTop: "1px solid var(--t-separator)" }}>
-            <p className="text-[10px] uppercase tracking-wider mb-3" style={{ color: "var(--t-text-faint)" }}>
-              Included in every plan
-            </p>
-            <div className="space-y-2">
-              {[
-                { icon: InfinityIcon, text: "Unlimited projects" },
-                { icon: Zap, text: "Full session replay + errors" },
-                { icon: Globe, text: "Web, React Native, Flutter" },
-                { icon: Check, text: "30-day data retention" },
-              ].map((f) => (
-                <div key={f.text} className="flex items-center gap-2">
-                  <div className="w-5 h-5 rounded-md flex items-center justify-center shrink-0" style={{ backgroundColor: "rgba(139,92,246,0.1)" }}>
-                    <f.icon className="w-3 h-3" style={{ color: "var(--t-glow)" }} />
-                  </div>
-                  <span className="text-[11px]" style={{ color: "var(--t-text-muted)" }}>{f.text}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+              <h3
+                className="text-[12px] font-medium uppercase tracking-wider mb-4"
+                style={{ color: "var(--t-text-muted)" }}
+              >
+                Buy Sessions
+              </h3>
+              <BuySessionsCard compact />
             </div>
           </div>
 
