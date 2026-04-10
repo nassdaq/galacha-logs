@@ -46,9 +46,11 @@ async fn get_top_errors(
     let days = params.days.min(90).max(1);
     let limit = params.limit.min(50).max(1);
 
-    // If project_id is specified, verify access
-    let errors = if let Some(project_id) = params.project_id {
-        // Verify user has access to this project
+    // Run list + count IN PARALLEL instead of sequentially.
+    let pool = &state.pool;
+
+    let (errors, total_errors) = if let Some(project_id) = params.project_id {
+        // Verify access first (must block)
         let _project = sqlx::query_scalar::<_, Uuid>(
             "SELECT id FROM projects WHERE id = $1 AND (
                 user_id = $2
@@ -60,11 +62,11 @@ async fn get_top_errors(
         )
         .bind(project_id)
         .bind(auth.user_id)
-        .fetch_optional(&state.pool)
+        .fetch_optional(pool)
         .await?
         .ok_or_else(|| AppError::NotFound("Project not found".to_string()))?;
 
-        sqlx::query_as::<_, TopError>(
+        let list_fut = sqlx::query_as::<_, TopError>(
             "SELECT
                 e.message,
                 COUNT(*) as count,
@@ -82,11 +84,18 @@ async fn get_top_errors(
         .bind(project_id)
         .bind(days)
         .bind(limit)
-        .fetch_all(&state.pool)
-        .await?
+        .fetch_all(pool);
+
+        let count_fut = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM errors WHERE project_id = $1 AND timestamp > NOW() - INTERVAL '1 day' * $2"
+        )
+        .bind(project_id)
+        .bind(days)
+        .fetch_one(pool);
+
+        tokio::try_join!(list_fut, count_fut)?
     } else {
-        // Get errors across all user's projects
-        sqlx::query_as::<_, TopError>(
+        let list_fut = sqlx::query_as::<_, TopError>(
             "SELECT
                 e.message,
                 COUNT(*) as count,
@@ -104,29 +113,18 @@ async fn get_top_errors(
         .bind(auth.user_id)
         .bind(days)
         .bind(limit)
-        .fetch_all(&state.pool)
-        .await?
-    };
+        .fetch_all(pool);
 
-    // Get total error count
-    let total_errors = if let Some(project_id) = params.project_id {
-        sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM errors WHERE project_id = $1 AND timestamp > NOW() - INTERVAL '1 day' * $2"
-        )
-        .bind(project_id)
-        .bind(days)
-        .fetch_one(&state.pool)
-        .await?
-    } else {
-        sqlx::query_scalar::<_, i64>(
+        let count_fut = sqlx::query_scalar::<_, i64>(
             "SELECT COUNT(*) FROM errors e
              JOIN projects p ON e.project_id = p.id
              WHERE p.user_id = $1 AND e.timestamp > NOW() - INTERVAL '1 day' * $2"
         )
         .bind(auth.user_id)
         .bind(days)
-        .fetch_one(&state.pool)
-        .await?
+        .fetch_one(pool);
+
+        tokio::try_join!(list_fut, count_fut)?
     };
 
     Ok(Json(ErrorsResponse { errors, total_errors }))

@@ -109,8 +109,10 @@ async fn get_device_breakdown(
 
     let days = params.days.min(90).max(1);
 
-    // Device type breakdown (Mobile/Desktop/Tablet based on userAgent)
-    let devices = sqlx::query_as::<_, DeviceStat>(
+    // Run 3 queries in parallel instead of sequential (was 3 round-trips, now 1).
+    let pool = &state.pool;
+
+    let devices_fut = sqlx::query_as::<_, DeviceStat>(
         "WITH total AS (
             SELECT COUNT(*)::float8 as cnt FROM sessions
             WHERE project_id = $1 AND created_at > NOW() - INTERVAL '1 day' * $2::int
@@ -130,11 +132,9 @@ async fn get_device_breakdown(
     )
     .bind(project_id)
     .bind(days)
-    .fetch_all(&state.pool)
-    .await?;
+    .fetch_all(pool);
 
-    // Browser breakdown
-    let browsers = sqlx::query_as::<_, BrowserStat>(
+    let browsers_fut = sqlx::query_as::<_, BrowserStat>(
         "WITH total AS (
             SELECT COUNT(*)::float8 as cnt FROM sessions
             WHERE project_id = $1 AND created_at > NOW() - INTERVAL '1 day' * $2::int
@@ -158,11 +158,9 @@ async fn get_device_breakdown(
     )
     .bind(project_id)
     .bind(days)
-    .fetch_all(&state.pool)
-    .await?;
+    .fetch_all(pool);
 
-    // OS breakdown
-    let operating_systems = sqlx::query_as::<_, OsStat>(
+    let os_fut = sqlx::query_as::<_, OsStat>(
         "WITH total AS (
             SELECT COUNT(*)::float8 as cnt FROM sessions
             WHERE project_id = $1 AND created_at > NOW() - INTERVAL '1 day' * $2::int
@@ -185,8 +183,9 @@ async fn get_device_breakdown(
     )
     .bind(project_id)
     .bind(days)
-    .fetch_all(&state.pool)
-    .await?;
+    .fetch_all(pool);
+
+    let (devices, browsers, operating_systems) = tokio::try_join!(devices_fut, browsers_fut, os_fut)?;
 
     Ok(Json(DeviceBreakdown { devices, browsers, operating_systems }))
 }
@@ -382,8 +381,9 @@ async fn get_top_pages(
     project::find_by_id(&state.pool, project_id, auth.user_id).await?;
 
     let days = params.days.min(90).max(1);
+    let pool = &state.pool;
 
-    let top_pages = sqlx::query_as::<_, TopPage>(
+    let top_pages_fut = sqlx::query_as::<_, TopPage>(
         "SELECT
             metadata->>'url' as url,
             COUNT(*) as views,
@@ -397,10 +397,9 @@ async fn get_top_pages(
     )
     .bind(project_id)
     .bind(days)
-    .fetch_all(&state.pool)
-    .await?;
+    .fetch_all(pool);
 
-    let top_referrers = sqlx::query_as::<_, TopReferrer>(
+    let top_referrers_fut = sqlx::query_as::<_, TopReferrer>(
         "WITH total AS (
             SELECT COUNT(*)::float8 as cnt FROM sessions
             WHERE project_id = $1 AND created_at > NOW() - INTERVAL '1 day' * $2::int
@@ -419,8 +418,9 @@ async fn get_top_pages(
     )
     .bind(project_id)
     .bind(days)
-    .fetch_all(&state.pool)
-    .await?;
+    .fetch_all(pool);
+
+    let (top_pages, top_referrers) = tokio::try_join!(top_pages_fut, top_referrers_fut)?;
 
     Ok(Json(PagesResponse { top_pages, top_referrers }))
 }

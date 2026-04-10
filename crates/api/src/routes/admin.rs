@@ -568,6 +568,68 @@ async fn grant_credits(
     })))
 }
 
+/// POST /api/v1/admin/grant-credits-all
+/// Admin action: grant N credits to every user in one shot.
+#[derive(serde::Deserialize)]
+struct GrantAllRequest {
+    amount: i32,
+    note: Option<String>,
+}
+
+async fn grant_credits_all(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(body): Json<GrantAllRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    if body.amount <= 0 {
+        return Err(AppError::BadRequest("Amount must be positive".to_string()));
+    }
+
+    let admin_user_id = Uuid::parse_str(&state.config.admin_user_id).map_err(|_| {
+        AppError::Internal("Admin user ID not configured".to_string())
+    })?;
+    if auth.user_id != admin_user_id {
+        return Err(AppError::Unauthorized("Forbidden".to_string()));
+    }
+
+    // Ensure every user has a session_credits row, then bump granted for all.
+    let mut tx = state.pool.begin().await?;
+
+    sqlx::query(
+        "INSERT INTO session_credits (user_id, granted_credits, purchased_credits, used_total, plan)
+         SELECT u.id, 0, 0, 0, 'free' FROM users u
+         ON CONFLICT (user_id) DO NOTHING"
+    )
+    .execute(&mut *tx)
+    .await?;
+
+    let result = sqlx::query(
+        "UPDATE session_credits SET granted_credits = granted_credits + $1"
+    )
+    .bind(body.amount)
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+
+    let affected = result.rows_affected() as i64;
+
+    tracing::info!(
+        admin = %auth.user_id,
+        amount = body.amount,
+        users_affected = affected,
+        note = ?body.note,
+        "Admin bulk-granted credits to all users"
+    );
+
+    Ok(Json(serde_json::json!({
+        "users_affected": affected,
+        "amount_per_user": body.amount,
+        "total_granted": affected * body.amount as i64,
+        "note": body.note,
+    })))
+}
+
 /// GET /api/v1/admin/users?search=email
 /// Search users by email or display name. Returns up to 20 matches with credit info.
 async fn search_users(
@@ -584,29 +646,52 @@ async fn search_users(
     }
 
     let search = params.get("search").cloned().unwrap_or_default();
-    let pattern = format!("%{}%", search);
+    let trimmed = search.trim();
 
-    let rows: Vec<(Uuid, String, Option<String>, Option<String>, String, i32, i32, i32)> = sqlx::query_as(
-        r#"
-        SELECT
-            u.id,
-            u.email,
-            u.display_name,
-            u.avatar_url,
-            COALESCE(sc.plan, 'free'),
-            COALESCE(sc.granted_credits, 0),
-            COALESCE(sc.purchased_credits, 0),
-            COALESCE(sc.used_total, 0)
-        FROM users u
-        LEFT JOIN session_credits sc ON sc.user_id = u.id
-        WHERE u.email ILIKE $1 OR COALESCE(u.display_name, '') ILIKE $1
-        ORDER BY u.email
-        LIMIT 20
-        "#
-    )
-    .bind(&pattern)
-    .fetch_all(&state.pool)
-    .await?;
+    let rows: Vec<(Uuid, String, Option<String>, Option<String>, String, i32, i32, i32)> = if trimmed.is_empty() {
+        sqlx::query_as(
+            r#"
+            SELECT
+                u.id,
+                u.email,
+                u.display_name,
+                u.avatar_url,
+                COALESCE(sc.plan, 'free'),
+                COALESCE(sc.granted_credits, 0),
+                COALESCE(sc.purchased_credits, 0),
+                COALESCE(sc.used_total, 0)
+            FROM users u
+            LEFT JOIN session_credits sc ON sc.user_id = u.id
+            ORDER BY u.created_at DESC
+            LIMIT 100
+            "#
+        )
+        .fetch_all(&state.pool)
+        .await?
+    } else {
+        let pattern = format!("%{}%", trimmed);
+        sqlx::query_as(
+            r#"
+            SELECT
+                u.id,
+                u.email,
+                u.display_name,
+                u.avatar_url,
+                COALESCE(sc.plan, 'free'),
+                COALESCE(sc.granted_credits, 0),
+                COALESCE(sc.purchased_credits, 0),
+                COALESCE(sc.used_total, 0)
+            FROM users u
+            LEFT JOIN session_credits sc ON sc.user_id = u.id
+            WHERE u.email ILIKE $1 OR COALESCE(u.display_name, '') ILIKE $1
+            ORDER BY u.email
+            LIMIT 20
+            "#
+        )
+        .bind(&pattern)
+        .fetch_all(&state.pool)
+        .await?
+    };
 
     let users: Vec<serde_json::Value> = rows.into_iter().map(|(id, email, display_name, avatar_url, plan, granted, purchased, used)| {
         serde_json::json!({
@@ -632,5 +717,6 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/admin/cleanup", delete(cleanup_zombie_sessions))
         .route("/api/v1/admin/refund-orphan-credits", post(refund_orphan_credits))
         .route("/api/v1/admin/grant-credits", post(grant_credits))
+        .route("/api/v1/admin/grant-credits-all", post(grant_credits_all))
         .route("/api/v1/admin/users", get(search_users))
 }

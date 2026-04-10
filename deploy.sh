@@ -66,6 +66,7 @@ deploy_backend() {
     --exclude '.git' \
     --exclude 'node_modules' \
     --exclude 'packages/*/dist' \
+    --exclude 'packages' \
     -e "ssh -i $SSH_KEY -o StrictHostKeyChecking=accept-new" \
     "$PROJECT_DIR/" "$SSH_USER@$SERVER:/opt/galacha-build/"
 
