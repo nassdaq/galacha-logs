@@ -470,32 +470,24 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
       const rippleScale = 1 + eased * 2.8;
       const opacity = Math.max(0, 1 - age);
 
+      // Single purple ring that expands and fades
+      const size = 40;
       return (
-        <div key={touch.id} className="pointer-events-none absolute" style={{ left: px, top: py, transform: "translate(-50%, -50%)", zIndex: 5 }}>
-          {/* Outer expanding ring */}
-          <div style={{
-            width: 48, height: 48, borderRadius: "50%",
-            border: `3px solid rgba(59,130,246,${opacity * 0.95})`,
-            transform: `scale(${rippleScale})`,
-            position: "absolute", top: -24, left: -24,
-            boxShadow: `0 0 24px rgba(59,130,246,${opacity * 0.7})`,
-            transition: "none",
-          }} />
-          {/* Middle fading ring */}
-          <div style={{
-            width: 32, height: 32, borderRadius: "50%",
-            border: `2px solid rgba(147,197,253,${opacity * 0.8})`,
-            transform: `scale(${1 + eased * 1.5})`,
-            position: "absolute", top: -16, left: -16,
-          }} />
-          {/* Inner solid dot */}
-          <div style={{
-            width: 20, height: 20, borderRadius: "50%",
-            backgroundColor: `rgba(59,130,246,${opacity})`,
-            position: "absolute", top: -10, left: -10,
-            boxShadow: `0 0 16px rgba(59,130,246,${opacity * 0.9})`,
-          }} />
-        </div>
+        <div
+          key={touch.id}
+          className="pointer-events-none absolute"
+          style={{
+            left: px,
+            top: py,
+            width: size,
+            height: size,
+            borderRadius: "50%",
+            border: `2.5px solid rgba(168,85,247,${opacity})`,
+            boxShadow: `0 0 16px rgba(168,85,247,${opacity * 0.6})`,
+            transform: `translate(-50%, -50%) scale(${rippleScale})`,
+            zIndex: 5,
+          }}
+        />
       );
     });
   };
