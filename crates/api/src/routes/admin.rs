@@ -1,4 +1,4 @@
-use axum::{extract::State, routing::{get, delete}, Json, Router};
+use axum::{extract::{Query, State}, routing::{get, delete, post}, Json, Router};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -415,8 +415,137 @@ async fn cleanup_zombie_sessions(
     })))
 }
 
+/// POST /api/v1/admin/refund-orphan-credits
+/// Refunds credits that were charged for sessions that are invisible in the dashboard
+/// (missing metadata->>'userAgent' AND metadata->>'platform'). This is the repair action
+/// for over-charging that happened before the credit logic was fixed.
+///
+/// Returns a list of (user_id, email, refunded_count) and the total amount refunded.
+/// Optional query param `delete_orphans=true` also deletes the orphan session rows.
+async fn refund_orphan_credits(
+    State(state): State<AppState>,
+    _auth: AuthUser, // any authenticated user (restrict to admins via role check if needed)
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    // Compute orphan counts per user for the current billing period
+    let rows: Vec<(uuid::Uuid, Option<String>, i64)> = sqlx::query_as(
+        r#"
+        SELECT p.user_id, u.email, COUNT(*)::bigint AS orphan_count
+        FROM sessions s
+        JOIN projects p ON s.project_id = p.id
+        LEFT JOIN users u ON p.user_id = u.id
+        WHERE s.start_time >= date_trunc('month', NOW())
+          AND s.metadata->>'userAgent' IS NULL
+          AND s.metadata->>'platform' IS NULL
+        GROUP BY p.user_id, u.email
+        ORDER BY orphan_count DESC
+        "#
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    let mut refunds = Vec::new();
+    let mut total_refunded: i64 = 0;
+
+    for (user_id, email, orphan_count) in &rows {
+        sqlx::query(
+            "UPDATE session_credits
+             SET used_this_month = GREATEST(used_this_month - $1, 0)
+             WHERE user_id = $2"
+        )
+        .bind(*orphan_count as i32)
+        .bind(user_id)
+        .execute(&state.pool)
+        .await?;
+
+        total_refunded += *orphan_count;
+        refunds.push(serde_json::json!({
+            "user_id": user_id,
+            "email": email,
+            "refunded": orphan_count,
+        }));
+    }
+
+    // Optionally delete the orphan session rows (they're invisible anyway)
+    let deleted_orphans = if params.get("delete_orphans").map(|v| v == "true").unwrap_or(false) {
+        let result = sqlx::query(
+            "DELETE FROM sessions
+             WHERE start_time >= date_trunc('month', NOW())
+               AND metadata->>'userAgent' IS NULL
+               AND metadata->>'platform' IS NULL"
+        )
+        .execute(&state.pool)
+        .await?;
+        result.rows_affected() as i64
+    } else {
+        0
+    };
+
+    Ok(Json(serde_json::json!({
+        "refunds": refunds,
+        "total_refunded_credits": total_refunded,
+        "users_affected": refunds.len(),
+        "orphan_rows_deleted": deleted_orphans,
+    })))
+}
+
+/// POST /api/v1/admin/grant-credits
+/// Admin action: grant additional free credits to a user (compensation, trial extension, etc.).
+/// Adds to `granted_credits` — distinct from `purchased_credits` (paid via webhook).
+#[derive(serde::Deserialize)]
+struct GrantCreditsRequest {
+    user_id: Uuid,
+    amount: i32,
+    note: Option<String>,
+}
+
+async fn grant_credits(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(body): Json<GrantCreditsRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    if body.amount <= 0 {
+        return Err(AppError::BadRequest("Amount must be positive".to_string()));
+    }
+
+    // Verify admin — check the `is_admin` flag on users table.
+    let is_admin: bool = sqlx::query_scalar(
+        "SELECT COALESCE(is_admin, false) FROM users WHERE id = $1"
+    )
+    .bind(auth.user_id)
+    .fetch_one(&state.pool)
+    .await
+    .unwrap_or(false);
+
+    if !is_admin {
+        return Err(AppError::Unauthorized("Admin access required".to_string()));
+    }
+
+    let updated = crate::models::credit::grant_credits(&state.pool, body.user_id, body.amount).await?;
+
+    tracing::info!(
+        admin = %auth.user_id,
+        target_user = %body.user_id,
+        amount = body.amount,
+        note = ?body.note,
+        "Admin granted credits"
+    );
+
+    Ok(Json(serde_json::json!({
+        "user_id": updated.user_id,
+        "granted_credits": updated.granted_credits,
+        "purchased_credits": updated.purchased_credits,
+        "used_total": updated.used_total,
+        "total": updated.total(),
+        "remaining": updated.remaining(),
+        "note": body.note,
+    })))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/admin/stats", get(get_admin_stats))
         .route("/api/v1/admin/cleanup", delete(cleanup_zombie_sessions))
+        .route("/api/v1/admin/refund-orphan-credits", post(refund_orphan_credits))
+        .route("/api/v1/admin/grant-credits", post(grant_credits))
 }

@@ -201,16 +201,10 @@ async fn handle_payment_completed(
     .await
     .map_err(|e| format!("DB error recording payment: {}", e))?;
 
-    // Add purchased sessions to user's monthly limit
+    // Add purchased sessions to the purchased_credits bucket (separate from granted/trial)
     if sessions_purchased > 0 {
-        sqlx::query(
-            "UPDATE session_credits SET monthly_limit = monthly_limit + $1 WHERE user_id = $2"
-        )
-        .bind(sessions_purchased)
-        .bind(user_id)
-        .execute(&state.pool)
-        .await
-        .map_err(|e| format!("DB error updating credits: {}", e))?;
+        let _ = crate::models::credit::add_purchased(&state.pool, user_id, sessions_purchased).await
+            .map_err(|e| format!("DB error adding purchased credits: {:?}", e))?;
     }
 
     tracing::info!(

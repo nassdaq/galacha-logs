@@ -14,11 +14,15 @@ struct CreditQuery {
 
 #[derive(Serialize)]
 struct CreditResponse {
-    credits: i32,
-    remaining: i32,
-    used: i32,
+    // Pay-as-you-go breakdown
+    granted: i32,       // free/admin-given credits
+    purchased: i32,     // paid credits
+    total: i32,         // granted + purchased
+    used: i32,          // total sessions consumed
+    remaining: i32,     // total - used
     plan: String,
-    reset_date: String,
+    // Legacy field names (for backwards compat with older dashboard clients)
+    credits: i32,       // = total (alias)
 }
 
 async fn get_credits(
@@ -28,22 +32,24 @@ async fn get_credits(
 ) -> Result<Json<CreditResponse>, AppError> {
     // If project_id is provided, return the project OWNER's credits (for shared projects)
     let target_user_id = if let Some(pid) = query.project_id {
-        // Verify caller has access to the project
         let proj = crate::models::project::find_by_id(&state.pool, pid, auth.user_id).await?;
-        proj.user_id // return owner's credits, not the viewer's
+        proj.user_id
     } else {
         auth.user_id
     };
 
-    let credits = credit::get_for_user(&state.pool, target_user_id).await?;
-    let remaining = (credits.monthly_limit - credits.used_this_month).max(0);
+    let c = credit::get_for_user(&state.pool, target_user_id).await?;
+    let total = c.total();
+    let remaining = c.remaining();
 
     Ok(Json(CreditResponse {
-        credits: credits.monthly_limit,
+        granted: c.granted_credits,
+        purchased: c.purchased_credits,
+        total,
+        used: c.used_total,
         remaining,
-        used: credits.used_this_month,
-        plan: credits.plan,
-        reset_date: credits.reset_date.to_string(),
+        plan: c.plan,
+        credits: total, // legacy alias
     }))
 }
 
