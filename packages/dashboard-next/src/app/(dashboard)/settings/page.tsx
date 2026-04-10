@@ -30,9 +30,10 @@ export default function SettingsPage() {
     window.location.href = "/login";
   };
 
+  const creditTotal = credits?.total ?? credits?.credits ?? 0;
   const creditPct =
-    credits && credits.credits > 0
-      ? Math.round((credits.remaining / credits.credits) * 100)
+    credits && creditTotal > 0
+      ? Math.round((credits.remaining / creditTotal) * 100)
       : 0;
 
   // Donut chart
@@ -170,17 +171,8 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              {/* 3-column stats */}
-              <div className="grid grid-cols-3 gap-6 w-full max-w-sm">
-                <div className="text-center">
-                  <p
-                    className="text-[20px] font-semibold"
-                    style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}
-                  >
-                    {credits.credits.toLocaleString()}
-                  </p>
-                  <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>Total</p>
-                </div>
+              {/* Remaining/Used/Total row */}
+              <div className="grid grid-cols-3 gap-6 w-full max-w-sm mb-5">
                 <div className="text-center">
                   <p
                     className="text-[20px] font-semibold"
@@ -195,11 +187,42 @@ export default function SettingsPage() {
                     className="text-[20px] font-semibold"
                     style={{ fontFamily: "Montserrat", color: "var(--t-text-secondary)" }}
                   >
-                    {(credits.credits - credits.remaining).toLocaleString()}
+                    {credits.used.toLocaleString()}
                   </p>
                   <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>Used</p>
                 </div>
+                <div className="text-center">
+                  <p
+                    className="text-[20px] font-semibold"
+                    style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}
+                  >
+                    {creditTotal.toLocaleString()}
+                  </p>
+                  <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>Total</p>
+                </div>
               </div>
+
+              {/* Granted + Purchased breakdown */}
+              {((credits.granted ?? 0) > 0 || (credits.purchased ?? 0) > 0) && (
+                <div className="grid grid-cols-2 gap-3 w-full max-w-sm">
+                  <div className="rounded-xl px-4 py-3" style={{ backgroundColor: "var(--t-well-bg)", border: "1px solid var(--t-separator)" }}>
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <span className="text-[10px] uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>Free / Granted</span>
+                    </div>
+                    <p className="text-[16px] font-semibold" style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}>
+                      {(credits.granted ?? 0).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="rounded-xl px-4 py-3" style={{ backgroundColor: "var(--t-well-bg)", border: "1px solid var(--t-separator)" }}>
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <span className="text-[10px] uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>Purchased</span>
+                    </div>
+                    <p className="text-[16px] font-semibold" style={{ fontFamily: "Montserrat", color: "var(--t-glow)" }}>
+                      {(credits.purchased ?? 0).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-[13px] text-center" style={{ color: "var(--t-text-faint)" }}>
@@ -220,7 +243,7 @@ export default function SettingsPage() {
             Pricing
           </h3>
 
-          {/* Free tier */}
+          {/* Free trial — one-time */}
           <div
             className="rounded-xl px-4 py-3 mb-3 flex items-center justify-between"
             style={{ backgroundColor: "rgba(167,139,250,0.06)", border: "1px solid var(--t-glow)" }}
@@ -229,10 +252,10 @@ export default function SettingsPage() {
               <p className="text-[13px] font-semibold" style={{ color: "var(--t-text)" }}>
                 2,000 free sessions
                 <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full font-medium" style={{ backgroundColor: "var(--t-glow)", color: "#fff" }}>
-                  Included
+                  Free trial
                 </span>
               </p>
-              <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>Every month, no card needed</p>
+              <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>One-time, no card needed</p>
             </div>
             <p className="text-[14px] font-bold" style={{ color: "var(--t-glow)" }}>Free</p>
           </div>

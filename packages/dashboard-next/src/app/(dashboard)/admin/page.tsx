@@ -6,8 +6,21 @@ import type { AdminStats } from "@/lib/types";
 import { countryNameToFlag, codeToFlag } from "@/lib/geo";
 import {
   Users, FolderOpen, Play, Zap, HardDrive,
-  AlertTriangle, ShieldAlert, Trash2,
+  AlertTriangle, ShieldAlert, Trash2, Search, Gift, Check,
 } from "lucide-react";
+
+interface UserRow {
+  id: string;
+  email: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  plan: string;
+  granted: number;
+  purchased: number;
+  used: number;
+  total: number;
+  remaining: number;
+}
 
 function fmtB(b: number) { if (!b) return "0 B"; const k=1024,s=["B","KB","MB","GB"]; const i=Math.floor(Math.log(b)/Math.log(k)); return `${(b/Math.pow(k,i)).toFixed(1)} ${s[i]}`; }
 function fmtN(n: number) { if (n>=1e6) return `${(n/1e6).toFixed(1)}M`; if (n>=1e3) return `${(n/1e3).toFixed(1)}K`; return n.toLocaleString(); }
@@ -44,6 +57,16 @@ export default function AdminPage() {
   const [cleanResult, setCleanResult] = useState<string | null>(null);
   const [confirmClean, setConfirmClean] = useState(false);
 
+  // User search + grant credits
+  const [userSearch, setUserSearch] = useState("");
+  const [searchResults, setSearchResults] = useState<UserRow[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<UserRow | null>(null);
+  const [grantAmount, setGrantAmount] = useState("");
+  const [grantNote, setGrantNote] = useState("");
+  const [granting, setGranting] = useState(false);
+  const [grantSuccess, setGrantSuccess] = useState<string | null>(null);
+
   useEffect(() => {
     api.getAdminStats()
       .then(d => { setStats(d); setLoading(false); })
@@ -53,6 +76,52 @@ export default function AdminPage() {
         setLoading(false);
       });
   }, []);
+
+  // Debounced user search
+  useEffect(() => {
+    const q = userSearch.trim();
+    if (q.length < 2) { setSearchResults([]); return; }
+    setSearching(true);
+    const t = setTimeout(() => {
+      api.adminSearchUsers(q)
+        .then((r) => setSearchResults(r.users))
+        .catch(() => setSearchResults([]))
+        .finally(() => setSearching(false));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [userSearch]);
+
+  async function handleGrant() {
+    if (!selectedUser || !grantAmount) return;
+    const amount = parseInt(grantAmount, 10);
+    if (isNaN(amount) || amount <= 0) return;
+    setGranting(true);
+    setGrantSuccess(null);
+    try {
+      const r = await api.adminGrantCredits(selectedUser.id, amount, grantNote || undefined);
+      setGrantSuccess(`Granted ${amount.toLocaleString()} credits to ${selectedUser.email}. New total: ${r.total.toLocaleString()}`);
+      setGrantAmount("");
+      setGrantNote("");
+      // Update the selected user with fresh numbers
+      setSelectedUser({
+        ...selectedUser,
+        granted: r.granted_credits,
+        purchased: r.purchased_credits,
+        used: r.used_total,
+        total: r.total,
+        remaining: r.remaining,
+      });
+      // Refresh search results too
+      if (userSearch.trim().length >= 2) {
+        const fresh = await api.adminSearchUsers(userSearch.trim());
+        setSearchResults(fresh.users);
+      }
+    } catch (e) {
+      setGrantSuccess(`Failed: ${e instanceof Error ? e.message : "unknown error"}`);
+    } finally {
+      setGranting(false);
+    }
+  }
 
   const geoMax = useMemo(() => stats ? Math.max(...stats.geo_breakdown.map(g => g.count), 1) : 1, [stats]);
 
@@ -253,37 +322,148 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* Right col: Users */}
+        {/* Right col: Grant Credits (search + form) */}
         <div className="lg:col-span-3 flex flex-col min-h-0">
-          <div className="rounded-2xl p-4 md:p-5 flex flex-col h-[300px] md:h-[340px] lg:h-auto lg:flex-1 min-h-0" style={panel}>
-            <h3 className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider mb-3 shrink-0" style={{ color: "var(--t-text-muted)" }}>Recent Users</h3>
+          <div className="rounded-2xl p-4 md:p-5 flex flex-col h-[400px] md:h-[440px] lg:h-auto lg:flex-1 min-h-0" style={panel}>
+            <h3 className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider mb-3 shrink-0 flex items-center gap-2" style={{ color: "var(--t-text-muted)" }}>
+              <Gift className="w-3.5 h-3.5" />
+              Grant Credits
+            </h3>
+
+            {/* Search input */}
+            <div className="relative mb-3 shrink-0">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "var(--t-text-faint)" }} />
+              <input
+                type="text"
+                value={userSearch}
+                onChange={(e) => { setUserSearch(e.target.value); setSelectedUser(null); setGrantSuccess(null); }}
+                placeholder="Search by email or name…"
+                className="w-full pl-8 pr-3 py-2 rounded-lg text-[12px] outline-none"
+                style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text)", border: "1px solid var(--t-panel-border)" }}
+              />
+            </div>
+
+            {/* Results list OR selected user form */}
             <div className="flex-1 overflow-y-auto min-h-0 -mr-2 pr-2">
-              {loading ? (
-                <div className="space-y-3">{Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="flex items-center gap-3 animate-pulse"><Sk className="w-8 h-8 rounded-full" /><div className="flex-1"><Sk className="h-3.5 w-24 rounded mb-1" /><Sk className="h-3 w-16 rounded" /></div></div>
-                ))}</div>
-              ) : s ? (
-                <div className="space-y-0.5">
-                  {s.recent_users.map(u => (
-                    <div key={u.id} className="flex items-center gap-3 py-2.5" style={{ borderBottom: "1px solid var(--t-separator)" }}>
-                      {u.avatar_url ? (
-                        <img src={u.avatar_url} alt="" className="w-8 h-8 rounded-full shrink-0 object-cover" />
+              {!selectedUser ? (
+                <>
+                  {searching && <p className="text-[11px] text-center py-4" style={{ color: "var(--t-text-faint)" }}>Searching…</p>}
+                  {!searching && userSearch.trim().length >= 2 && searchResults.length === 0 && (
+                    <p className="text-[11px] text-center py-4" style={{ color: "var(--t-text-faint)" }}>No users found</p>
+                  )}
+                  {!searching && userSearch.trim().length < 2 && (
+                    <p className="text-[11px] text-center py-4" style={{ color: "var(--t-text-faint)" }}>Type at least 2 characters</p>
+                  )}
+                  <div className="space-y-0.5">
+                    {searchResults.map(u => (
+                      <button
+                        key={u.id}
+                        onClick={() => setSelectedUser(u)}
+                        className="w-full flex items-center gap-3 py-2.5 px-2 -mx-2 rounded-lg text-left hover:bg-surface-3/40 transition-colors"
+                        style={{ borderBottom: "1px solid var(--t-separator)" }}
+                      >
+                        {u.avatar_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={u.avatar_url} alt="" className="w-8 h-8 rounded-full shrink-0 object-cover" />
+                        ) : (
+                          <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold" style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}>
+                            {(u.display_name || u.email).charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[12px] font-medium truncate" style={{ color: "var(--t-text)" }}>{u.display_name || u.email.split("@")[0]}</p>
+                          <p className="text-[10px] truncate" style={{ color: "var(--t-text-faint)" }}>{u.email}</p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-[11px] font-mono" style={{ color: "var(--t-text)" }}>{u.remaining.toLocaleString()}</p>
+                          <p className="text-[9px]" style={{ color: "var(--t-text-faint)" }}>left</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Selected user panel */}
+                  <div className="mb-3 pb-3" style={{ borderBottom: "1px solid var(--t-separator)" }}>
+                    <button
+                      onClick={() => { setSelectedUser(null); setGrantSuccess(null); }}
+                      className="text-[10px] mb-2"
+                      style={{ color: "var(--t-text-faint)" }}
+                    >
+                      ← Back to results
+                    </button>
+                    <div className="flex items-center gap-3 mb-3">
+                      {selectedUser.avatar_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={selectedUser.avatar_url} alt="" className="w-10 h-10 rounded-full object-cover" />
                       ) : (
-                        <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold" style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}>
-                          {(u.display_name || u.email).charAt(0).toUpperCase()}
+                        <div className="w-10 h-10 rounded-full flex items-center justify-center text-[13px] font-bold" style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}>
+                          {(selectedUser.display_name || selectedUser.email).charAt(0).toUpperCase()}
                         </div>
                       )}
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[12px] font-medium truncate" style={{ color: "var(--t-text)" }}>{u.display_name || u.email.split("@")[0]}</span>
-                          <span className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded-full shrink-0" style={{ backgroundColor: "var(--t-badge-bg)", color: "var(--t-badge-text)" }}>{u.plan}</span>
-                        </div>
-                        <p className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>{fmtD(u.created_at)} · {u.project_count}P · {u.session_count}S</p>
+                        <p className="text-[13px] font-medium truncate" style={{ color: "var(--t-text)" }}>{selectedUser.display_name || selectedUser.email.split("@")[0]}</p>
+                        <p className="text-[11px] truncate" style={{ color: "var(--t-text-faint)" }}>{selectedUser.email}</p>
                       </div>
                     </div>
-                  ))}
-                </div>
-              ) : null}
+
+                    {/* Credit breakdown */}
+                    <div className="grid grid-cols-2 gap-2 mb-2">
+                      <div className="rounded-lg px-2.5 py-2" style={{ backgroundColor: "var(--t-well-bg)" }}>
+                        <p className="text-[9px] uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>Granted</p>
+                        <p className="text-[14px] font-mono font-semibold" style={{ color: "var(--t-text)" }}>{selectedUser.granted.toLocaleString()}</p>
+                      </div>
+                      <div className="rounded-lg px-2.5 py-2" style={{ backgroundColor: "var(--t-well-bg)" }}>
+                        <p className="text-[9px] uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>Purchased</p>
+                        <p className="text-[14px] font-mono font-semibold" style={{ color: "var(--t-glow)" }}>{selectedUser.purchased.toLocaleString()}</p>
+                      </div>
+                      <div className="rounded-lg px-2.5 py-2" style={{ backgroundColor: "var(--t-well-bg)" }}>
+                        <p className="text-[9px] uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>Used</p>
+                        <p className="text-[14px] font-mono font-semibold" style={{ color: "var(--t-text-muted)" }}>{selectedUser.used.toLocaleString()}</p>
+                      </div>
+                      <div className="rounded-lg px-2.5 py-2" style={{ backgroundColor: "var(--t-well-bg)" }}>
+                        <p className="text-[9px] uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>Remaining</p>
+                        <p className="text-[14px] font-mono font-semibold" style={{ color: "#22c55e" }}>{selectedUser.remaining.toLocaleString()}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Grant form */}
+                  <div className="space-y-2">
+                    <input
+                      type="number"
+                      value={grantAmount}
+                      onChange={(e) => setGrantAmount(e.target.value)}
+                      placeholder="Amount to grant (e.g. 5000)"
+                      className="w-full px-3 py-2 rounded-lg text-[12px] outline-none"
+                      style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text)", border: "1px solid var(--t-panel-border)" }}
+                    />
+                    <input
+                      type="text"
+                      value={grantNote}
+                      onChange={(e) => setGrantNote(e.target.value)}
+                      placeholder="Note (optional, e.g. 'comp for billing bug')"
+                      className="w-full px-3 py-2 rounded-lg text-[11px] outline-none"
+                      style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text)", border: "1px solid var(--t-panel-border)" }}
+                    />
+                    <button
+                      disabled={granting || !grantAmount || parseInt(grantAmount, 10) <= 0}
+                      onClick={handleGrant}
+                      className="w-full py-2 rounded-lg text-[12px] font-medium disabled:opacity-50 flex items-center justify-center gap-1.5"
+                      style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}
+                    >
+                      {granting ? "Granting…" : (<><Gift className="w-3.5 h-3.5" />Grant Credits</>)}
+                    </button>
+                    {grantSuccess && (
+                      <div className="p-2 rounded-lg text-[11px] flex items-start gap-1.5" style={{ backgroundColor: grantSuccess.startsWith("Failed") ? "rgba(239,68,68,0.1)" : "rgba(34,197,94,0.1)", color: grantSuccess.startsWith("Failed") ? "#ef4444" : "#22c55e" }}>
+                        <Check className="w-3 h-3 mt-0.5 shrink-0" />
+                        <span>{grantSuccess}</span>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>

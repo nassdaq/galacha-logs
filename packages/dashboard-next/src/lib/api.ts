@@ -248,6 +248,48 @@ class ApiClient {
     return this.request("/admin/cleanup", { method: "DELETE" });
   }
 
+  async adminSearchUsers(search: string): Promise<{
+    users: Array<{
+      id: string;
+      email: string;
+      display_name: string | null;
+      avatar_url: string | null;
+      plan: string;
+      granted: number;
+      purchased: number;
+      used: number;
+      total: number;
+      remaining: number;
+    }>;
+  }> {
+    return this.request(`/admin/users?search=${encodeURIComponent(search)}`);
+  }
+
+  async adminGrantCredits(userId: string, amount: number, note?: string): Promise<{
+    user_id: string;
+    granted_credits: number;
+    purchased_credits: number;
+    used_total: number;
+    total: number;
+    remaining: number;
+    note?: string;
+  }> {
+    return this.request("/admin/grant-credits", {
+      method: "POST",
+      body: JSON.stringify({ user_id: userId, amount, note }),
+    });
+  }
+
+  async adminRefundOrphanCredits(deleteOrphans = false): Promise<{
+    refunds: Array<{ user_id: string; email: string | null; refunded: number }>;
+    total_refunded_credits: number;
+    users_affected: number;
+    orphan_rows_deleted: number;
+  }> {
+    const qs = deleteOrphans ? "?delete_orphans=true" : "";
+    return this.request(`/admin/refund-orphan-credits${qs}`, { method: "POST" });
+  }
+
   // Mobile frames
   async getFrame(sessionId: string, frameRef: string): Promise<Blob> {
     const token = getToken();
