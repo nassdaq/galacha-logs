@@ -70,45 +70,51 @@ impl StorageBackend for R2Storage {
     }
 
     async fn append_chunk(&self, dir: &str, data: &[u8]) -> Result<usize, AppError> {
-        // List existing chunks to find next index
-        let prefix = format!("{}/", dir);
-        let list = self.bucket
-            .list(prefix.clone(), None)
-            .await
-            .map_err(|e| AppError::Internal(format!("R2 list failed: {}", e)))?;
-
-        let mut max_idx: i64 = -1;
-        for result in &list {
-            for obj in &result.contents {
-                if let Some(name) = obj.key.strip_prefix(&prefix) {
-                    if let Some(idx_str) = name.strip_suffix(".json.gz") {
-                        if let Ok(idx) = idx_str.parse::<i64>() {
-                            max_idx = max_idx.max(idx);
-                        }
-                    }
-                }
-            }
-        }
-        let next_idx = (max_idx + 1) as usize;
-
-        let chunk_key = format!("{}/{}.json.gz", dir, next_idx);
+        // Use monotonic timestamp-based naming — skips the LIST operation entirely.
+        // Format: `chunk-{timestamp_ms:013}-{random:08x}.json.gz`
+        //   - 13-digit timestamp ensures chronological sort until year 2286
+        //   - 8-hex random suffix prevents collisions on same-ms bursts
+        // Backward compat: `read_all_chunks` still recognizes legacy `N.json.gz` files.
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let ts_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let rand = rand::random::<u32>();
+        let chunk_key = format!("{}/chunk-{:013}-{:08x}.json.gz", dir, ts_ms, rand);
         self.store_segment(&chunk_key, data).await?;
-        Ok(next_idx)
+        Ok(ts_ms as usize)
     }
 
     async fn read_all_chunks(&self, dir: &str) -> Result<Vec<Vec<u8>>, AppError> {
+        // Single LIST per read (once per dashboard session load) — acceptable cost.
         let prefix = format!("{}/", dir);
         let list = self.bucket
             .list(prefix.clone(), None)
             .await
             .map_err(|e| AppError::Internal(format!("R2 list failed: {}", e)))?;
 
-        let mut chunks: Vec<(usize, String)> = Vec::new();
+        // Parse both new (`chunk-TS-RND.json.gz`) and legacy (`N.json.gz`) formats.
+        // Sort key is (ts_ms_or_idx, full_key) so ties break deterministically.
+        let mut chunks: Vec<(u128, String)> = Vec::new();
         for result in &list {
             for obj in &result.contents {
                 if let Some(name) = obj.key.strip_prefix(&prefix) {
-                    if let Some(idx_str) = name.strip_suffix(".json.gz") {
-                        if let Ok(idx) = idx_str.parse::<usize>() {
+                    if let Some(rest) = name.strip_suffix(".json.gz") {
+                        // Skip non-chunk files (e.g. frames/, replay.mp4)
+                        if rest.contains('/') { continue; }
+
+                        if let Some(ts_suffix) = rest.strip_prefix("chunk-") {
+                            // New format: chunk-{ts_ms}-{random}
+                            if let Some((ts_str, _)) = ts_suffix.split_once('-') {
+                                if let Ok(ts) = ts_str.parse::<u128>() {
+                                    chunks.push((ts, obj.key.clone()));
+                                    continue;
+                                }
+                            }
+                        }
+                        // Legacy format: N.json.gz
+                        if let Ok(idx) = rest.parse::<u128>() {
                             chunks.push((idx, obj.key.clone()));
                         }
                     }
@@ -120,33 +126,25 @@ impl StorageBackend for R2Storage {
             return Err(AppError::NotFound(format!("Session dir not found: {}", dir)));
         }
 
-        chunks.sort_by_key(|(idx, _)| *idx);
+        chunks.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
 
-        // Download all chunks in parallel for speed
+        // Download all chunks in parallel for speed (order already set by sort above)
         let futures: Vec<_> = chunks
             .iter()
-            .map(|(idx, key)| {
+            .map(|(_, key)| {
                 let bucket = self.bucket.clone();
                 let key = key.clone();
-                let idx = *idx;
-                async move {
-                    let resp = bucket.get_object(&key).await;
-                    (idx, resp)
-                }
+                async move { bucket.get_object(&key).await }
             })
             .collect();
 
         let results = futures::future::join_all(futures).await;
-
-        // Collect results in order
-        let mut ordered: Vec<(usize, Vec<u8>)> = Vec::with_capacity(results.len());
-        for (idx, resp) in results {
+        let mut ordered: Vec<Vec<u8>> = Vec::with_capacity(results.len());
+        for resp in results {
             let data = resp.map_err(|e| AppError::Internal(format!("R2 get failed: {}", e)))?;
-            ordered.push((idx, data.to_vec()));
+            ordered.push(data.to_vec());
         }
-        ordered.sort_by_key(|(idx, _)| *idx);
-
-        Ok(ordered.into_iter().map(|(_, data)| data).collect())
+        Ok(ordered)
     }
 
     async fn delete_dir(&self, dir: &str) -> Result<(), AppError> {
