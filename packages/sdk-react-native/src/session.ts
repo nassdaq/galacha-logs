@@ -68,7 +68,29 @@ export class SessionManager {
       await this._saveVisitor();
     }
 
-    // Always create a new session on app launch (each launch = new session)
+    // Try to resume the previous session if it's still within the timeout window.
+    // This prevents charging a new credit every time the user reopens the app.
+    try {
+      const sessionData = await AsyncStorage.getItem(SESSION_KEY);
+      if (sessionData) {
+        const parsed: StoredSession = JSON.parse(sessionData);
+        if (parsed.sessionId && typeof parsed.lastActivity === 'number') {
+          const elapsed = now() - parsed.lastActivity;
+          if (elapsed < this.sessionTimeoutMs) {
+            this._sessionId = parsed.sessionId;
+            this._lastActivity = now();
+            debugLog('Resumed session:', this._sessionId, `(${Math.round(elapsed / 1000)}s since last activity)`);
+            await this._saveSession();
+            return;
+          }
+          debugLog('Previous session expired, starting new one');
+        }
+      }
+    } catch {
+      debugLog('Failed to load previous session');
+    }
+
+    // No valid previous session — start fresh
     debugLog('New session for app launch:', this._sessionId);
     await this._saveSession();
   }
