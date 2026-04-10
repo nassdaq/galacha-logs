@@ -51,7 +51,7 @@ pub async fn get_or_create(pool: &PgPool, user_id: Uuid) -> Result<SessionCredit
         return Ok(credit);
     }
 
-    // New users get 2000 granted (one-time trial), 0 purchased.
+    // New users get 2000 granted (one-time trial), 0 purchased. No reset.
     let credit = sqlx::query_as::<_, SessionCredit>(
         "INSERT INTO session_credits (user_id) VALUES ($1) RETURNING *"
     )
