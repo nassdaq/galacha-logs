@@ -3,7 +3,7 @@ use axum::{
     extract::{Path, Query, State},
     http::{header, HeaderMap, StatusCode},
     response::IntoResponse,
-    routing::{delete, get, post},
+    routing::{get, post},
     Json, Router,
 };
 use flate2::read::GzDecoder;
@@ -16,6 +16,7 @@ use crate::middleware::api_key::ApiKeyProject;
 use crate::middleware::auth::AuthUser;
 use crate::models::{project, session};
 use crate::storage::StorageBackend;
+use crate::video::generate_session_video;
 use crate::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -281,6 +282,60 @@ async fn upload_frame(
     Ok(Json(serde_json::json!({ "frame_ref": filename })))
 }
 
+/// GET /api/v1/sessions/:session_id/replay.mp4 — generate/serve video replay
+/// Loads all frame events, composites diffs onto base frames, runs ffmpeg to create mp4.
+/// Result is cached in storage so subsequent requests are instant.
+async fn get_replay_video(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(session_id): Path<Uuid>,
+) -> Result<impl IntoResponse, AppError> {
+    let sess = session::get_by_id(&state.pool, session_id).await?;
+    project::find_by_id(&state.pool, sess.project_id, auth.user_id).await?;
+
+    // Load all events from storage (same logic as get_session_events)
+    let session_dir = format!("{}/{}", sess.project_id, sess.id);
+    let chunks = match state.storage.read_all_chunks(&session_dir).await {
+        Ok(c) if !c.is_empty() => c,
+        _ => {
+            let legacy_path = format!("{}/{}/0.json.gz", sess.project_id, sess.id);
+            match state.storage.read_segment(&legacy_path).await {
+                Ok(data) => vec![data],
+                Err(_) => return Err(AppError::NotFound("No session data".to_string())),
+            }
+        }
+    };
+
+    let mut all_events: Vec<serde_json::Value> = Vec::new();
+    for chunk in chunks.iter() {
+        if chunk.is_empty() {
+            continue;
+        }
+        let decompressed = {
+            let mut decoder = GzDecoder::new(&chunk[..]);
+            let mut buf = Vec::new();
+            match decoder.read_to_end(&mut buf) {
+                Ok(_) => buf,
+                Err(_) => chunk.clone(),
+            }
+        };
+        if let Ok(events) = serde_json::from_slice::<Vec<serde_json::Value>>(&decompressed) {
+            all_events.extend(events);
+        }
+    }
+
+    let mp4 = generate_session_video(&state, sess.project_id, sess.id, &all_events).await?;
+
+    Ok((
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "video/mp4".to_string()),
+            (header::CACHE_CONTROL, "public, max-age=3600".to_string()),
+        ],
+        mp4,
+    ))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/sessions", get(list_sessions))
@@ -289,4 +344,5 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/sessions/{session_id}/events", get(get_session_events))
         .route("/api/v1/sessions/{session_id}/frames", post(upload_frame))
         .route("/api/v1/sessions/{session_id}/frames/{filename}", get(get_frame))
+        .route("/api/v1/sessions/{session_id}/replay.mp4", get(get_replay_video))
 }
