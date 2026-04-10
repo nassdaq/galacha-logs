@@ -39,3 +39,7 @@ base64 = "0.22"
 
 # Cloudflare R2 (S3-compatible) - using rust-s3 (simpler, no cmake needed)
 rust-s3 = { version = "0.35", default-features = false, features = ["tokio-rustls-tls"] }
+
+# Video generation (JPEG decoding + compositing + ffmpeg subprocess)
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+tempfile = "3"
