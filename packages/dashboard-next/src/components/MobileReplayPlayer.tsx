@@ -56,7 +56,7 @@ function getTimeTicks(totalMs: number): number[] {
   return ticks;
 }
 
-type SidebarTab = "activity" | "network" | "errors" | "touches";
+type SidebarTab = "activity" | "network" | "errors" | "touches" | "metrics";
 
 export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayPlayerProps) {
   // ── Data loading state ──
@@ -131,6 +131,7 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     const errs: Array<{ timestamp: number; message: string; source?: string; stack?: string }> = [];
     const navs: Array<{ timestamp: number; screenName: string }> = [];
     const nets: Array<{ timestamp: number; method: string; url: string; status: number; duration: number }> = [];
+    const metrics: Array<{ timestamp: number; memoryUsedMb: number; memoryTotalMb?: number; cpuUsage?: number; batteryLevel?: number; batteryCharging?: boolean; networkType?: string; fps?: number }> = [];
     const activity: Array<{ timestamp: number; label: string; color: string; type: string }> = [];
 
     events.forEach((e) => {
@@ -141,6 +142,7 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
       else if (t === "js_error") { errs.push(ev as never); activity.push({ timestamp: ev.timestamp as number, label: ev.message as string, color: "#ef4444", type: "error" }); }
       else if (t === "screen_view") { navs.push(ev as never); activity.push({ timestamp: ev.timestamp as number, label: ev.screenName as string, color: "#22c55e", type: "screen" }); }
       else if (t === "network_request") { nets.push(ev as never); activity.push({ timestamp: ev.timestamp as number, label: `${ev.method} ${((ev.url as string) || "").replace(/https?:\/\/[^/]+/, "")}`, color: (ev.status as number) >= 400 ? "#ef4444" : "#f59e0b", type: "network" }); }
+      else if (t === "device_metrics") { metrics.push(ev as never); }
       else if (t === "custom") { activity.push({ timestamp: ev.timestamp as number, label: ev.name as string, color: "#a855f7", type: "custom" }); }
       else if (t === "identify") { activity.push({ timestamp: ev.timestamp as number, label: `${ev.userId}`, color: "#14b8a6", type: "user" }); }
       else if (t === "app_state_change") { activity.push({ timestamp: ev.timestamp as number, label: `App → ${ev.state}`, color: "#6b7280", type: "lifecycle" }); }
@@ -152,10 +154,11 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     const allTs = [...frames.map(f => f.timestamp), ...activity.map(a => a.timestamp)];
     const start = allTs.length > 0 ? Math.min(...allTs) : 0;
     const end = allTs.length > 0 ? Math.max(...allTs) : 0;
-    return { frames, touches, errs, navs, nets, activity, startTime: start, duration: end - start };
+    metrics.sort((a, b) => a.timestamp - b.timestamp);
+    return { frames, touches, errs, navs, nets, metrics, activity, startTime: start, duration: end - start };
   }, [events]);
 
-  const { frames, touches, errs, navs, nets, activity, startTime, duration } = parsed;
+  const { frames, touches, errs, navs, nets, metrics, activity, startTime, duration } = parsed;
 
   // ── Frame loading & drawing ──
 
@@ -826,6 +829,17 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
                 Touches
                 <span className="ml-1 text-[9px] opacity-60">({touchCount})</span>
               </button>
+              <button
+                onClick={() => setSidebarTab("metrics")}
+                className={`flex-1 px-2 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                  sidebarTab === "metrics"
+                    ? "bg-glow/20 text-glow"
+                    : "text-dim hover:text-lite hover:bg-surface-3"
+                }`}
+              >
+                Perf
+                <span className="ml-1 text-[9px] opacity-60">({metrics.length})</span>
+              </button>
             </div>
           </div>
 
@@ -1039,6 +1053,79 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
                 </div>
               )
             )}
+
+            {/* Metrics Tab — device performance over time */}
+            {sidebarTab === "metrics" && (
+              metrics.length === 0 ? (
+                <div className="flex items-center justify-center h-full text-dim text-sm">
+                  <p>No performance data recorded</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-surface-3/30">
+                  {/* Summary stats */}
+                  <div className="px-3 py-2 bg-surface-2/30">
+                    <span className="text-[10px] font-bold uppercase text-dim">Performance Summary</span>
+                    <div className="grid grid-cols-3 gap-2 mt-2 text-xs">
+                      <div className="bg-surface-3/50 rounded px-2 py-1.5">
+                        <div className="text-glow font-bold">
+                          {metrics.length > 0 ? Math.round(metrics.reduce((s, m) => s + (m.fps || 0), 0) / metrics.length) : 0}
+                        </div>
+                        <div className="text-dim/60 text-[10px]">Avg FPS</div>
+                      </div>
+                      <div className="bg-surface-3/50 rounded px-2 py-1.5">
+                        <div className="text-lite font-bold">
+                          {metrics.length > 0 ? Math.round(metrics.reduce((s, m) => s + m.memoryUsedMb, 0) / metrics.length) : 0}MB
+                        </div>
+                        <div className="text-dim/60 text-[10px]">Avg Memory</div>
+                      </div>
+                      <div className="bg-surface-3/50 rounded px-2 py-1.5">
+                        <div className="text-lite font-bold">
+                          {metrics[metrics.length - 1]?.batteryLevel != null
+                            ? `${Math.round((metrics[metrics.length - 1].batteryLevel!) * 100)}%`
+                            : "N/A"}
+                        </div>
+                        <div className="text-dim/60 text-[10px]">Battery</div>
+                      </div>
+                    </div>
+                  </div>
+                  {/* Metrics timeline */}
+                  {metrics.map((m, i) => {
+                    const offset = m.timestamp - startTime;
+                    const fpsColor = (m.fps || 60) >= 50 ? "text-success" : (m.fps || 60) >= 30 ? "text-warning" : "text-danger";
+                    const memColor = m.memoryUsedMb > 300 ? "text-danger" : m.memoryUsedMb > 150 ? "text-warning" : "text-dim";
+
+                    return (
+                      <div
+                        key={`m-${i}`}
+                        onClick={() => seekTo(offset)}
+                        className="px-3 py-2 cursor-pointer hover:bg-surface-2/50 transition-colors"
+                      >
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-[10px] font-mono text-dim w-10 shrink-0">{formatTime(offset)}</span>
+                          <span className={`text-[10px] font-bold ${fpsColor}`}>{m.fps || "?"}fps</span>
+                          <span className={`text-[10px] font-mono ${memColor}`}>{m.memoryUsedMb}MB</span>
+                          {m.batteryLevel != null && (
+                            <span className="text-[10px] text-dim">
+                              {Math.round(m.batteryLevel * 100)}%{m.batteryCharging ? "⚡" : ""}
+                            </span>
+                          )}
+                        </div>
+                        <div className="ml-12 flex items-center gap-3">
+                          {m.networkType && (
+                            <span className="text-[9px] px-1.5 rounded bg-surface-3/50 text-dim">{m.networkType}</span>
+                          )}
+                          {/* Mini FPS bar */}
+                          <div className="flex-1 h-1 bg-surface-3/50 rounded-full overflow-hidden">
+                            <div className={`h-full rounded-full ${(m.fps || 60) >= 50 ? "bg-success" : (m.fps || 60) >= 30 ? "bg-warning" : "bg-danger"}`}
+                              style={{ width: `${Math.min(100, ((m.fps || 60) / 60) * 100)}%` }} />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            )}
           </div>
 
           {/* Footer status */}
@@ -1058,6 +1145,7 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
               )}
               {sidebarTab === "errors" && <>{errorCount} errors</>}
               {sidebarTab === "touches" && <>{touchCount} taps</>}
+              {sidebarTab === "metrics" && <>{metrics.length} samples</>}
             </span>
           </div>
         </div>

@@ -34,6 +34,23 @@ async function loadSessionDetail(
   }
 }
 
+/** Detect mobile session from metadata.
+ *  Checks: explicit platform field, OR deviceModel without userAgent (RN-specific). */
+function isMobileSession(detail: SessionDetail | null): boolean {
+  if (!detail) return false;
+  const meta = (detail.session.metadata || {}) as Record<string, unknown>;
+
+  // Primary: explicit platform from SDK
+  const platform = meta.platform as string | undefined;
+  if (platform && MOBILE_PLATFORMS.has(platform)) return true;
+
+  // Fallback: deviceModel without userAgent means mobile SDK
+  // (web SDK always sends userAgent; RN SDK sends deviceModel instead)
+  if (!meta.userAgent && (meta.deviceModel || meta.device)) return true;
+
+  return false;
+}
+
 export default async function SessionPage({
   params,
 }: {
@@ -48,17 +65,9 @@ export default async function SessionPage({
     redirect("/login");
   }
 
-  // Try to preload session detail server-side (fast path).
-  // If it fails, the client component will load it via the API client.
   const detail = await loadSessionDetail(sessionId, token);
 
-  // Detect mobile from session metadata — route to the right player immediately.
-  // This avoids loading the entire web replay pipeline (rrweb, segment caching, etc.)
-  // for native app sessions that use canvas-based frame rendering.
-  const platform = (detail?.session?.metadata as Record<string, unknown>)?.platform as string | undefined;
-  const isMobile = platform ? MOBILE_PLATFORMS.has(platform) : false;
-
-  if (isMobile) {
+  if (isMobileSession(detail)) {
     return (
       <MobileReplayPlayer
         sessionId={sessionId}

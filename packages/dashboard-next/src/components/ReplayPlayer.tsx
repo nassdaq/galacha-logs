@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { api } from "@/lib/api";
 import type { SessionDetail } from "@/lib/types";
 import { isRrwebEvent } from "@/lib/types";
+import { MobileReplayPlayer } from "@/components/MobileReplayPlayer";
 
 // Replayer type from @rrweb/replay (imported dynamically to avoid SSR)
 type ReplayerInstance = {
@@ -850,6 +851,22 @@ export default function ReplayPlayer({
     city: sessionMeta.city || sessionGeo?.city,
     countryCode: sessionMeta.country_code || sessionGeo?.country_code,
   } : null;
+
+  // Fallback: detect mobile sessions that weren't caught at page level
+  // (e.g. server preload timed out, or metadata missing platform field).
+  // If segments loaded but there are zero rrweb events and mobile-type events exist,
+  // hand off to MobileReplayPlayer instead of showing "No replay data".
+  const hasMobileEvents = !segmentsLoading && rrwebEvents.length === 0 &&
+    metadataEvents.some((e) => e.type === "app_launch" || e.type === "screen_snapshot" || e.type === "screen_diff" || e.type === "app_state_change" || e.type === "touch" || e.type === "screen_view");
+
+  if (hasMobileEvents) {
+    return (
+      <MobileReplayPlayer
+        sessionId={sessionId}
+        preloadedDetail={sessionDetail}
+      />
+    );
+  }
 
   return (
     <div className="animate-fade-in" data-player-root>
