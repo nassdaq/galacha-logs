@@ -87,9 +87,64 @@ async fn collect_events(
         now,
     ).await?;
 
-    // Credit check only for new sessions (blocks to enforce quota)
-    if is_new_session {
-        credit::check_and_increment(&state.pool, project.user_id).await?;
+    // Credit charging rules (only charge when session is visible in dashboard):
+    // 1. Batch must bring metadata — session_meta event OR mobile platform set
+    //    (matches the dashboard's visibility filter)
+    // 2. Session must not have already been charged — i.e. its stored metadata
+    //    is still empty (brand new session OR existing session without metadata yet)
+    // 3. Same visitor must not have had another visible session in the last 30 min
+    //    — prevents double-charging when users close/reopen the app
+    let batch_has_metadata = batch.platform.is_some()
+        || batch.events.iter().any(|e| {
+            e.get("type").and_then(|v| v.as_str()) == Some("session_meta")
+        });
+
+    if batch_has_metadata {
+        // Only charge if the session's CURRENT stored metadata is empty.
+        // is_new_session=true → obviously empty. Otherwise check DB explicitly.
+        let should_charge = if is_new_session {
+            true
+        } else {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT (metadata->>'userAgent' IS NULL AND metadata->>'platform' IS NULL)
+                 FROM sessions WHERE id = $1"
+            )
+            .bind(sess.id)
+            .fetch_one(&state.pool)
+            .await
+            .unwrap_or(false)
+        };
+
+        if should_charge {
+            // Dedupe: same visitor + same 30-min window = one credit
+            let recent_visible_session: bool = sqlx::query_scalar(
+                "SELECT EXISTS(
+                    SELECT 1 FROM sessions
+                    WHERE project_id = $1
+                      AND visitor_id = $2
+                      AND id != $3
+                      AND start_time > $4
+                      AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)
+                )"
+            )
+            .bind(project.id)
+            .bind(&batch.visitor_id)
+            .bind(sess.id)
+            .bind(now - chrono::Duration::minutes(30))
+            .fetch_one(&state.pool)
+            .await
+            .unwrap_or(false);
+
+            if !recent_visible_session {
+                credit::check_and_increment(&state.pool, project.user_id).await?;
+            } else {
+                tracing::info!(
+                    visitor_id = %batch.visitor_id,
+                    session_id = %sess.id,
+                    "Skipping credit — visitor had a visible session in last 30 min"
+                );
+            }
+        }
     }
 
     // ── Storage path — chunked append per session ──
