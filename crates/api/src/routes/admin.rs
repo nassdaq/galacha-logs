@@ -508,17 +508,12 @@ async fn grant_credits(
         return Err(AppError::BadRequest("Amount must be positive".to_string()));
     }
 
-    // Verify admin — check the `is_admin` flag on users table.
-    let is_admin: bool = sqlx::query_scalar(
-        "SELECT COALESCE(is_admin, false) FROM users WHERE id = $1"
-    )
-    .bind(auth.user_id)
-    .fetch_one(&state.pool)
-    .await
-    .unwrap_or(false);
-
-    if !is_admin {
-        return Err(AppError::Unauthorized("Admin access required".to_string()));
+    // Verify admin via the configured ADMIN_USER_ID (same check as get_admin_stats)
+    let admin_user_id = Uuid::parse_str(&state.config.admin_user_id).map_err(|_| {
+        AppError::Internal("Admin user ID not configured".to_string())
+    })?;
+    if auth.user_id != admin_user_id {
+        return Err(AppError::Unauthorized("Forbidden".to_string()));
     }
 
     let updated = crate::models::credit::grant_credits(&state.pool, body.user_id, body.amount).await?;
@@ -549,17 +544,12 @@ async fn search_users(
     auth: AuthUser,
     Query(params): Query<std::collections::HashMap<String, String>>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    // Verify admin
-    let is_admin: bool = sqlx::query_scalar(
-        "SELECT COALESCE(is_admin, false) FROM users WHERE id = $1"
-    )
-    .bind(auth.user_id)
-    .fetch_one(&state.pool)
-    .await
-    .unwrap_or(false);
-
-    if !is_admin {
-        return Err(AppError::Unauthorized("Admin access required".to_string()));
+    // Verify admin via the configured ADMIN_USER_ID (same check as get_admin_stats)
+    let admin_user_id = Uuid::parse_str(&state.config.admin_user_id).map_err(|_| {
+        AppError::Internal("Admin user ID not configured".to_string())
+    })?;
+    if auth.user_id != admin_user_id {
+        return Err(AppError::Unauthorized("Forbidden".to_string()));
     }
 
     let search = params.get("search").cloned().unwrap_or_default();

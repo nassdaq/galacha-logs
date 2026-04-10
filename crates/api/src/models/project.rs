@@ -7,7 +7,7 @@ use crate::error::AppError;
 
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Project {
-    pub id: Uuid,
+    pub id: Uuid, 
     pub user_id: Uuid,
     pub name: String,
     pub api_key: String,
