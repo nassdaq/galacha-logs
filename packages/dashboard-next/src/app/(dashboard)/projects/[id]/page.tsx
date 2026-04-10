@@ -211,13 +211,15 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     (async () => {
       try {
-        const [projData, credData] = await Promise.all([
+        const [projData, credData, membersData] = await Promise.all([
           api.getProjects(),
           api.getCredits().catch(() => null),
+          api.getProjectMembers(projectId).catch(() => null),
         ]);
         const found = projData.projects.find((p) => p.id === projectId);
         if (found) setProject(found);
         if (credData) setCredits(credData);
+        if (membersData) setMembers(membersData.members);
         await loadSessions(1);
       } catch {
         // handled
@@ -245,8 +247,6 @@ export default function ProjectDetailPage() {
       setMembers(data.members);
     } catch { /* ignore */ }
   }, [projectId]);
-
-  useEffect(() => { loadMembers(); }, [loadMembers]);
 
   const handleInvite = async () => {
     if (!inviteEmail || !inviteEmail.includes("@")) { setInviteError("Enter a valid email"); return; }
