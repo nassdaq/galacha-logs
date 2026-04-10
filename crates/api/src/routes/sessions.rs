@@ -1,8 +1,9 @@
 use axum::{
+    body::Bytes,
     extract::{Path, Query, State},
-    http::{header, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::IntoResponse,
-    routing::{delete, get},
+    routing::{delete, get, post},
     Json, Router,
 };
 use flate2::read::GzDecoder;
@@ -11,6 +12,7 @@ use std::io::Read;
 use uuid::Uuid;
 
 use crate::error::AppError;
+use crate::middleware::api_key::ApiKeyProject;
 use crate::middleware::auth::AuthUser;
 use crate::models::{project, session};
 use crate::storage::StorageBackend;
@@ -240,11 +242,51 @@ async fn get_frame(
     ))
 }
 
+/// POST /api/v1/sessions/:session_id/frames — upload a screen frame, returns frame_ref
+/// SDK sends raw JPEG/PNG bytes with Content-Type header.
+/// Returns { "frame_ref": "abc123.jpeg" } — the SDK replaces inline base64 data with this ref.
+async fn upload_frame(
+    State(state): State<AppState>,
+    api_key_project: ApiKeyProject,
+    Path(session_id): Path<Uuid>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let project = api_key_project.project;
+
+    // Verify session belongs to project
+    let _sess = sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM sessions WHERE id = $1 AND project_id = $2"
+    )
+    .bind(session_id)
+    .bind(project.id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Session not found".to_string()))?;
+
+    // Determine format from Content-Type
+    let content_type = headers.get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("image/jpeg");
+    let ext = if content_type.contains("png") { "png" } else { "jpeg" };
+
+    // Generate unique filename
+    let frame_id = uuid::Uuid::new_v4();
+    let filename = format!("{}.{}", frame_id, ext);
+    let frame_path = format!("{}/{}/frames/{}", project.id, session_id, filename);
+
+    // Store the raw frame bytes
+    state.storage.store_segment(&frame_path, &body).await?;
+
+    Ok(Json(serde_json::json!({ "frame_ref": filename })))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/sessions", get(list_sessions))
         .route("/api/v1/sessions/{session_id}", get(get_session).delete(delete_session))
         .route("/api/v1/sessions/{session_id}/segments", get(get_session_events))
         .route("/api/v1/sessions/{session_id}/events", get(get_session_events))
+        .route("/api/v1/sessions/{session_id}/frames", post(upload_frame))
         .route("/api/v1/sessions/{session_id}/frames/{filename}", get(get_frame))
 }

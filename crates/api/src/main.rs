@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use axum::extract::DefaultBodyLimit;
 use axum::http::Method;
 use sqlx::postgres::PgPoolOptions;
 use tower_http::compression::CompressionLayer;
@@ -76,7 +77,7 @@ async fn main() {
     let config = Config::from_env();
 
     let pool = PgPoolOptions::new()
-        .max_connections(3) // 1GB server — keep pool small
+        .max_connections(10) // mobile SDKs flush frequently — need headroom
         .connect_with(
             config.database_url.parse::<sqlx::postgres::PgConnectOptions>()
                 .expect("Invalid DATABASE_URL")
@@ -151,6 +152,7 @@ async fn main() {
 
     let app = routes::create_router()
         .with_state(state)
+        .layer(DefaultBodyLimit::max(50 * 1024 * 1024)) // 50MB — mobile batches with base64 frames
         .layer(CompressionLayer::new()) // gzip/deflate/br response compression
         .layer(TraceLayer::new_for_http())
         .layer(cors);
