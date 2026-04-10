@@ -24,11 +24,11 @@ export interface GalachaConfig {
   captureScreen?: boolean;
   /** Capture mode: 'pixel' for screenshots, 'semantic' for view tree serialization (default: 'semantic') */
   captureMode?: string;
-  /** Screen capture FPS 1-4 (default: 2) */
+  /** Screen capture FPS 1-4 (default: 1) */
   screenCaptureFps?: number;
-  /** JPEG quality 0.1-1.0 (default: 0.65) */
+  /** JPEG quality 0.1-1.0 (default: 0.4) */
   screenCaptureQuality?: number;
-  /** Capture scale 0.25-1.0, lower = smaller frames (default: 0.5) */
+  /** Capture scale 0.25-1.0, lower = smaller frames (default: 0.35) */
   screenCaptureScale?: number;
   /** Event flush interval in ms (default: 5000) */
   flushIntervalMs?: number;
@@ -60,6 +60,7 @@ export enum MobileEventType {
 
   // Device
   DeviceInfo = 'device_info',
+  DeviceMetrics = 'device_metrics',
   MemoryWarning = 'memory_warning',
 
   // Screen capture
@@ -144,6 +145,19 @@ export interface DeviceInfoEvent extends BaseEvent {
   timezone: string;
 }
 
+export interface DeviceMetricsEvent extends BaseEvent {
+  type: MobileEventType.DeviceMetrics;
+  memoryUsedMb: number;
+  memoryTotalMb?: number;
+  cpuUsage?: number; // 0-100
+  batteryLevel?: number; // 0-1
+  batteryCharging?: boolean;
+  networkType?: string; // wifi, cellular, none
+  networkEffectiveType?: string; // 4g, 3g, 2g
+  fps?: number;
+  thermalState?: string; // nominal, fair, serious, critical (iOS)
+}
+
 export interface MemoryWarningEvent extends BaseEvent {
   type: MobileEventType.MemoryWarning;
 }
@@ -220,6 +234,7 @@ export type GalachaEvent =
   | TouchEvent
   | GestureEvent
   | DeviceInfoEvent
+  | DeviceMetricsEvent
   | MemoryWarningEvent
   | NetworkRequestEvent
   | JsErrorEvent

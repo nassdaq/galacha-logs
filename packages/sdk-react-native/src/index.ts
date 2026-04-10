@@ -23,6 +23,7 @@ import { startErrorRecorder } from './recorder/errors';
 import { startNetworkRecorder } from './recorder/network';
 import { startTouchRecorder } from './recorder/touch';
 import { startScreenRecorder, setPrivacyMode } from './recorder/screen';
+import { startMetricsRecorder } from './recorder/metrics';
 import { startViewTreeRecorder } from './recorder/viewtree';
 import { setGlobalBuffer } from './components/TouchCapture';
 import { createNavigationRecorder, trackScreen } from './recorder/navigation';
@@ -57,9 +58,9 @@ const DEFAULT_CONFIG: Omit<ResolvedConfig, 'projectKey'> = {
   maskTextInputs: true,
   captureScreen: true,
   captureMode: 'pixel',
-  screenCaptureFps: 3,
-  screenCaptureQuality: 0.85,
-  screenCaptureScale: 1.0,
+  screenCaptureFps: 1,
+  screenCaptureQuality: 0.4,
+  screenCaptureScale: 0.35,
   flushIntervalMs: 5000,
   flushMaxEvents: 50,
   sessionTimeoutMs: THIRTY_MINUTES_MS,
@@ -219,13 +220,16 @@ async function init(userConfig: GalachaConfig): Promise<void> {
 
     // Both pixel and semantic modes go through native module
     recorderTeardowns.push(startScreenRecorder(buffer, {
-      fps: config.screenCaptureFps ?? 3,
-      quality: config.screenCaptureQuality ?? 0.85,
-      scale: config.screenCaptureScale ?? 1.0,
+      fps: config.screenCaptureFps ?? 1,
+      quality: config.screenCaptureQuality ?? 0.4,
+      scale: config.screenCaptureScale ?? 0.35,
       maskTextInputs: config.maskTextInputs ?? true,
       mode: captureMode,
     }));
   }
+
+  // Always capture device metrics (CPU, memory, battery, network, FPS)
+  recorderTeardowns.push(startMetricsRecorder(buffer));
 
   teardownFns = recorderTeardowns;
 
