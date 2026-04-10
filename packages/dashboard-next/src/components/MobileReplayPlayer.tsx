@@ -204,15 +204,35 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     }
   }, [getFrameAt, loadFrame]);
 
-  // Touch overlays — show ripples for 1200ms after press for better visibility
+  // Touch overlays — compute which touches are "live" at the current playback time.
+  // Ripple animation runs on wall-clock RAF (see below) for smoothness independent of frame rate.
   useEffect(() => {
+    // When paused at end or not playing, clear ripples immediately
+    if (!playing || currentTime >= duration) {
+      setActiveTouches([]);
+      return;
+    }
     const abs = startTime + currentTime;
-    const dur = 1200;
+    const dur = 1000;
     setActiveTouches(
       touches.filter(t => t.action === "press" && abs >= t.timestamp && abs - t.timestamp < dur)
         .map(t => ({ id: t.timestamp, x: t.x, y: t.y, startTime: t.timestamp, normalized: t.normalized }))
     );
-  }, [currentTime, touches, startTime]);
+  }, [currentTime, touches, startTime, playing, duration]);
+
+  // Wall-clock animation tick — forces re-render of ripples at 60fps for smoothness.
+  // Decoupled from playback time so ripples animate smoothly even at 1fps capture rate.
+  const [rippleTick, setRippleTick] = useState(0);
+  useEffect(() => {
+    if (!playing || activeTouches.length === 0) return;
+    let raf = 0;
+    const loop = () => {
+      setRippleTick(t => t + 1);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, activeTouches.length]);
 
   // Playback loop
   useEffect(() => {
@@ -293,8 +313,12 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
   const handleToggle = () => {
     if (playing) {
       setPlaying(false);
+      setActiveTouches([]); // clear ripples immediately on pause
     } else {
-      if (currentTime >= duration) setCurrentTime(0);
+      if (currentTime >= duration) {
+        setCurrentTime(0);
+        lastDrawnFrameRef.current = -1; // restart from beginning
+      }
       setPlaying(true);
     }
   };
@@ -402,19 +426,28 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     };
   }, [deviceMeta, screenW, screenH]);
 
-  // ── Touch ripple renderer — more visible, longer-lasting ──
+  // ── Touch ripple renderer — wall-clock animation for smoothness ──
+  // The `rippleTick` dep forces re-renders at 60fps while touches are active.
   const renderTouchRipples = () => {
+    // Only render during active playback — on pause/end, activeTouches is empty anyway
+    if (activeTouches.length === 0) return null;
+    void rippleTick; // keep dep for re-renders
+
     return activeTouches.map((touch) => {
       const canvas = canvasRef.current;
       if (!canvas) return null;
-      const age = (startTime + currentTime - touch.startTime) / 800; // 800ms fade
-      if (age > 1) return null;
+
+      // Map playback time since touch (0 to 1000ms) → animation age (0 to 1).
+      // This ties ripple progress to playback time, so seeking/speed changes work.
+      const age = (startTime + currentTime - touch.startTime) / 1000;
+      if (age < 0 || age > 1) return null;
 
       const { px, py } = touchToDisplay(touch, canvas);
-      // Clamp to canvas bounds
       if (px < 0 || py < 0 || px > canvas.clientWidth || py > canvas.clientHeight) return null;
 
-      const rippleScale = 1 + age * 2.5;
+      // Eased expansion for nicer feel
+      const eased = 1 - Math.pow(1 - age, 2);
+      const rippleScale = 1 + eased * 2.8;
       const opacity = Math.max(0, 1 - age);
 
       return (
@@ -422,17 +455,25 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
           {/* Outer expanding ring */}
           <div style={{
             width: 48, height: 48, borderRadius: "50%",
-            border: `2.5px solid rgba(59,130,246,${opacity * 0.9})`,
+            border: `3px solid rgba(59,130,246,${opacity * 0.95})`,
             transform: `scale(${rippleScale})`,
             position: "absolute", top: -24, left: -24,
-            boxShadow: `0 0 20px rgba(59,130,246,${opacity * 0.6})`,
+            boxShadow: `0 0 24px rgba(59,130,246,${opacity * 0.7})`,
+            transition: "none",
+          }} />
+          {/* Middle fading ring */}
+          <div style={{
+            width: 32, height: 32, borderRadius: "50%",
+            border: `2px solid rgba(147,197,253,${opacity * 0.8})`,
+            transform: `scale(${1 + eased * 1.5})`,
+            position: "absolute", top: -16, left: -16,
           }} />
           {/* Inner solid dot */}
           <div style={{
-            width: 18, height: 18, borderRadius: "50%",
+            width: 20, height: 20, borderRadius: "50%",
             backgroundColor: `rgba(59,130,246,${opacity})`,
-            position: "absolute", top: -9, left: -9,
-            boxShadow: `0 0 12px rgba(59,130,246,${opacity * 0.8})`,
+            position: "absolute", top: -10, left: -10,
+            boxShadow: `0 0 16px rgba(59,130,246,${opacity * 0.9})`,
           }} />
         </div>
       );
