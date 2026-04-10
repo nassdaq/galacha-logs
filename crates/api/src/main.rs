@@ -15,6 +15,7 @@ mod middleware;
 mod models;
 mod routes;
 mod storage;
+pub mod video;
 
 use config::Config;
 use geoip::GeoIpLookup;
