@@ -182,11 +182,11 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              {/* Remaining/Used/Total row */}
-              <div className="grid grid-cols-3 gap-6 w-full max-w-sm mb-5">
+              {/* Remaining / Total */}
+              <div className="grid grid-cols-2 gap-6 w-full max-w-sm mb-5">
                 <div className="text-center">
                   <p
-                    className="text-[20px] font-semibold"
+                    className="text-[22px] font-semibold"
                     style={{ fontFamily: "Montserrat", color: "var(--t-glow)" }}
                   >
                     {credits.remaining.toLocaleString()}
@@ -195,16 +195,7 @@ export default function SettingsPage() {
                 </div>
                 <div className="text-center">
                   <p
-                    className="text-[20px] font-semibold"
-                    style={{ fontFamily: "Montserrat", color: "var(--t-text-secondary)" }}
-                  >
-                    {credits.used.toLocaleString()}
-                  </p>
-                  <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>Used</p>
-                </div>
-                <div className="text-center">
-                  <p
-                    className="text-[20px] font-semibold"
+                    className="text-[22px] font-semibold"
                     style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}
                   >
                     {creditTotal.toLocaleString()}
