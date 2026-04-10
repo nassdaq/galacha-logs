@@ -4,7 +4,7 @@
  */
 
 import * as React from 'react';
-import { View, ViewStyle, StyleSheet, GestureResponderEvent, Dimensions, StatusBar, Platform } from 'react-native';
+import { View, ViewStyle, StyleSheet, GestureResponderEvent, Dimensions } from 'react-native';
 import { MobileEventType } from '../types';
 import { now } from '../utils';
 
@@ -14,12 +14,13 @@ export function setGlobalBuffer(buf: { push: (event: unknown) => void } | null) 
   globalBuffer = buf;
 }
 
-// Convert dp touch coords to pixel coords matching the captured frame
-function toPixel(dpX: number, dpY: number): { x: number; y: number } {
-  const density = Dimensions.get('screen').scale;
+// Normalize touch coordinates to [0-1] relative to screen dimensions.
+// Device-independent — works at any scale without conversion on the player side.
+function toNormalized(pageX: number, pageY: number): { x: number; y: number } {
+  const { width, height } = Dimensions.get('window');
   return {
-    x: Math.round(dpX * density),
-    y: Math.round(dpY * density),
+    x: Math.max(0, Math.min(1, pageX / width)),
+    y: Math.max(0, Math.min(1, pageY / height)),
   };
 }
 
@@ -32,24 +33,26 @@ export function GalachaTouchCaptureView({ children, style }: Props): React.React
   const handleTouchStart = React.useCallback((e: GestureResponderEvent) => {
     if (!globalBuffer) return;
     const { pageX, pageY } = e.nativeEvent;
-    const { x, y } = toPixel(pageX, pageY);
+    const { x, y } = toNormalized(pageX, pageY);
     globalBuffer.push({
       type: MobileEventType.Touch,
       timestamp: now(),
       action: 'press',
       x, y,
+      normalized: true,
     });
   }, []);
 
   const handleTouchEnd = React.useCallback((e: GestureResponderEvent) => {
     if (!globalBuffer) return;
     const { pageX, pageY } = e.nativeEvent;
-    const { x, y } = toPixel(pageX, pageY);
+    const { x, y } = toNormalized(pageX, pageY);
     globalBuffer.push({
       type: MobileEventType.Touch,
       timestamp: now(),
       action: 'release',
       x, y,
+      normalized: true,
     });
   }, []);
 

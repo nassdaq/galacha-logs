@@ -12,10 +12,20 @@ import {
   ViewStyle,
   StyleSheet,
   PanResponderGestureState,
+  Dimensions,
 } from 'react-native';
 import { MobileEventType, TouchEvent, GestureEvent, TeardownFn } from '../types';
 import { EventBuffer } from '../buffer';
 import { now, throttle, debugLog } from '../utils';
+
+// Normalize pageX/pageY (dp) to [0-1] relative to screen dimensions.
+function normalizeTouch(pageX: number, pageY: number): { x: number; y: number } {
+  const { width, height } = Dimensions.get('window');
+  return {
+    x: Math.max(0, Math.min(1, pageX / width)),
+    y: Math.max(0, Math.min(1, pageY / height)),
+  };
+}
 
 // Touch throttle interval (ms)
 const TOUCH_THROTTLE_MS = 50;
@@ -31,18 +41,20 @@ const LONG_PRESS_THRESHOLD = 500;
 function recordTouch(
   buffer: EventBuffer,
   action: TouchEvent['action'],
-  x: number,
-  y: number,
+  pageX: number,
+  pageY: number,
   target?: string
 ): void {
-  const event: TouchEvent = {
+  const { x, y } = normalizeTouch(pageX, pageY);
+  const event = {
     type: MobileEventType.Touch,
     timestamp: now(),
     action,
-    x: Math.round(x),
-    y: Math.round(y),
+    x,
+    y,
+    normalized: true,
     target,
-  };
+  } as unknown as TouchEvent;
 
   buffer.push(event);
 }

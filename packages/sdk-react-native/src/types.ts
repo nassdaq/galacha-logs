@@ -117,8 +117,11 @@ export interface NavigationStateChangeEvent extends BaseEvent {
 export interface TouchEvent extends BaseEvent {
   type: MobileEventType.Touch;
   action: 'press' | 'release' | 'move' | 'long_press';
+  /** Normalized [0-1] coordinate if `normalized: true`, otherwise raw pixels (legacy) */
   x: number;
   y: number;
+  /** True if x/y are normalized [0-1] relative to screen dimensions */
+  normalized?: boolean;
   target?: string;
 }
 
