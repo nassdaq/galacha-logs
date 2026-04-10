@@ -275,6 +275,18 @@ class ApiClient {
     return this.request(`/admin/users?search=${encodeURIComponent(search)}`);
   }
 
+  async adminGrantCreditsAll(amount: number, note?: string): Promise<{
+    users_affected: number;
+    amount_per_user: number;
+    total_granted: number;
+    note?: string;
+  }> {
+    return this.request("/admin/grant-credits-all", {
+      method: "POST",
+      body: JSON.stringify({ amount, note }),
+    });
+  }
+
   async adminGrantCredits(userId: string, amount: number, note?: string): Promise<{
     user_id: string;
     granted_credits: number;
