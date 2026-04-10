@@ -165,17 +165,36 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
 
   // ── Frame loading & drawing ──
 
+  // Dedupe in-flight loads — prevents ERR_INSUFFICIENT_RESOURCES when the player
+  // re-runs prefetch effects at 60fps and tries to fetch the same frames repeatedly.
+  const inflightRef = useRef<Map<string, Promise<HTMLImageElement | null>>>(new Map());
+
   const loadFrame = useCallback(async (frame: FrameEvent): Promise<HTMLImageElement | null> => {
     const key = frame.frame_ref || `f-${frame.timestamp}`;
-    if (imgCache.has(key)) return imgCache.get(key)!;
-    return new Promise((resolve) => {
+    // Already cached? Return immediately.
+    const cached = imgCache.get(key);
+    if (cached) return cached;
+    // Already in-flight? Return the existing promise.
+    const existing = inflightRef.current.get(key);
+    if (existing) return existing;
+
+    const promise = new Promise<HTMLImageElement | null>((resolve) => {
       const img = new Image();
-      img.onload = () => { imgCache.set(key, img); resolve(img); };
-      img.onerror = () => resolve(null);
-      if (frame.data) img.src = `data:image/${frame.format === "png" ? "png" : "jpeg"};base64,${frame.data}`;
-      else if (frame.frame_ref) api.getFrame(sessionId, frame.frame_ref).then(b => { img.src = URL.createObjectURL(b); }).catch(() => resolve(null));
-      else resolve(null);
+      img.onload = () => { imgCache.set(key, img); inflightRef.current.delete(key); resolve(img); };
+      img.onerror = () => { inflightRef.current.delete(key); resolve(null); };
+      if (frame.data) {
+        img.src = `data:image/${frame.format === "png" ? "png" : "jpeg"};base64,${frame.data}`;
+      } else if (frame.frame_ref) {
+        api.getFrame(sessionId, frame.frame_ref)
+          .then(b => { img.src = URL.createObjectURL(b); })
+          .catch(() => { inflightRef.current.delete(key); resolve(null); });
+      } else {
+        inflightRef.current.delete(key);
+        resolve(null);
+      }
     });
+    inflightRef.current.set(key, promise);
+    return promise;
   }, [sessionId, imgCache]);
 
 
@@ -266,11 +285,23 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     }
   }, [currentTime, frames, startTime, drawFrame]);
 
-  // Prefetch upcoming frames (next 5s worth)
+  // Prefetch all frames once when the list is ready — load with limited concurrency
+  // to avoid exhausting the browser's connection pool.
   useEffect(() => {
-    const a = startTime + currentTime;
-    frames.filter(f => f.timestamp >= a && f.timestamp <= a + 5000).forEach(loadFrame);
-  }, [currentTime, frames, startTime, loadFrame]);
+    if (frames.length === 0) return;
+    let cancelled = false;
+    const CONCURRENCY = 4;
+    let idx = 0;
+    const worker = async () => {
+      while (!cancelled && idx < frames.length) {
+        const i = idx++;
+        await loadFrame(frames[i]);
+      }
+    };
+    const workers = Array.from({ length: CONCURRENCY }, () => worker());
+    Promise.all(workers).catch(() => {});
+    return () => { cancelled = true; };
+  }, [frames, loadFrame]);
 
   const currentScreen = useMemo(() => {
     const abs = startTime + currentTime;
