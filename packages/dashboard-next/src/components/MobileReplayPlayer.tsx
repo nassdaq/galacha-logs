@@ -83,6 +83,8 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
   const rafRef = useRef<number>(0);
   const lastTickRef = useRef<number>(0);
   const [canvasDims, setCanvasDims] = useState<{ w: number; h: number } | null>(null);
+  const [displayedFrameIdx, setDisplayedFrameIdx] = useState(-1);
+  const [preloadProgress, setPreloadProgress] = useState(0);
   const timelineRef = useRef<HTMLDivElement>(null);
   const liveFeedRef = useRef<HTMLDivElement>(null);
 
@@ -176,22 +178,16 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     });
   }, [sessionId, imgCache]);
 
-  const getFrameAt = useCallback((time: number): FrameEvent | null => {
-    const abs = startTime + time;
-    let best: FrameEvent | null = null;
-    for (const f of frames) { if (f.timestamp <= abs) best = f; else break; }
-    return best;
-  }, [frames, startTime]);
 
-  const drawFrame = useCallback(async (time: number) => {
+  /** Synchronously draw a frame from cache. Returns true on success. */
+  const drawFrameSync = useCallback((frame: FrameEvent): boolean => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return false;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const frame = getFrameAt(time);
-    if (!frame) return;
-    const img = await loadFrame(frame);
-    if (!img) return;
+    if (!ctx) return false;
+    const key = frame.frame_ref || `f-${frame.timestamp}`;
+    const img = imgCache.get(key);
+    if (!img) return false;
     if (frame.type === "screen_snapshot") {
       if (canvas.width !== frame.width || canvas.height !== frame.height) {
         canvas.width = frame.width;
@@ -202,23 +198,27 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     } else {
       ctx.drawImage(img, frame.x, frame.y, frame.width, frame.height);
     }
-  }, [getFrameAt, loadFrame]);
+    return true;
+  }, [imgCache]);
 
-  // Touch overlays — compute which touches are "live" at the current playback time.
-  // Ripple animation runs on wall-clock RAF (see below) for smoothness independent of frame rate.
+  // Touch overlays — only show touches that are "live" relative to the CURRENTLY DISPLAYED frame,
+  // not the playback time. This prevents ripples appearing on old frames when playback lags.
   useEffect(() => {
-    // When paused at end or not playing, clear ripples immediately
-    if (!playing || currentTime >= duration) {
+    // Clear on pause, end, or no displayed frame
+    if (!playing || currentTime >= duration || displayedFrameIdx < 0) {
       setActiveTouches([]);
       return;
     }
-    const abs = startTime + currentTime;
-    const dur = 1000;
+    // Use the displayed frame's timestamp as reference — touches are only valid
+    // within a small window around it (500ms before to 500ms after)
+    const frameTs = frames[displayedFrameIdx]?.timestamp ?? (startTime + currentTime);
+    const windowBefore = 100;
+    const windowAfter = 900;
     setActiveTouches(
-      touches.filter(t => t.action === "press" && abs >= t.timestamp && abs - t.timestamp < dur)
+      touches.filter(t => t.action === "press" && t.timestamp >= frameTs - windowBefore && t.timestamp <= frameTs + windowAfter)
         .map(t => ({ id: t.timestamp, x: t.x, y: t.y, startTime: t.timestamp, normalized: t.normalized }))
     );
-  }, [currentTime, touches, startTime, playing, duration]);
+  }, [displayedFrameIdx, frames, touches, startTime, playing, duration, currentTime]);
 
   // Wall-clock animation tick — forces re-render of ripples at 60fps for smoothness.
   // Decoupled from playback time so ripples animate smoothly even at 1fps capture rate.
@@ -248,9 +248,37 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     return () => cancelAnimationFrame(rafRef.current);
   }, [playing, speedIdx, duration]);
 
-  // Track last-drawn frame index to avoid redrawing the same frame on every RAF tick.
-  // This is the key to smooth playback: canvas drawImage only runs when the frame changes.
+  // ── Background preload ALL frames in parallel ──
+  // This makes playback smooth because drawFrameSync can hit the cache instantly.
+  useEffect(() => {
+    if (frames.length === 0) return;
+    let cancelled = false;
+    let loaded = 0;
+    const concurrency = 8;
+
+    const loadChunk = async (chunk: FrameEvent[]) => {
+      await Promise.all(chunk.map(async (f) => {
+        await loadFrame(f);
+        loaded++;
+        if (!cancelled) setPreloadProgress(Math.round((loaded / frames.length) * 100));
+      }));
+    };
+
+    (async () => {
+      for (let i = 0; i < frames.length; i += concurrency) {
+        if (cancelled) return;
+        await loadChunk(frames.slice(i, i + concurrency));
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [frames, loadFrame]);
+
+  // Track last-drawn frame index. Update ONLY after successful draw —
+  // if the image isn't cached yet, we load it async and retry.
   const lastDrawnFrameRef = useRef<number>(-1);
+  const pendingDrawRef = useRef<number>(-1); // frameIdx currently being loaded
+
   useEffect(() => {
     const abs = startTime + currentTime;
     let frameIdx = -1;
@@ -258,17 +286,30 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
       if (frames[i].timestamp <= abs) frameIdx = i;
       else break;
     }
-    if (frameIdx !== lastDrawnFrameRef.current && frameIdx >= 0) {
-      lastDrawnFrameRef.current = frameIdx;
-      drawFrame(currentTime);
-    }
-  }, [currentTime, frames, startTime, drawFrame]);
+    if (frameIdx < 0 || frameIdx === lastDrawnFrameRef.current) return;
 
-  // Prefetch upcoming frames (next 5s worth)
-  useEffect(() => {
-    const a = startTime + currentTime;
-    frames.filter(f => f.timestamp >= a && f.timestamp <= a + 5000).forEach(loadFrame);
-  }, [currentTime, frames, startTime, loadFrame]);
+    const target = frames[frameIdx];
+    // Try synchronous draw from cache (fast path)
+    if (drawFrameSync(target)) {
+      lastDrawnFrameRef.current = frameIdx;
+      setDisplayedFrameIdx(frameIdx);
+      return;
+    }
+
+    // Not cached — load async. Guard against stale completions.
+    if (pendingDrawRef.current === frameIdx) return; // already loading
+    pendingDrawRef.current = frameIdx;
+    loadFrame(target).then(() => {
+      // Only commit if this is still the latest request AND we haven't drawn a newer frame
+      if (pendingDrawRef.current === frameIdx && frameIdx > lastDrawnFrameRef.current) {
+        if (drawFrameSync(target)) {
+          lastDrawnFrameRef.current = frameIdx;
+          setDisplayedFrameIdx(frameIdx);
+        }
+      }
+      if (pendingDrawRef.current === frameIdx) pendingDrawRef.current = -1;
+    });
+  }, [currentTime, frames, startTime, drawFrameSync, loadFrame]);
 
   const currentScreen = useMemo(() => {
     const abs = startTime + currentTime;
@@ -433,14 +474,18 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     if (activeTouches.length === 0) return null;
     void rippleTick; // keep dep for re-renders
 
+    const frameTs = displayedFrameIdx >= 0 ? frames[displayedFrameIdx]?.timestamp : (startTime + currentTime);
+
     return activeTouches.map((touch) => {
       const canvas = canvasRef.current;
-      if (!canvas) return null;
+      if (!canvas || frameTs == null) return null;
 
-      // Map playback time since touch (0 to 1000ms) → animation age (0 to 1).
-      // This ties ripple progress to playback time, so seeking/speed changes work.
-      const age = (startTime + currentTime - touch.startTime) / 1000;
-      if (age < 0 || age > 1) return null;
+      // Age based on DISPLAYED frame time, not playback time.
+      // Touches from before the frame: age negative → skip
+      // Touches at frame time: age 0 → full intensity
+      // Touches 1s after: age 1 → faded
+      const age = Math.max(0, (frameTs - touch.startTime + 0) / 1000);
+      if (age > 1) return null;
 
       const { px, py } = touchToDisplay(touch, canvas);
       if (px < 0 || py < 0 || px > canvas.clientWidth || py > canvas.clientHeight) return null;
