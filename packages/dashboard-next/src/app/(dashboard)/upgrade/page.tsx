@@ -136,7 +136,9 @@ export default function UpgradePage() {
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight" style={{ ...mono, color: "var(--t-text)" }}>Buy Sessions</h1>
           <p className="text-[12px]" style={{ color: "var(--t-text-muted)" }}>
-            {credits ? `${credits.used.toLocaleString()} / ${credits.credits.toLocaleString()} used this month` : "Loading…"}
+            {credits
+              ? `${credits.remaining.toLocaleString()} / ${(credits.total ?? credits.credits).toLocaleString()} sessions remaining`
+              : "Loading…"}
           </p>
         </div>
       </div>
