@@ -258,6 +258,21 @@ class ApiClient {
     return res.blob();
   }
 
+  /**
+   * Fetch the generated mp4 replay video for a mobile session.
+   * First request triggers ffmpeg generation (may take a few seconds).
+   * Subsequent requests hit the storage cache.
+   * Returns the URL to use in a <video> element (via object URL).
+   */
+  async getReplayVideo(sessionId: string): Promise<Blob> {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/sessions/${sessionId}/replay.mp4`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new Error(`Video fetch failed: ${res.status}`);
+    return res.blob();
+  }
+
   // Errors
   async getTopErrors(projectId?: string, days = 7): Promise<{
     errors: Array<{ message: string; count: number; last_seen: string; source: string | null; project_name: string | null; project_id: string | null }>;

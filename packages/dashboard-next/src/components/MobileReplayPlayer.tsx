@@ -85,6 +85,10 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
   const [canvasDims, setCanvasDims] = useState<{ w: number; h: number } | null>(null);
   const [displayedFrameIdx, setDisplayedFrameIdx] = useState(-1);
   const [preloadProgress, setPreloadProgress] = useState(0);
+  // Video mode: fetched mp4 URL. When set, we render a <video> instead of canvas.
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [videoLoading, setVideoLoading] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
   const liveFeedRef = useRef<HTMLDivElement>(null);
 
@@ -119,6 +123,31 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load events"))
       .finally(() => setEventsLoading(false));
+  }, [sessionId, sessionDetail]);
+
+  // ── Load mp4 video replay (best-effort, parallel with events) ──
+  // First request triggers server-side ffmpeg generation; subsequent hits are cached.
+  useEffect(() => {
+    if (!sessionDetail) return;
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    setVideoLoading(true);
+    api.getReplayVideo(sessionId)
+      .then((blob) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setVideoUrl(objectUrl);
+      })
+      .catch(() => {
+        // Video unavailable — canvas fallback will render
+      })
+      .finally(() => {
+        if (!cancelled) setVideoLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
   }, [sessionId, sessionDetail]);
 
   // ── Derived session data ──
@@ -201,24 +230,32 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     return true;
   }, [imgCache]);
 
-  // Touch overlays — only show touches that are "live" relative to the CURRENTLY DISPLAYED frame,
-  // not the playback time. This prevents ripples appearing on old frames when playback lags.
+  // Touch overlays — only show touches that happened AT or BEFORE the displayed frame,
+  // within a 700ms fade window. This prevents future touches from appearing on past frames.
+  const RIPPLE_DURATION_MS = 700;
   useEffect(() => {
     // Clear on pause, end, or no displayed frame
     if (!playing || currentTime >= duration || displayedFrameIdx < 0) {
       setActiveTouches([]);
       return;
     }
-    // Use the displayed frame's timestamp as reference — touches are only valid
-    // within a small window around it (500ms before to 500ms after)
-    const frameTs = frames[displayedFrameIdx]?.timestamp ?? (startTime + currentTime);
-    const windowBefore = 100;
-    const windowAfter = 900;
-    setActiveTouches(
-      touches.filter(t => t.action === "press" && t.timestamp >= frameTs - windowBefore && t.timestamp <= frameTs + windowAfter)
-        .map(t => ({ id: t.timestamp, x: t.x, y: t.y, startTime: t.timestamp, normalized: t.normalized }))
+    const frameTs = frames[displayedFrameIdx]?.timestamp;
+    if (frameTs == null) {
+      setActiveTouches([]);
+      return;
+    }
+    // Touch is live if: touch happened already (t <= frameTs) AND is within fade window
+    const matched = touches.filter(
+      t => t.action === "press" &&
+        t.timestamp <= frameTs &&
+        frameTs - t.timestamp <= RIPPLE_DURATION_MS
     );
-  }, [displayedFrameIdx, frames, touches, startTime, playing, duration, currentTime]);
+    // Cap to 3 most recent to prevent visual clutter even with rapid taps
+    const recent = matched.slice(-3);
+    setActiveTouches(
+      recent.map(t => ({ id: t.timestamp, x: t.x, y: t.y, startTime: t.timestamp, normalized: t.normalized }))
+    );
+  }, [displayedFrameIdx, frames, touches, playing, duration, currentTime]);
 
   // Wall-clock animation tick — forces re-render of ripples at 60fps for smoothness.
   // Decoupled from playback time so ripples animate smoothly even at 1fps capture rate.
@@ -234,9 +271,35 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     return () => cancelAnimationFrame(raf);
   }, [playing, activeTouches.length]);
 
-  // Playback loop
+  // ── Playback loop ──
+  // Canvas mode: advance currentTime via RAF.
+  // Video mode: read currentTime from the video element at 30fps for UI sync.
   useEffect(() => {
     if (!playing) return;
+
+    if (videoUrl && videoRef.current) {
+      // Video mode — read time from the video element
+      const video = videoRef.current;
+      video.playbackRate = SPEEDS[speedIdx];
+      video.play().catch(() => {});
+      const tick = () => {
+        if (!videoRef.current) return;
+        const t = videoRef.current.currentTime * 1000; // seconds → ms
+        setCurrentTime(t);
+        if (videoRef.current.ended) {
+          setPlaying(false);
+          return;
+        }
+        rafRef.current = requestAnimationFrame(tick);
+      };
+      rafRef.current = requestAnimationFrame(tick);
+      return () => {
+        cancelAnimationFrame(rafRef.current);
+        videoRef.current?.pause();
+      };
+    }
+
+    // Canvas mode — synthetic playback advance
     lastTickRef.current = performance.now();
     const tick = (now: number) => {
       const d = now - lastTickRef.current;
@@ -246,7 +309,7 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [playing, speedIdx, duration]);
+  }, [playing, speedIdx, duration, videoUrl]);
 
   // ── Background preload ALL frames in parallel ──
   // This makes playback smooth because drawFrameSync can hit the cache instantly.
@@ -325,13 +388,19 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
   // ── Seek helpers ──
 
   const seekTo = useCallback((time: number) => {
-    setCurrentTime(Math.max(0, Math.min(duration, time)));
+    const clamped = Math.max(0, Math.min(duration, time));
+    setCurrentTime(clamped);
     setPlaying(false);
     lastDrawnFrameRef.current = -1; // force redraw on seek
+    if (videoRef.current) videoRef.current.currentTime = clamped / 1000;
   }, [duration]);
 
   const seekBy = useCallback((deltaMs: number) => {
-    setCurrentTime(prev => Math.max(0, Math.min(duration, prev + deltaMs)));
+    setCurrentTime(prev => {
+      const next = Math.max(0, Math.min(duration, prev + deltaMs));
+      if (videoRef.current) videoRef.current.currentTime = next / 1000;
+      return next;
+    });
     setPlaying(false);
     lastDrawnFrameRef.current = -1; // force redraw on seek
   }, [duration]);
@@ -354,13 +423,16 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
   const handleToggle = () => {
     if (playing) {
       setPlaying(false);
-      setActiveTouches([]); // clear ripples immediately on pause
+      setActiveTouches([]);
+      if (videoRef.current) videoRef.current.pause();
     } else {
       if (currentTime >= duration) {
         setCurrentTime(0);
-        lastDrawnFrameRef.current = -1; // restart from beginning
+        lastDrawnFrameRef.current = -1;
+        if (videoRef.current) videoRef.current.currentTime = 0;
       }
       setPlaying(true);
+      // Video .play() is called in the playback effect when playing flips to true
     }
   };
 
@@ -449,23 +521,24 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
    *  - normalized: touch.x/y are [0-1] ratios (v0.7.9+)
    *  - legacy: touch.x/y are raw native pixels (older SDKs)
    */
-  const touchToDisplay = useCallback((touch: { x: number; y: number; normalized?: boolean }, canvas: HTMLCanvasElement): { px: number; py: number } => {
+  const touchToDisplay = useCallback((touch: { x: number; y: number; normalized?: boolean }, el: HTMLElement): { px: number; py: number } => {
     if (touch.normalized) {
-      // Normalized — multiply directly by display size
-      return { px: touch.x * canvas.clientWidth, py: touch.y * canvas.clientHeight };
+      return { px: touch.x * el.clientWidth, py: touch.y * el.clientHeight };
     }
-    // Legacy raw pixels — try to infer scale from canvas dims vs metadata
-    // canvasDims.w is the frame pixel width (captured at captureScale)
-    // touch.x is in native device pixels
-    // We approximate: native_width ≈ screenW * screenScale (from metadata)
+    // Legacy raw pixels fallback
     const screenScale = (deviceMeta?.screenScale as number) || 3;
     const nativeW = screenW * screenScale;
     const nativeH = screenH * screenScale;
     return {
-      px: (touch.x / nativeW) * canvas.clientWidth,
-      py: (touch.y / nativeH) * canvas.clientHeight,
+      px: (touch.x / nativeW) * el.clientWidth,
+      py: (touch.y / nativeH) * el.clientHeight,
     };
   }, [deviceMeta, screenW, screenH]);
+
+  /** Get the currently displayed media element (video or canvas). */
+  const getDisplayEl = useCallback((): HTMLElement | null => {
+    return (videoRef.current as unknown as HTMLElement) || (canvasRef.current as unknown as HTMLElement);
+  }, []);
 
   // ── Touch ripple renderer — wall-clock animation for smoothness ──
   // The `rippleTick` dep forces re-renders at 60fps while touches are active.
@@ -474,21 +547,19 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     if (activeTouches.length === 0) return null;
     void rippleTick; // keep dep for re-renders
 
-    const frameTs = displayedFrameIdx >= 0 ? frames[displayedFrameIdx]?.timestamp : (startTime + currentTime);
+    const frameTs = displayedFrameIdx >= 0 ? frames[displayedFrameIdx]?.timestamp : null;
+    if (frameTs == null) return null;
 
     return activeTouches.map((touch) => {
-      const canvas = canvasRef.current;
-      if (!canvas || frameTs == null) return null;
+      const el = getDisplayEl();
+      if (!el) return null;
 
-      // Age based on DISPLAYED frame time, not playback time.
-      // Touches from before the frame: age negative → skip
-      // Touches at frame time: age 0 → full intensity
-      // Touches 1s after: age 1 → faded
-      const age = Math.max(0, (frameTs - touch.startTime + 0) / 1000);
-      if (age > 1) return null;
+      // Age 0 (fresh) at touch time, age 1 (gone) at touch time + RIPPLE_DURATION_MS.
+      const age = (frameTs - touch.startTime) / RIPPLE_DURATION_MS;
+      if (age < 0 || age > 1) return null;
 
-      const { px, py } = touchToDisplay(touch, canvas);
-      if (px < 0 || py < 0 || px > canvas.clientWidth || py > canvas.clientHeight) return null;
+      const { px, py } = touchToDisplay(touch, el);
+      if (px < 0 || py < 0 || px > el.clientWidth || py > el.clientHeight) return null;
 
       // Eased expansion for nicer feel
       const eased = 1 - Math.pow(1 - age, 2);
@@ -527,8 +598,8 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
 
   // ── Touch heatmap renderer — aggregated density map ──
   const renderHeatmap = () => {
-    const canvas = canvasRef.current;
-    if (!canvas || touchPresses.length === 0) return null;
+    const el = getDisplayEl();
+    if (!el || touchPresses.length === 0) return null;
 
     return (
       <>
@@ -536,12 +607,12 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
         <div className="absolute inset-0 pointer-events-none" style={{ background: "rgba(0,0,0,0.25)", zIndex: 4 }} />
         {/* Heatmap points */}
         {touchPresses.map((t, i) => {
-          const { px, py } = touchToDisplay(t, canvas);
-          if (px < 0 || py < 0 || px > canvas.clientWidth || py > canvas.clientHeight) return null;
+          const { px, py } = touchToDisplay(t, el);
+          if (px < 0 || py < 0 || px > el.clientWidth || py > el.clientHeight) return null;
 
           // Count nearby touches for intensity
           const nearby = touchPresses.filter((o) => {
-            const other = touchToDisplay(o, canvas);
+            const other = touchToDisplay(o, el);
             return Math.abs(other.px - px) < 40 && Math.abs(other.py - py) < 40;
           }).length;
           const intensity = Math.min(nearby / 3, 1);
@@ -750,10 +821,32 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
                     <p className="text-xs text-dim/60">This may take a moment for longer sessions</p>
                   )}
                 </div>
-              ) : frames.length > 0 ? (
+              ) : frames.length > 0 || videoUrl ? (
                 <div className="relative overflow-hidden rounded-lg" style={{ aspectRatio: `${screenW} / ${screenH}`, maxHeight: "100%", maxWidth: 380 }}>
-                  <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain", display: "block" }} />
+                  {videoUrl ? (
+                    <video
+                      ref={videoRef}
+                      src={videoUrl}
+                      className="w-full h-full"
+                      style={{ objectFit: "contain", display: "block" }}
+                      playsInline
+                      muted
+                      preload="auto"
+                      onLoadedMetadata={(e) => {
+                        // Update canvasDims so touch overlays position correctly
+                        const v = e.currentTarget;
+                        setCanvasDims({ w: v.videoWidth, h: v.videoHeight });
+                      }}
+                    />
+                  ) : (
+                    <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain", display: "block" }} />
+                  )}
                   {showHeatmap ? renderHeatmap() : renderTouchRipples()}
+                  {videoLoading && !videoUrl && (
+                    <div className="absolute top-2 right-2 bg-black/70 backdrop-blur-sm rounded px-2 py-1 text-[10px] text-white">
+                      Generating video…
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="text-center">
