@@ -67,7 +67,7 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
   const [eventsLoading, setEventsLoading] = useState(true);
   const [downloadProgress, setDownloadProgress] = useState<{ loaded: number; total: number | null } | null>(null);
   const [creditBlocked, setCreditBlocked] = useState(false);
-  const [creditInfo, setCreditInfo] = useState<{ credits: number; remaining: number; used: number } | null>(null);
+  const [creditInfo, setCreditInfo] = useState<{ credits: number; remaining: number; used: number; granted?: number; purchased?: number; total?: number } | null>(null);
 
   // ── Playback state ──
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -568,14 +568,19 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
   }
 
   if (creditBlocked) {
+    const total = creditInfo?.total ?? creditInfo?.credits ?? 0;
+    const used = creditInfo?.used ?? 0;
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="max-w-[340px] w-full mx-4 text-center">
           <p className="text-[11px] tracking-[.15em] uppercase mb-3" style={{ color: "var(--t-text-faint)" }}>
-            {creditInfo?.used ?? 0}/{creditInfo?.credits ?? 0} sessions used
+            {used.toLocaleString()} / {total.toLocaleString()} sessions used
           </p>
-          <p className="text-[15px] mb-6" style={{ color: "var(--t-text)" }}>
-            Free tier limit reached.
+          <p className="text-[15px] mb-2" style={{ color: "var(--t-text)" }}>
+            Session balance exhausted.
+          </p>
+          <p className="text-[12px] mb-6" style={{ color: "var(--t-text-muted)" }}>
+            Top up to continue recording — credits never expire.
           </p>
           <div className="flex gap-2 justify-center">
             <a href="/upgrade" className="px-5 py-2 rounded-lg text-[12px] font-medium no-underline" style={{ background: "var(--t-glow)", color: "#fff" }}>
