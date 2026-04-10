@@ -6,11 +6,16 @@ import { getUser, clearAuth } from "@/lib/auth";
 import type { CreditsResponse } from "@/lib/types";
 import BuySessionsCard from "@/components/BuySessionsCard";
 import {
-  User,
-  Mail,
-  Shield,
-  LogOut,
-} from "lucide-react";
+  UserCircle,
+  EnvelopeSimple,
+  Fingerprint,
+  SignOut,
+} from "@phosphor-icons/react";
+
+// Unified icon styling — one color, one background, consistent across settings.
+const ICON_COLOR = "var(--t-glow)";
+const ICON_BG = "rgba(139,92,246,0.1)";
+const iconBoxCls = "w-9 h-9 rounded-lg flex items-center justify-center shrink-0";
 
 export default function SettingsPage() {
   const [credits, setCredits] = useState<CreditsResponse | null>(null);
@@ -87,9 +92,9 @@ export default function SettingsPage() {
                 ) : (
                   <div
                     className="w-24 h-24 rounded-2xl flex items-center justify-center"
-                    style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))" }}
+                    style={{ backgroundColor: ICON_BG }}
                   >
-                    <User className="w-10 h-10 text-white" />
+                    <UserCircle size={48} color={ICON_COLOR} weight="duotone" />
                   </div>
                 )}
                 <div className="text-center">
@@ -104,11 +109,8 @@ export default function SettingsPage() {
 
               {/* Email */}
               <div className="flex items-center gap-3 mb-3">
-                <div
-                  className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: "var(--t-well-bg)" }}
-                >
-                  <Mail className="w-4 h-4" style={{ color: "var(--t-glow)" }} />
+                <div className={iconBoxCls} style={{ backgroundColor: ICON_BG }}>
+                  <EnvelopeSimple size={18} color={ICON_COLOR} weight="duotone" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-[10px] uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>Email</p>
@@ -120,11 +122,8 @@ export default function SettingsPage() {
 
               {/* User ID */}
               <div className="flex items-center gap-3">
-                <div
-                  className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: "var(--t-well-bg)" }}
-                >
-                  <Shield className="w-4 h-4" style={{ color: "var(--t-glow)" }} />
+                <div className={iconBoxCls} style={{ backgroundColor: ICON_BG }}>
+                  <Fingerprint size={18} color={ICON_COLOR} weight="duotone" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-[10px] uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>User ID</p>
@@ -282,7 +281,7 @@ export default function SettingsPage() {
                   onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = "rgba(229, 62, 62, 0.2)"; }}
                   onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "rgba(229, 62, 62, 0.1)"; }}
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  <SignOut size={14} weight="duotone" />
                   Sign Out
                 </button>
               </div>
