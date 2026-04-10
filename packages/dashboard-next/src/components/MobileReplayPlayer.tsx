@@ -76,7 +76,8 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
   const [speedIdx, setSpeedIdx] = useState(1);
   const [imgCache] = useState<Map<string, HTMLImageElement>>(new Map());
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("activity");
-  const [activeTouches, setActiveTouches] = useState<Array<{ id: number; x: number; y: number; startTime: number }>>([]);
+  const [activeTouches, setActiveTouches] = useState<Array<{ id: number; x: number; y: number; startTime: number; normalized?: boolean }>>([]);
+  const [showHeatmap, setShowHeatmap] = useState(false);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [hoverX, setHoverX] = useState(0);
   const rafRef = useRef<number>(0);
@@ -127,7 +128,7 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
   // ── Parse events into typed arrays ──
   const parsed = useMemo(() => {
     const frames: FrameEvent[] = [];
-    const touches: Array<{ timestamp: number; x: number; y: number; action: string }> = [];
+    const touches: Array<{ timestamp: number; x: number; y: number; action: string; normalized?: boolean }> = [];
     const errs: Array<{ timestamp: number; message: string; source?: string; stack?: string }> = [];
     const navs: Array<{ timestamp: number; screenName: string }> = [];
     const nets: Array<{ timestamp: number; method: string; url: string; status: number; duration: number }> = [];
@@ -203,13 +204,13 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     }
   }, [getFrameAt, loadFrame]);
 
-  // Touch overlays
+  // Touch overlays — show ripples for 1200ms after press for better visibility
   useEffect(() => {
     const abs = startTime + currentTime;
-    const dur = 700;
+    const dur = 1200;
     setActiveTouches(
       touches.filter(t => t.action === "press" && abs >= t.timestamp && abs - t.timestamp < dur)
-        .map(t => ({ id: t.timestamp, x: t.x, y: t.y, startTime: t.timestamp }))
+        .map(t => ({ id: t.timestamp, x: t.x, y: t.y, startTime: t.timestamp, normalized: t.normalized }))
     );
   }, [currentTime, touches, startTime]);
 
@@ -227,8 +228,27 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     return () => cancelAnimationFrame(rafRef.current);
   }, [playing, speedIdx, duration]);
 
-  useEffect(() => { drawFrame(currentTime); }, [currentTime, drawFrame]);
-  useEffect(() => { const a = startTime + currentTime; frames.filter(f => f.timestamp >= a && f.timestamp <= a + 5000).forEach(loadFrame); }, [currentTime, frames, startTime, loadFrame]);
+  // Track last-drawn frame index to avoid redrawing the same frame on every RAF tick.
+  // This is the key to smooth playback: canvas drawImage only runs when the frame changes.
+  const lastDrawnFrameRef = useRef<number>(-1);
+  useEffect(() => {
+    const abs = startTime + currentTime;
+    let frameIdx = -1;
+    for (let i = 0; i < frames.length; i++) {
+      if (frames[i].timestamp <= abs) frameIdx = i;
+      else break;
+    }
+    if (frameIdx !== lastDrawnFrameRef.current && frameIdx >= 0) {
+      lastDrawnFrameRef.current = frameIdx;
+      drawFrame(currentTime);
+    }
+  }, [currentTime, frames, startTime, drawFrame]);
+
+  // Prefetch upcoming frames (next 5s worth)
+  useEffect(() => {
+    const a = startTime + currentTime;
+    frames.filter(f => f.timestamp >= a && f.timestamp <= a + 5000).forEach(loadFrame);
+  }, [currentTime, frames, startTime, loadFrame]);
 
   const currentScreen = useMemo(() => {
     const abs = startTime + currentTime;
@@ -246,11 +266,13 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
   const seekTo = useCallback((time: number) => {
     setCurrentTime(Math.max(0, Math.min(duration, time)));
     setPlaying(false);
+    lastDrawnFrameRef.current = -1; // force redraw on seek
   }, [duration]);
 
   const seekBy = useCallback((deltaMs: number) => {
     setCurrentTime(prev => Math.max(0, Math.min(duration, prev + deltaMs)));
     setPlaying(false);
+    lastDrawnFrameRef.current = -1; // force redraw on seek
   }, [duration]);
 
   const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -356,26 +378,116 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
 
   const touchPresses = touches.filter(t => t.action === "press");
 
-  // ── Touch ripple renderer ──
+  /**
+   * Convert a touch event's coordinates to display pixels on the canvas.
+   * Handles two formats:
+   *  - normalized: touch.x/y are [0-1] ratios (v0.7.9+)
+   *  - legacy: touch.x/y are raw native pixels (older SDKs)
+   */
+  const touchToDisplay = useCallback((touch: { x: number; y: number; normalized?: boolean }, canvas: HTMLCanvasElement): { px: number; py: number } => {
+    if (touch.normalized) {
+      // Normalized — multiply directly by display size
+      return { px: touch.x * canvas.clientWidth, py: touch.y * canvas.clientHeight };
+    }
+    // Legacy raw pixels — try to infer scale from canvas dims vs metadata
+    // canvasDims.w is the frame pixel width (captured at captureScale)
+    // touch.x is in native device pixels
+    // We approximate: native_width ≈ screenW * screenScale (from metadata)
+    const screenScale = (deviceMeta?.screenScale as number) || 3;
+    const nativeW = screenW * screenScale;
+    const nativeH = screenH * screenScale;
+    return {
+      px: (touch.x / nativeW) * canvas.clientWidth,
+      py: (touch.y / nativeH) * canvas.clientHeight,
+    };
+  }, [deviceMeta, screenW, screenH]);
+
+  // ── Touch ripple renderer — more visible, longer-lasting ──
   const renderTouchRipples = () => {
-    if (!canvasDims) return null;
     return activeTouches.map((touch) => {
-      const age = (startTime + currentTime - touch.startTime) / 500;
       const canvas = canvasRef.current;
-      if (!canvas || age > 1) return null;
-      const sx = canvas.clientWidth / canvasDims.w;
-      const sy = canvas.clientHeight / canvasDims.h;
-      const px = touch.x * sx;
-      const py = touch.y * sy;
-      const rippleScale = 1 + age * 1.2;
+      if (!canvas) return null;
+      const age = (startTime + currentTime - touch.startTime) / 800; // 800ms fade
+      if (age > 1) return null;
+
+      const { px, py } = touchToDisplay(touch, canvas);
+      // Clamp to canvas bounds
+      if (px < 0 || py < 0 || px > canvas.clientWidth || py > canvas.clientHeight) return null;
+
+      const rippleScale = 1 + age * 2.5;
       const opacity = Math.max(0, 1 - age);
+
       return (
-        <div key={touch.id} className="pointer-events-none absolute" style={{ left: px, top: py, transform: "translate(-50%, -50%)", zIndex: 3 }}>
-          <div style={{ width: 24, height: 24, borderRadius: "50%", border: `1.5px solid rgba(59,130,246,${opacity * 0.5})`, transform: `scale(${rippleScale})`, position: "absolute", top: -12, left: -12 }} />
-          <div style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: `rgba(59,130,246,${opacity * 0.7})`, position: "absolute", top: -4, left: -4 }} />
+        <div key={touch.id} className="pointer-events-none absolute" style={{ left: px, top: py, transform: "translate(-50%, -50%)", zIndex: 5 }}>
+          {/* Outer expanding ring */}
+          <div style={{
+            width: 48, height: 48, borderRadius: "50%",
+            border: `2.5px solid rgba(59,130,246,${opacity * 0.9})`,
+            transform: `scale(${rippleScale})`,
+            position: "absolute", top: -24, left: -24,
+            boxShadow: `0 0 20px rgba(59,130,246,${opacity * 0.6})`,
+          }} />
+          {/* Inner solid dot */}
+          <div style={{
+            width: 18, height: 18, borderRadius: "50%",
+            backgroundColor: `rgba(59,130,246,${opacity})`,
+            position: "absolute", top: -9, left: -9,
+            boxShadow: `0 0 12px rgba(59,130,246,${opacity * 0.8})`,
+          }} />
         </div>
       );
     });
+  };
+
+  // ── Touch heatmap renderer — aggregated density map ──
+  const renderHeatmap = () => {
+    const canvas = canvasRef.current;
+    if (!canvas || touchPresses.length === 0) return null;
+
+    return (
+      <>
+        {/* Dark overlay */}
+        <div className="absolute inset-0 pointer-events-none" style={{ background: "rgba(0,0,0,0.25)", zIndex: 4 }} />
+        {/* Heatmap points */}
+        {touchPresses.map((t, i) => {
+          const { px, py } = touchToDisplay(t, canvas);
+          if (px < 0 || py < 0 || px > canvas.clientWidth || py > canvas.clientHeight) return null;
+
+          // Count nearby touches for intensity
+          const nearby = touchPresses.filter((o) => {
+            const other = touchToDisplay(o, canvas);
+            return Math.abs(other.px - px) < 40 && Math.abs(other.py - py) < 40;
+          }).length;
+          const intensity = Math.min(nearby / 3, 1);
+          const size = 50 + intensity * 40;
+
+          return (
+            <div
+              key={`h-${i}`}
+              className="absolute rounded-full pointer-events-none"
+              style={{
+                left: px, top: py, width: size, height: size,
+                transform: "translate(-50%, -50%)",
+                background: `radial-gradient(circle, rgba(239,68,68,${0.5 + intensity * 0.4}) 0%, rgba(239,68,68,0) 70%)`,
+                boxShadow: `0 0 ${15 + intensity * 20}px rgba(239,68,68,${0.4 + intensity * 0.3})`,
+                zIndex: 5,
+              }}
+              title={`Tap (${Math.round(t.x)}, ${Math.round(t.y)})`}
+            />
+          );
+        })}
+        {/* Legend */}
+        <div className="absolute bottom-2 left-2 bg-black/70 backdrop-blur-sm rounded-lg px-2 py-1.5 text-[10px] text-white" style={{ zIndex: 6 }}>
+          <div className="flex items-center gap-1.5 mb-0.5">
+            <div className="w-2.5 h-2.5 rounded-full bg-red-500/40" />
+            <span>Low</span>
+            <div className="w-2.5 h-2.5 rounded-full bg-red-500/80 ml-1" />
+            <span>High</span>
+          </div>
+          <div className="text-white/60">{touchPresses.length} taps</div>
+        </div>
+      </>
+    );
   };
 
   // ── Render states ──
@@ -555,7 +667,7 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
               ) : frames.length > 0 ? (
                 <div className="relative overflow-hidden rounded-lg" style={{ aspectRatio: `${screenW} / ${screenH}`, maxHeight: "100%", maxWidth: 380 }}>
                   <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain", display: "block" }} />
-                  {renderTouchRipples()}
+                  {showHeatmap ? renderHeatmap() : renderTouchRipples()}
                 </div>
               ) : (
                 <div className="text-center">
@@ -756,6 +868,26 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
               </div>
 
               <div className="flex items-center gap-3">
+                {/* Heatmap toggle */}
+                {touchPresses.length > 0 && (
+                  <button
+                    onClick={() => setShowHeatmap(!showHeatmap)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 ${
+                      showHeatmap
+                        ? "bg-danger/20 text-danger border border-danger/30"
+                        : "bg-surface-3 hover:bg-surface-4 text-dim"
+                    }`}
+                    title="Toggle touch heatmap"
+                  >
+                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+                      <circle cx="12" cy="12" r="3" />
+                      <circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" strokeWidth="1" opacity="0.5" />
+                      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1" opacity="0.3" />
+                    </svg>
+                    {touchPresses.length}
+                  </button>
+                )}
+
                 {/* Keyboard shortcuts hint */}
                 <div className="hidden md:flex items-center gap-1.5 text-dim/40 text-[10px]">
                   <kbd className="px-1 py-0.5 rounded bg-surface-3/50 font-mono">Space</kbd>
