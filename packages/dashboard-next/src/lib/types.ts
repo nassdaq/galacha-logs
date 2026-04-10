@@ -57,11 +57,16 @@ export interface SessionsResponse {
 }
 
 export interface CreditsResponse {
-  credits: number;
-  remaining: number;
-  used: number;
+  // Pay-as-you-go breakdown
+  granted?: number;    // free/admin-given credits
+  purchased?: number;  // paid credits
+  total?: number;      // granted + purchased
+  // Shared / legacy
+  credits: number;     // = total (legacy alias)
+  remaining: number;   // = total - used
+  used: number;        // total sessions consumed
   plan: string;
-  reset_date: string;
+  reset_date?: string; // legacy, unused
 }
 
 export interface ApiError {
