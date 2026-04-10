@@ -773,12 +773,11 @@ export default function ReplayPlayer({
 
   if (creditBlocked) {
     const total = creditInfo?.total ?? creditInfo?.credits ?? 0;
-    const used = creditInfo?.used ?? 0;
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="max-w-[340px] w-full mx-4 text-center">
           <p className="text-[11px] tracking-[.15em] uppercase mb-3" style={{ color: "var(--t-text-faint)" }}>
-            {used.toLocaleString()} / {total.toLocaleString()} sessions used
+            0 / {total.toLocaleString()} remaining
           </p>
           <p className="text-[15px] mb-2" style={{ color: "var(--t-text)" }}>
             Session balance exhausted.

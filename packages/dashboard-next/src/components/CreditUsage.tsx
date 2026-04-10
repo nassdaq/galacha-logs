@@ -43,7 +43,6 @@ export default function CreditUsage() {
   const granted = credits.granted ?? 0;
   const purchased = credits.purchased ?? 0;
   const total = credits.total ?? credits.credits;
-  const used = credits.used;
   const remaining = credits.remaining;
   const pct = total > 0 ? Math.round((remaining / total) * 100) : 0;
   const isLow = pct < 20;
@@ -93,7 +92,7 @@ export default function CreditUsage() {
         </div>
       )}
 
-      <p className="mt-3 text-xs text-dim">{used.toLocaleString()} sessions used — pay-as-you-go, no monthly reset</p>
+      <p className="mt-3 text-xs text-dim">Pay-as-you-go · no monthly reset</p>
     </div>
   );
 }
