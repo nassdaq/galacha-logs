@@ -56,21 +56,23 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto pb-6">
-        {/* 3-col grid on lg+: Account | Credits | Pricing, Danger footer full-width */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5">
+      <div className="flex-1 min-h-0 flex flex-col">
+        {/* 3-col grid on lg+: Account | Credits | Buy Sessions, Danger footer full-width.
+            Grid stretches to fill the viewport; each card scrolls internally if tight. */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)_auto] gap-4 flex-1 min-h-0 overflow-y-auto lg:overflow-hidden pb-2">
           {/* Account */}
-          <div className="lg:col-span-4">
+          <div className="lg:col-span-4 lg:row-start-1 min-h-0">
             <div
-              className="rounded-2xl p-6 h-full"
+              className="rounded-2xl p-5 h-full flex flex-col"
               style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
             >
               <h3
-                className="text-[12px] font-medium uppercase tracking-wider mb-5"
+                className="text-[12px] font-medium uppercase tracking-wider mb-4 shrink-0"
                 style={{ color: "var(--t-text-muted)" }}
               >
                 Account
               </h3>
+              <div className="flex-1 min-h-0 overflow-y-auto">
 
               {/* Avatar + name */}
               <div className="flex flex-col items-center gap-3 pb-5 mb-4" style={{ borderBottom: "1px solid var(--t-separator)" }}>
@@ -131,21 +133,23 @@ export default function SettingsPage() {
                   </p>
                 </div>
               </div>
+              </div>
             </div>
           </div>
 
           {/* Credits donut */}
-          <div className="lg:col-span-4">
+          <div className="lg:col-span-4 lg:row-start-1 min-h-0">
             <div
-              className="rounded-2xl p-6 h-full"
+              className="rounded-2xl p-5 h-full flex flex-col"
               style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
             >
           <h3
-            className="text-[12px] font-medium uppercase tracking-wider mb-5"
+            className="text-[12px] font-medium uppercase tracking-wider mb-4 shrink-0"
             style={{ color: "var(--t-text-muted)" }}
           >
             Usage & Credits
           </h3>
+          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center">
 
           {loading ? (
             <div className="flex flex-col items-center gap-4 animate-pulse py-4">
@@ -231,38 +235,34 @@ export default function SettingsPage() {
               Unable to load credit information.
             </p>
           )}
+          </div>
         </div>
           </div>
 
           {/* Buy Sessions */}
-          <div className="lg:col-span-4">
+          <div className="lg:col-span-4 lg:row-start-1 min-h-0">
             <div
-              className="rounded-2xl p-6 h-full"
+              className="rounded-2xl p-5 h-full flex flex-col"
               style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
             >
               <h3
-                className="text-[12px] font-medium uppercase tracking-wider mb-4"
+                className="text-[12px] font-medium uppercase tracking-wider mb-4 shrink-0"
                 style={{ color: "var(--t-text-muted)" }}
               >
                 Buy Sessions
               </h3>
-              <BuySessionsCard compact />
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                <BuySessionsCard compact />
+              </div>
             </div>
           </div>
 
           {/* Danger Zone — full width footer */}
-          <div className="lg:col-span-12">
+          <div className="lg:col-span-12 lg:row-start-2 shrink-0">
             <div
-              className="rounded-2xl p-6"
+              className="rounded-2xl p-4"
               style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid rgba(229, 62, 62, 0.15)" }}
             >
-              <h3
-                className="text-[12px] font-medium uppercase tracking-wider mb-5"
-                style={{ color: "#e53e3e" }}
-              >
-                Danger Zone
-              </h3>
-
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-[13px] font-medium" style={{ color: "var(--t-text)" }}>
