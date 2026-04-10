@@ -226,32 +226,25 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     }
   }, [getFrameAt, loadFrame]);
 
-  // Touch overlays — only show touches that happened AT or BEFORE the displayed frame,
-  // within a 700ms fade window. This prevents future touches from appearing on past frames.
-  const RIPPLE_DURATION_MS = 700;
+  // Touch overlays — tied to playback time (not frame index) so ripples fade smoothly
+  // and actually disappear. Window: touches in the last 600ms of playback time.
+  const RIPPLE_DURATION_MS = 600;
   useEffect(() => {
-    // Clear on pause, end, or no displayed frame
-    if (!playing || currentTime >= duration || displayedFrameIdx < 0) {
+    if (!playing || currentTime >= duration) {
       setActiveTouches([]);
       return;
     }
-    const frameTs = frames[displayedFrameIdx]?.timestamp;
-    if (frameTs == null) {
-      setActiveTouches([]);
-      return;
-    }
-    // Touch is live if: touch happened already (t <= frameTs) AND is within fade window
+    const abs = startTime + currentTime;
     const matched = touches.filter(
       t => t.action === "press" &&
-        t.timestamp <= frameTs &&
-        frameTs - t.timestamp <= RIPPLE_DURATION_MS
+        t.timestamp <= abs &&
+        abs - t.timestamp <= RIPPLE_DURATION_MS
     );
-    // Cap to 3 most recent to prevent visual clutter even with rapid taps
     const recent = matched.slice(-3);
     setActiveTouches(
       recent.map(t => ({ id: t.timestamp, x: t.x, y: t.y, startTime: t.timestamp, normalized: t.normalized }))
     );
-  }, [displayedFrameIdx, frames, touches, playing, duration, currentTime]);
+  }, [currentTime, touches, startTime, playing, duration]);
 
 
   // ── Playback loop (canvas mode) ──
@@ -455,19 +448,18 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     };
   }, [deviceMeta, screenW, screenH]);
 
-  // ── Touch ripple renderer — wall-clock animation for smoothness ──
-  // The `rippleTick` dep forces re-renders at 60fps while touches are active.
+  // ── Touch ripple renderer — smooth 60fps fade tied to playback time ──
   const renderTouchRipples = () => {
     if (activeTouches.length === 0) return null;
 
-    const frameTs = displayedFrameIdx >= 0 ? frames[displayedFrameIdx]?.timestamp : null;
-    if (frameTs == null) return null;
+    const abs = startTime + currentTime;
 
     return activeTouches.map((touch) => {
       const canvas = canvasRef.current;
       if (!canvas) return null;
 
-      const age = (frameTs - touch.startTime) / RIPPLE_DURATION_MS;
+      // Age 0 at tap time, 1 after RIPPLE_DURATION_MS — beyond, not rendered.
+      const age = (abs - touch.startTime) / RIPPLE_DURATION_MS;
       if (age < 0 || age > 1) return null;
 
       const { px, py } = touchToDisplay(touch, canvas);
