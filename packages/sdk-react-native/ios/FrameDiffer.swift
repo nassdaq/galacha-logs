@@ -20,8 +20,8 @@ final class FrameDiffer {
   private var previousWidth: Int = 0
   private var previousHeight: Int = 0
   private let blockSize = 16
-  private let changeThresholdSkip: Double = 0.01   // <1% = skip
-  private let changeThresholdFull: Double = 0.30    // >30% = full snapshot
+  private let changeThresholdSkip: Double = 0.03   // <3% = skip (more aggressive dedup)
+  private let changeThresholdFull: Double = 0.50    // >50% = full snapshot (prefer diffs longer)
 
   func reset() {
     previousPixels = nil
@@ -91,11 +91,11 @@ final class FrameDiffer {
     let cropW = min((maxBx + 1) * blockSize, width) - cropX
     let cropH = min((maxBy + 1) * blockSize, height) - cropY
 
-    // Crop the changed region and encode as PNG
+    // Crop the changed region and encode as JPEG (much smaller than PNG for screen content)
     let cropRect = CGRect(x: cropX, y: cropY, width: cropW, height: cropH)
     if let croppedImage = cgImage.cropping(to: cropRect),
-       let pngData = UIImage(cgImage: croppedImage).pngData() {
-      return FrameResult(type: .diff, x: cropX, y: cropY, width: cropW, height: cropH, format: "png", data: pngData)
+       let jpegData = UIImage(cgImage: croppedImage).jpegData(compressionQuality: 0.5) {
+      return FrameResult(type: .diff, x: cropX, y: cropY, width: cropW, height: cropH, format: "jpeg", data: jpegData)
     }
 
     // Fallback to full snapshot

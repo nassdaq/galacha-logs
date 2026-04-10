@@ -382,15 +382,15 @@ class GalachaModule : Module() {
     }
     previousPixels = currentPixels
     val ratio = changed.toDouble() / (bx * by)
-    if (ratio < 0.01) return
-    if (ratio > 0.30) { emitFrame("screen_snapshot", 0, 0, width, height, format, imageBytes, timestamp); return }
+    if (ratio < 0.03) return
+    if (ratio > 0.50) { emitFrame("screen_snapshot", 0, 0, width, height, format, imageBytes, timestamp); return }
 
     val cx = minBx * bs; val cy = minBy * bs
     val cw = minOf((maxBx + 1) * bs, width) - cx; val ch = minOf((maxBy + 1) * bs, height) - cy
     try {
       val crop = Bitmap.createBitmap(bitmap, cx, cy, cw, ch)
-      val ds = ByteArrayOutputStream(); crop.compress(Bitmap.CompressFormat.PNG, 100, ds); crop.recycle()
-      emitFrame("screen_diff", cx, cy, cw, ch, "png", ds.toByteArray(), timestamp)
+      val ds = ByteArrayOutputStream(); crop.compress(Bitmap.CompressFormat.JPEG, 50, ds); crop.recycle()
+      emitFrame("screen_diff", cx, cy, cw, ch, "jpeg", ds.toByteArray(), timestamp)
     } catch (_: Exception) { emitFrame("screen_snapshot", 0, 0, width, height, format, imageBytes, timestamp) }
     bitmap.recycle()
   }
