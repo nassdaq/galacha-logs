@@ -58,90 +58,59 @@ function DeviceIcon({ device }: { device: string }) {
   return <Monitor weight="duotone" size={14} style={style} />;
 }
 
-function getSDKSnippet(apiKey: string, platform: ProjectPlatform = 'web'): { snippet: string; label: string } {
+function getSDKSnippet(
+  apiKey: string,
+  platform: ProjectPlatform = 'web'
+): { snippet: string; label: string; docs: string } {
   switch (platform) {
     case 'react-native':
       return {
         label: 'React Native',
-        snippet: `// 1. Install
-npx expo install @galacha/react-native
+        docs: 'https://docs.galacha.me/docs/platforms/react-native',
+        snippet: `npx expo install @galacha/react-native
 
-// 2. Rebuild native app (required for screen capture)
-npx expo prebuild
-npx expo run:ios   # or run:android
+import Galacha, { TouchCaptureView } from '@galacha/react-native';
 
-// 3. Initialize in your App.tsx
-import Galacha, { GalachaPrivate } from '@galacha/react-native';
-
-await Galacha.init({
-  projectKey: '${apiKey}',
-  // identifier: 'user@email.com',
-  // captureScreen: true,        // default: on
-  // screenCaptureFps: 2,        // 1-4 fps
-  // screenCaptureScale: 0.5,    // half res
-  // maskTextInputs: true,       // auto-masks inputs
-});
-
-// 4. Mask sensitive views (optional)
-// <GalachaPrivate><CreditCardForm /></GalachaPrivate>`
+Galacha.init({ projectKey: '${apiKey}' });`
       };
     case 'flutter':
       return {
         label: 'Flutter',
-        snippet: `// Add to pubspec.yaml: galacha: ^0.1.0
-import 'package:galacha/galacha.dart';
+        docs: 'https://docs.galacha.me/docs',
+        snippet: `import 'package:galacha/galacha.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await Galacha.init(GalachaConfig(
-    projectKey: '${apiKey}',
-    // identifier: 'user@email.com',
-  ));
-  runApp(MyApp());
-}`
+await Galacha.init(GalachaConfig(projectKey: '${apiKey}'));`
       };
     case 'swift':
       return {
         label: 'Swift',
-        snippet: `// Add via SPM:
-// .package(url: "https://github.com/galacha/sdk-swift", from: "0.1.0")
+        docs: 'https://docs.galacha.me/docs',
+        snippet: `import Galacha
 
-import Galacha
-
-// In AppDelegate or @main App:
-Galacha.initialize(config: GalachaConfig(
-    projectKey: "${apiKey}"
-    // identifier: "user@email.com",
-    // traits: ["plan": "pro"]
-))`
+Galacha.initialize(
+  config: GalachaConfig(projectKey: "${apiKey}")
+)`
       };
     case 'kotlin':
       return {
         label: 'Kotlin/Android',
-        snippet: `// Add to build.gradle:
-// implementation("com.galacha:sdk:0.1.0")
-
-import com.galacha.sdk.Galacha
+        docs: 'https://docs.galacha.me/docs',
+        snippet: `import com.galacha.sdk.Galacha
 import com.galacha.sdk.GalachaConfig
 
-// In Application.onCreate():
-Galacha.initialize(this, GalachaConfig(
-    projectKey = "${apiKey}"
-    // identifier = "user@email.com",
-    // traits = mapOf("plan" to "pro")
-))`
+Galacha.initialize(
+  this,
+  GalachaConfig(projectKey = "${apiKey}")
+)`
       };
     case 'web':
     default:
       return {
         label: 'Web',
-        snippet: `<script src="https://sdk.galacha.me/sdk/latest/galacha.umd.js"></script>
+        docs: 'https://docs.galacha.me/docs/platforms/web',
+        snippet: `<script src="https://sdk.galacha.me/v1/galacha.min.js"></script>
 <script>
-  Galacha.init({
-    projectKey: '${apiKey}',
-    // identifier: 'user@email.com',  // optional
-    // traits: { plan: 'pro' },        // optional
-  });
+  Galacha.init({ projectKey: '${apiKey}' });
 </script>`
       };
   }
@@ -301,7 +270,9 @@ export default function ProjectDetailPage() {
   const hasPrev = page > 1;
   const hasNext = page < totalPages;
 
-  const sdkInfo = project ? getSDKSnippet(project.api_key, project.platform) : { snippet: '', label: 'Web' };
+  const sdkInfo = project
+    ? getSDKSnippet(project.api_key, project.platform)
+    : { snippet: '', label: 'Web', docs: 'https://docs.galacha.me/docs' };
   const snippet = sdkInfo.snippet;
 
   const handleCopySnippet = async () => {
@@ -372,12 +343,25 @@ export default function ProjectDetailPage() {
             </div>
 
             {project ? (
-              <pre
-                className="rounded-lg p-2.5 font-mono text-[10px] leading-relaxed overflow-x-auto"
-                style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text-secondary)" }}
-              >
-                {snippet}
-              </pre>
+              <>
+                <pre
+                  className="rounded-lg p-2.5 font-mono text-[10px] leading-relaxed overflow-x-auto"
+                  style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text-secondary)" }}
+                >
+                  {snippet}
+                </pre>
+                <a
+                  href={sdkInfo.docs}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex items-center gap-1 text-[10px] font-medium transition-colors"
+                  style={{ color: "var(--t-text-faint)" }}
+                  onMouseEnter={(e) => { e.currentTarget.style.color = "var(--t-glow)"; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.color = "var(--t-text-faint)"; }}
+                >
+                  Full {sdkInfo.label} guide <span>↗</span>
+                </a>
+              </>
             ) : (
               <div className="h-24 rounded-xl animate-pulse" style={{ backgroundColor: "var(--t-skeleton)" }} />
             )}

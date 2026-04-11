@@ -8,6 +8,7 @@ import {
   Gear,
   SignOut,
   ShieldCheck,
+  BookOpen,
 } from "@phosphor-icons/react";
 import ThemeToggle from "@/components/ThemeToggle";
 import NotificationBell from "@/components/NotificationBell";
@@ -96,6 +97,24 @@ export default function Sidebar() {
 
         {/* Bottom */}
         <div className="flex flex-col items-center gap-2">
+          <a
+            href="https://docs.galacha.me/"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Docs"
+            className="w-10 h-10 rounded-xl flex items-center justify-center transition-all duration-150"
+            style={{ color: "var(--t-text-muted)" }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.color = "var(--t-glow)";
+              e.currentTarget.style.backgroundColor = "var(--t-well-bg)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.color = "var(--t-text-muted)";
+              e.currentTarget.style.backgroundColor = "transparent";
+            }}
+          >
+            <BookOpen weight="duotone" size={18} />
+          </a>
           <NotificationBell />
           <ThemeToggle />
 
@@ -157,6 +176,18 @@ export default function Sidebar() {
             </Link>
           );
         })}
+        <a
+          href="https://docs.galacha.me/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all"
+          style={{ color: "var(--t-text-muted)" }}
+        >
+          <BookOpen weight="duotone" size={20} />
+          <span className="text-[9px] font-medium" style={{ color: "var(--t-text-faint)" }}>
+            Docs
+          </span>
+        </a>
         <ThemeToggle />
       </nav>
     </>
