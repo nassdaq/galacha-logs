@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { api } from "@/lib/api";
 import type { SessionDetail } from "@/lib/types";
-import { Activity, Smartphone, Clock } from "lucide-react";
+import { Pulse, DeviceMobile, Clock } from "@phosphor-icons/react";
 
 interface FrameEvent {
   type: "screen_snapshot" | "screen_diff";
@@ -639,7 +639,7 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
       <div className="mb-4 p-3 bg-surface-1 border border-surface-3 rounded-xl flex flex-wrap items-center gap-4 text-xs">
         {/* Device Model */}
         <div className="flex items-center gap-2">
-          <Smartphone className="w-4 h-4 text-glow" />
+          <DeviceMobile weight="duotone" size={16} className="text-glow" />
           <span className="text-lite">
             {String(deviceMeta?.deviceModel || metadata.deviceModel || "Mobile Device")}
           </span>
@@ -670,14 +670,14 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
         {/* Current Screen */}
         {currentScreen && (
           <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-dim" />
+            <Pulse weight="duotone" size={16} className="text-dim" />
             <span className="text-glow">{currentScreen}</span>
           </div>
         )}
 
         {/* Stats */}
         <div className="flex items-center gap-2">
-          <Clock className="w-4 h-4 text-dim" />
+          <Clock weight="duotone" size={16} className="text-dim" />
           <span className="text-dim">{frames.length} frames &middot; {touchCount} taps</span>
         </div>
       </div>
@@ -728,7 +728,7 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
                 </div>
               ) : (
                 <div className="text-center">
-                  <Smartphone className="w-10 h-10 mx-auto mb-3 text-dim" />
+                  <DeviceMobile weight="duotone" size={40} className="mx-auto mb-3 text-dim" />
                   <p className="text-sm text-dim">{events.length > 0 ? "No screen frames recorded" : "No data"}</p>
                   <p className="text-xs mt-1 text-dim/60">{events.length} events captured</p>
                 </div>
