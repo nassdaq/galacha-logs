@@ -11,24 +11,24 @@ import { timezoneToCountry } from "@/lib/geo";
 import {
   ArrowLeft,
   Monitor,
-  Smartphone,
-  Tablet,
-  ChevronLeft,
-  ChevronRight,
+  DeviceMobile,
+  DeviceTablet,
+  CaretLeft,
+  CaretRight,
   Copy,
   Check,
   Code,
   Play,
-  Users,
+  UsersThree,
   UserPlus,
   X,
-  Mail,
+  EnvelopeSimple,
   CreditCard,
   Laptop,
-  BarChart3,
-  Search,
-  Trash2,
-} from "lucide-react";
+  ChartBar,
+  MagnifyingGlass,
+  Trash,
+} from "@phosphor-icons/react";
 
 const PAGE_SIZE = 15;
 
@@ -53,9 +53,9 @@ function formatTimeAgo(dateStr: string): string {
 
 function DeviceIcon({ device }: { device: string }) {
   const style = { color: "var(--t-glow)" };
-  if (device === "Mobile") return <Smartphone className="w-3.5 h-3.5" style={style} />;
-  if (device === "Tablet") return <Tablet className="w-3.5 h-3.5" style={style} />;
-  return <Monitor className="w-3.5 h-3.5" style={style} />;
+  if (device === "Mobile") return <DeviceMobile weight="duotone" size={14} style={style} />;
+  if (device === "Tablet") return <DeviceTablet weight="duotone" size={14} style={style} />;
+  return <Monitor weight="duotone" size={14} style={style} />;
 }
 
 function getSDKSnippet(apiKey: string, platform: ProjectPlatform = 'web'): { snippet: string; label: string } {
@@ -323,7 +323,7 @@ export default function ProjectDetailPage() {
           onMouseEnter={(e) => { e.currentTarget.style.color = "var(--t-glow)"; }}
           onMouseLeave={(e) => { e.currentTarget.style.color = "var(--t-text-muted)"; }}
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
+          <ArrowLeft weight="duotone" size={14} />
           Back to Projects
         </Link>
         <h1
@@ -364,9 +364,9 @@ export default function ProjectDetailPage() {
                 onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "var(--t-well-bg)"; }}
               >
                 {snippetCopied ? (
-                  <><Check className="w-3 h-3" /> Copied</>
+                  <><Check weight="duotone" size={12} /> Copied</>
                 ) : (
-                  <><Copy className="w-3 h-3" /> Copy</>
+                  <><Copy weight="duotone" size={12} /> Copy</>
                 )}
               </button>
             </div>
@@ -392,7 +392,7 @@ export default function ProjectDetailPage() {
               ].map((s) => (
                 <div key={s.label} className="flex items-center gap-2">
                   <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0" style={{ backgroundColor: "var(--t-well-bg)" }}>
-                    <s.icon className="w-3.5 h-3.5" style={{ color: s.color }} />
+                    <s.icon weight="duotone" size={14} style={{ color: s.color }} />
                   </div>
                   <div>
                     <p className="text-[15px] font-semibold" style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}>{s.value}</p>
@@ -451,7 +451,7 @@ export default function ProjectDetailPage() {
           >
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-[11px] font-medium uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--t-text-muted)" }}>
-                <Users className="w-3 h-3" /> Team ({members.length})
+                <UsersThree weight="duotone" size={12} /> Team ({members.length})
               </h3>
             </div>
 
@@ -498,7 +498,7 @@ export default function ProjectDetailPage() {
                 className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium flex items-center gap-1 transition-colors disabled:opacity-50"
                 style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}
               >
-                <UserPlus className="w-3 h-3" /> Invite
+                <UserPlus weight="duotone" size={12} /> Invite
               </button>
             </div>
             {inviteError && <p className="text-[11px] mb-2" style={{ color: "#e53e3e" }}>{inviteError}</p>}
@@ -509,7 +509,7 @@ export default function ProjectDetailPage() {
               {members.map((m) => (
                 <div key={m.id} className="flex items-center justify-between py-1.5 px-1 rounded-lg" style={{ borderBottom: "1px solid var(--t-separator)" }}>
                   <div className="flex items-center gap-2 min-w-0">
-                    <Mail className="w-3 h-3 shrink-0" style={{ color: "var(--t-text-faint)" }} />
+                    <EnvelopeSimple weight="duotone" size={12} className="shrink-0" style={{ color: "var(--t-text-faint)" }} />
                     <span className="text-[12px] truncate" style={{ color: "var(--t-text)" }}>
                       {m.github_login ? `@${m.github_login}` : m.email}
                     </span>
@@ -530,7 +530,7 @@ export default function ProjectDetailPage() {
                       onMouseEnter={(e) => { e.currentTarget.style.color = "#e53e3e"; }}
                       onMouseLeave={(e) => { e.currentTarget.style.color = "var(--t-text-faint)"; }}
                     >
-                      <X className="w-3 h-3" />
+                      <X weight="duotone" size={12} />
                     </button>
                   )}
                 </div>
@@ -586,7 +586,7 @@ export default function ProjectDetailPage() {
                   {totalSessions > 0 ? `${totalSessions.toLocaleString()} sessions` : "Insights & charts"}
                 </p>
               </div>
-              <ChevronRight className="relative w-4 h-4 text-white/50 group-hover:text-white transition-all group-hover:translate-x-0.5" />
+              <CaretRight weight="duotone" size={16} className="relative text-white/50 group-hover:text-white transition-all group-hover:translate-x-0.5" />
             </Link>
           )}
 
@@ -600,7 +600,7 @@ export default function ProjectDetailPage() {
               onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#ef4444"; e.currentTarget.style.color = "#ef4444"; }}
               onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--t-panel-border)"; e.currentTarget.style.color = "var(--t-text-faint)"; }}
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash weight="duotone" size={14} />
               {deleting ? "Deleting..." : "Delete Project"}
             </button>
           )}
@@ -626,7 +626,7 @@ export default function ProjectDetailPage() {
                 )}
               </h3>
               <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "var(--t-text-faint)" }} />
+                <MagnifyingGlass weight="duotone" size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: "var(--t-text-faint)" }} />
                 <input
                   type="text"
                   value={searchQuery}
@@ -658,7 +658,7 @@ export default function ProjectDetailPage() {
                     className="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-3"
                     style={{ backgroundColor: "var(--t-well-bg)" }}
                   >
-                    <Monitor className="w-6 h-6" style={{ color: "var(--t-text-muted)" }} />
+                    <Monitor weight="duotone" size={24} style={{ color: "var(--t-text-muted)" }} />
                   </div>
                   <p className="text-[14px] font-medium" style={{ color: "var(--t-text)" }}>
                     No sessions yet
@@ -745,7 +745,7 @@ export default function ProjectDetailPage() {
                         onMouseEnter={(e) => { e.currentTarget.style.color = "#e53e3e"; }}
                         onMouseLeave={(e) => { e.currentTarget.style.color = "var(--t-text-faint)"; }}
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X weight="duotone" size={14} />
                       </button>
                     </Link>
                   );
@@ -762,7 +762,7 @@ export default function ProjectDetailPage() {
                   className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                   style={{ color: "var(--t-text-secondary)", backgroundColor: hasPrev ? "var(--t-well-bg)" : "transparent" }}
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <CaretLeft weight="duotone" size={14} />
                   Prev
                 </button>
 
@@ -784,7 +784,7 @@ export default function ProjectDetailPage() {
                   style={{ color: "var(--t-text-secondary)", backgroundColor: hasNext ? "var(--t-well-bg)" : "transparent" }}
                 >
                   Next
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <CaretRight weight="duotone" size={14} />
                 </button>
               </div>
             )}

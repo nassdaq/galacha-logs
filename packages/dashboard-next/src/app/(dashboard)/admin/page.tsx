@@ -5,9 +5,9 @@ import { api } from "@/lib/api";
 import type { AdminStats } from "@/lib/types";
 import { countryNameToFlag, codeToFlag } from "@/lib/geo";
 import {
-  Users, FolderOpen, Play, Zap, HardDrive,
-  AlertTriangle, ShieldAlert, Trash2, Search, Gift, Check,
-} from "lucide-react";
+  UsersThree, FolderOpen, Play, Lightning, HardDrives,
+  Warning, ShieldWarning, Trash, MagnifyingGlass, Gift, Check,
+} from "@phosphor-icons/react";
 
 interface UserRow {
   id: string;
@@ -153,14 +153,14 @@ export default function AdminPage() {
 
   if (error === "denied") return (
     <div className="flex-1 flex items-center justify-center"><div className="text-center">
-      <ShieldAlert className="w-10 h-10 mx-auto mb-2" style={{ color: "var(--t-text-faint)" }} />
+      <ShieldWarning weight="duotone" size={40} className="mx-auto mb-2" style={{ color: "var(--t-text-faint)" }} />
       <p className="text-sm" style={{ color: "var(--t-text-muted)" }}>Admin access required.</p>
     </div></div>
   );
 
   if (error) return (
     <div className="flex-1 flex items-center justify-center"><div className="text-center">
-      <AlertTriangle className="w-10 h-10 mx-auto mb-2" style={{ color: "#ef4444" }} />
+      <Warning weight="duotone" size={40} className="mx-auto mb-2" style={{ color: "#ef4444" }} />
       <p className="text-sm" style={{ color: "var(--t-text-muted)" }}>{error}</p>
     </div></div>
   );
@@ -170,11 +170,11 @@ export default function AdminPage() {
   const deviceTotal = s ? s.device_breakdown.reduce((a, d) => a + d.count, 0) || 1 : 1;
 
   const statItems = s ? [
-    { label: "Users", value: fmtN(s.users.total), sub: `+${s.users.this_month} this month`, icon: Users, color: "#a855f7" },
+    { label: "Users", value: fmtN(s.users.total), sub: `+${s.users.this_month} this month`, icon: UsersThree, color: "#a855f7" },
     { label: "Projects", value: fmtN(s.projects.total), sub: `+${s.projects.this_month} this month`, icon: FolderOpen, color: "#3b82f6" },
     { label: "Sessions", value: fmtN(s.sessions.total), sub: `${s.sessions.today} today`, icon: Play, color: "#22c55e" },
-    { label: "Events", value: fmtN(s.sessions.total_events), sub: `${fmtN(s.sessions.this_week)} this week`, icon: Zap, color: "#f59e0b" },
-    { label: "Storage", value: fmtB(s.storage.total_compressed_bytes), sub: `${fmtN(s.sessions.total)} sessions`, icon: HardDrive, color: "#ef4444" },
+    { label: "Events", value: fmtN(s.sessions.total_events), sub: `${fmtN(s.sessions.this_week)} this week`, icon: Lightning, color: "#f59e0b" },
+    { label: "Storage", value: fmtB(s.storage.total_compressed_bytes), sub: `${fmtN(s.sessions.total)} sessions`, icon: HardDrives, color: "#ef4444" },
   ] : [];
 
   return (
@@ -200,7 +200,7 @@ export default function AdminPage() {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium transition-all disabled:opacity-50"
               style={{ backgroundColor: "rgba(239,68,68,0.1)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.2)" }}
             >
-              <Trash2 className="w-3 h-3" />
+              <Trash weight="duotone" size={12} />
               Clean Zombies
             </button>
           )}
@@ -251,7 +251,7 @@ export default function AdminPage() {
           return (
             <div key={item.label} className="rounded-2xl p-5 flex flex-col" style={panel}>
               <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-3" style={{ backgroundColor: "var(--t-well-bg)" }}>
-                <Icon className="w-[18px] h-[18px]" style={{ color: item.color }} />
+                <Icon weight="duotone" size={18} style={{ color: item.color }} />
               </div>
               <p className="text-[22px] font-semibold" style={{ ...mono, color: "var(--t-text)" }}>{item.value}</p>
               <p className="text-[12px] mt-0.5" style={{ color: "var(--t-text-muted)" }}>{item.sub}</p>
@@ -352,7 +352,7 @@ export default function AdminPage() {
         <div className="lg:col-span-3 flex flex-col min-h-0">
           <div className="rounded-2xl p-4 md:p-5 flex flex-col h-[400px] md:h-[440px] lg:h-auto lg:flex-1 min-h-0" style={panel}>
             <h3 className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider mb-3 shrink-0 flex items-center gap-2" style={{ color: "var(--t-text-muted)" }}>
-              <Gift className="w-3.5 h-3.5" />
+              <Gift weight="duotone" size={14} />
               Grant Credits
             </h3>
 
@@ -387,7 +387,7 @@ export default function AdminPage() {
                     color: "#fff",
                   }}
                 >
-                  {bulkGranting ? "Granting…" : bulkConfirm ? `Confirm: grant ${parseInt(bulkAmount || "0", 10).toLocaleString()} to everyone?` : (<><Gift className="w-3 h-3" />Grant to All Users</>)}
+                  {bulkGranting ? "Granting…" : bulkConfirm ? `Confirm: grant ${parseInt(bulkAmount || "0", 10).toLocaleString()} to everyone?` : (<><Gift weight="duotone" size={12} />Grant to All Users</>)}
                 </button>
                 {bulkResult && (
                   <p className="mt-2 text-[10px]" style={{ color: bulkResult.startsWith("Failed") ? "#ef4444" : "#22c55e" }}>
@@ -399,7 +399,7 @@ export default function AdminPage() {
 
             {/* Search input */}
             <div className="relative mb-3 shrink-0">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "var(--t-text-faint)" }} />
+              <MagnifyingGlass weight="duotone" size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: "var(--t-text-faint)" }} />
               <input
                 type="text"
                 value={userSearch}
@@ -517,11 +517,11 @@ export default function AdminPage() {
                       className="w-full py-2 rounded-lg text-[12px] font-medium disabled:opacity-50 flex items-center justify-center gap-1.5"
                       style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}
                     >
-                      {granting ? "Granting…" : (<><Gift className="w-3.5 h-3.5" />Grant Credits</>)}
+                      {granting ? "Granting…" : (<><Gift weight="duotone" size={14} />Grant Credits</>)}
                     </button>
                     {grantSuccess && (
                       <div className="p-2 rounded-lg text-[11px] flex items-start gap-1.5" style={{ backgroundColor: grantSuccess.startsWith("Failed") ? "rgba(239,68,68,0.1)" : "rgba(34,197,94,0.1)", color: grantSuccess.startsWith("Failed") ? "#ef4444" : "#22c55e" }}>
-                        <Check className="w-3 h-3 mt-0.5 shrink-0" />
+                        <Check weight="duotone" size={12} className="mt-0.5 shrink-0" />
                         <span>{grantSuccess}</span>
                       </div>
                     )}

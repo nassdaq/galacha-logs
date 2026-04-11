@@ -6,12 +6,13 @@ import Link from "next/link";
 import { api } from "@/lib/api";
 import type { ProjectAnalytics } from "@/lib/types";
 import { codeToFlag } from "@/lib/geo";
+import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
 import {
-  ArrowLeft, Activity, Users, Clock, MousePointerClick,
-  TrendingDown, Zap, Wifi, Globe, Monitor, Smartphone,
-  BarChart3, FileText, Link2, Languages, Sun, Moon,
-  AlertTriangle, MousePointer, HardDrive, MapPin,
-} from "lucide-react";
+  ArrowLeft, Pulse, UsersThree, Clock, CursorClick,
+  TrendDown, Lightning, WifiHigh, Globe, Monitor, DeviceMobile,
+  ChartBar, FileText, LinkSimple, Translate, Sun, Moon,
+  Warning, Cursor, HardDrives, MapPin,
+} from "@phosphor-icons/react";
 import { WorldMap } from "@/components/WorldMap";
 
 const mono: React.CSSProperties = { fontFamily: "Montserrat, sans-serif" };
@@ -163,11 +164,11 @@ function GeoList({ items }: { items: Array<{ country: string; country_code: stri
 }
 
 /* ── Card wrapper ── */
-function Card({ title, icon: Icon, children, className = "" }: { title: string; icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>; children: React.ReactNode; className?: string }) {
+function Card({ title, icon: Icon, children, className = "" }: { title: string; icon: PhosphorIcon; children: React.ReactNode; className?: string }) {
   return (
     <div className={`rounded-2xl p-4 ${className}`} style={panel}>
       <div className="flex items-center gap-1.5 mb-3">
-        <Icon className="w-3.5 h-3.5" style={{ color: "var(--t-glow)" }} />
+        <Icon weight="duotone" size={14} style={{ color: "var(--t-glow)" }} />
         <h3 className="text-[11px] font-medium uppercase tracking-wider" style={{ color: "var(--t-text-muted)" }}>{title}</h3>
       </div>
       {children}
@@ -211,7 +212,7 @@ export default function ProjectAnalyticsPage() {
             onMouseEnter={(e) => { e.currentTarget.style.color = "var(--t-glow)"; }}
             onMouseLeave={(e) => { e.currentTarget.style.color = "var(--t-text-muted)"; }}
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft weight="duotone" size={14} />
             {projectName || "Project"}
           </Link>
           <h1 className="text-[20px] font-semibold tracking-tight" style={{ ...mono, color: "var(--t-text)" }}>
@@ -252,20 +253,20 @@ export default function ProjectAnalyticsPage() {
           {/* Row 1: Stat cards — compact */}
           <div className="grid grid-cols-4 md:grid-cols-6 lg:grid-cols-11 gap-2">
             {[
-              { label: "Sessions", value: fmtN(t.sessions), icon: Activity, color: "var(--t-glow)" },
-              { label: "Visitors", value: fmtN(t.unique_visitors), icon: Users, color: "#3b82f6" },
-              { label: "Returning", value: fmtPct(t.return_visitor_rate), icon: Users, color: "#14b8a6" },
+              { label: "Sessions", value: fmtN(t.sessions), icon: Pulse, color: "var(--t-glow)" },
+              { label: "Visitors", value: fmtN(t.unique_visitors), icon: UsersThree, color: "#3b82f6" },
+              { label: "Returning", value: fmtPct(t.return_visitor_rate), icon: UsersThree, color: "#14b8a6" },
               { label: "Duration", value: fmtMs(t.avg_duration_ms), icon: Clock, color: "#22c55e" },
-              { label: "Evts/Sess", value: t.avg_events_per_session.toFixed(1), icon: MousePointerClick, color: "#f59e0b" },
-              { label: "Bounce", value: fmtPct(t.bounce_rate), icon: TrendingDown, color: t.bounce_rate > 0.5 ? "#ef4444" : "#22c55e" },
-              { label: "Errors", value: fmtPct(t.error_rate), icon: AlertTriangle, color: t.error_rate > 0.1 ? "#ef4444" : "#22c55e" },
-              { label: "1st Click", value: t.first_interaction_ms > 0 ? fmtMs(t.first_interaction_ms) : "—", icon: MousePointer, color: "#06b6d4" },
-              { label: "Data/Sess", value: t.avg_data_transfer_kb > 0 ? `${t.avg_data_transfer_kb.toFixed(0)}KB` : "—", icon: HardDrive, color: "#8b5cf6" },
-              { label: "Depth", value: t.avg_session_depth.toFixed(1), icon: BarChart3, color: "#ec4899" },
-              { label: "Events", value: fmtN(t.events), icon: Zap, color: "#a855f7" },
+              { label: "Evts/Sess", value: t.avg_events_per_session.toFixed(1), icon: CursorClick, color: "#f59e0b" },
+              { label: "Bounce", value: fmtPct(t.bounce_rate), icon: TrendDown, color: t.bounce_rate > 0.5 ? "#ef4444" : "#22c55e" },
+              { label: "Errors", value: fmtPct(t.error_rate), icon: Warning, color: t.error_rate > 0.1 ? "#ef4444" : "#22c55e" },
+              { label: "1st Click", value: t.first_interaction_ms > 0 ? fmtMs(t.first_interaction_ms) : "—", icon: Cursor, color: "#06b6d4" },
+              { label: "Data/Sess", value: t.avg_data_transfer_kb > 0 ? `${t.avg_data_transfer_kb.toFixed(0)}KB` : "—", icon: HardDrives, color: "#8b5cf6" },
+              { label: "Depth", value: t.avg_session_depth.toFixed(1), icon: ChartBar, color: "#ec4899" },
+              { label: "Events", value: fmtN(t.events), icon: Lightning, color: "#a855f7" },
             ].map((s) => (
               <div key={s.label} className="rounded-lg p-2" style={panel}>
-                <s.icon className="w-3.5 h-3.5 mb-1" style={{ color: s.color }} />
+                <s.icon weight="duotone" size={14} className="mb-1" style={{ color: s.color }} />
                 <p className="text-[15px] font-bold" style={{ ...mono, color: "var(--t-text)" }}>{s.value}</p>
                 <p className="text-[8px] uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>{s.label}</p>
               </div>
@@ -274,7 +275,7 @@ export default function ProjectAnalyticsPage() {
 
           {/* Row 2: Sessions chart + Device donut */}
           <div className="grid grid-cols-12 gap-2">
-            <Card title={`Sessions / ${days}d`} icon={BarChart3} className="col-span-12 lg:col-span-8">
+            <Card title={`Sessions / ${days}d`} icon={ChartBar} className="col-span-12 lg:col-span-8">
               <SessionsChart data={data.sessions_per_day} />
               <div className="flex justify-between mt-1">
                 <span className="text-[9px]" style={{ color: "var(--t-text-faint)" }}>{data.sessions_per_day[0]?.date}</span>
@@ -288,7 +289,7 @@ export default function ProjectAnalyticsPage() {
 
           {/* Row 3: Connection + Peak Hours + Browser */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-            <Card title="Connection" icon={Wifi}>
+            <Card title="Connection" icon={WifiHigh}>
               <HBars items={data.connection_breakdown} color="#22c55e" />
             </Card>
             <Card title="Peak Hours" icon={Clock}>
@@ -321,27 +322,27 @@ export default function ProjectAnalyticsPage() {
             <Card title="Top Pages" icon={FileText}>
               <HBars items={data.top_pages.map(p => ({ ...p, name: p.name.replace(/https?:\/\/[^/]+/, '') || '/' }))} color="#a855f7" />
             </Card>
-            <Card title="Referrers" icon={Link2}>
+            <Card title="Referrers" icon={LinkSimple}>
               <HBars items={data.referrer_breakdown} color="#f59e0b" />
             </Card>
           </div>
 
           {/* Row 6: OS + Screens + Languages + Color scheme */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-            <Card title="OS" icon={Smartphone}>
+            <Card title="OS" icon={DeviceMobile}>
               <HBars items={data.os_breakdown} color="#6366f1" />
             </Card>
             <Card title="Screens" icon={Monitor}>
               <HBars items={data.screen_breakdown} color="#ec4899" />
             </Card>
-            <Card title="Languages" icon={Languages}>
+            <Card title="Languages" icon={Translate}>
               <HBars items={data.language_breakdown} color="#14b8a6" />
             </Card>
             <Card title="Color Scheme" icon={Sun}>
               <div className="flex items-center gap-3 mt-1">
                 {data.color_scheme_breakdown.map((s) => (
                   <div key={s.name} className="flex items-center gap-1.5">
-                    {s.name === "dark" ? <Moon className="w-3.5 h-3.5" style={{ color: "#a78bfa" }} /> : <Sun className="w-3.5 h-3.5" style={{ color: "#f59e0b" }} />}
+                    {s.name === "dark" ? <Moon weight="duotone" size={14} style={{ color: "#a78bfa" }} /> : <Sun weight="duotone" size={14} style={{ color: "#f59e0b" }} />}
                     <span className="text-[12px] font-medium" style={{ color: "var(--t-text)" }}>{s.name}</span>
                     <span className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>{fmtN(s.count)}</span>
                   </div>
@@ -352,7 +353,7 @@ export default function ProjectAnalyticsPage() {
 
           {/* Row 7: Day of Week + Session Depth + New vs Returning */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-            <Card title="Day of Week" icon={BarChart3}>
+            <Card title="Day of Week" icon={ChartBar}>
               {(() => {
                 const max = Math.max(...data.day_of_week.map(d => d.count), 1);
                 return (
@@ -375,10 +376,10 @@ export default function ProjectAnalyticsPage() {
                 );
               })()}
             </Card>
-            <Card title="Session Depth" icon={Activity}>
+            <Card title="Session Depth" icon={Pulse}>
               <HBars items={data.session_depth} color="#a855f7" />
             </Card>
-            <Card title="New vs Returning" icon={Users}>
+            <Card title="New vs Returning" icon={UsersThree}>
               <Donut items={data.new_vs_returning} />
             </Card>
           </div>

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import type { CreditsResponse } from "@/lib/types";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@phosphor-icons/react";
 import BuySessionsCard from "@/components/BuySessionsCard";
 
 const mono = { fontFamily: "Montserrat, system-ui, sans-serif" };
@@ -20,7 +20,7 @@ export default function UpgradePage() {
     <div className="animate-fade-in flex flex-col flex-1 min-h-0">
       <div className="mb-6 shrink-0 flex items-center gap-3">
         <Link href="/settings" className="w-8 h-8 rounded-lg flex items-center justify-center no-underline" style={{ backgroundColor: "var(--t-well-bg)" }}>
-          <ArrowLeft className="w-4 h-4" style={{ color: "var(--t-text-muted)" }} />
+          <ArrowLeft weight="duotone" size={16} style={{ color: "var(--t-text-muted)" }} />
         </Link>
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight" style={{ ...mono, color: "var(--t-text)" }}>Buy Sessions</h1>

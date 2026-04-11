@@ -8,20 +8,20 @@ import type { Project } from "@/lib/types";
 import ProjectForm from "@/components/ProjectForm";
 import {
   FolderOpen,
-  ChevronRight,
+  CaretRight,
   Calendar,
   Play,
-  Users,
+  UsersThree,
   Clock,
-  Activity,
+  Pulse,
   Globe,
-  Smartphone,
-  Layers,
-  Apple,
-  Bot,
-  Zap,
-  AlertTriangle,
-} from "lucide-react";
+  DeviceMobile,
+  Stack,
+  AppleLogo,
+  Robot,
+  Lightning,
+  Warning,
+} from "@phosphor-icons/react";
 
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString("en-US", {
@@ -39,10 +39,10 @@ function formatNumber(n: number): string {
 
 const PLATFORM_ICONS: Record<string, typeof Globe> = {
   web: Globe,
-  'react-native': Smartphone,
-  flutter: Layers,
-  swift: Apple,
-  kotlin: Bot,
+  'react-native': DeviceMobile,
+  flutter: Stack,
+  swift: AppleLogo,
+  kotlin: Robot,
 };
 
 interface AggregatedStats {
@@ -176,7 +176,7 @@ export default function ProjectsPage() {
             className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4"
             style={{ backgroundColor: "var(--t-well-bg)" }}
           >
-            <FolderOpen className="w-7 h-7" style={{ color: "var(--t-text-muted)" }} />
+            <FolderOpen weight="duotone" size={28} style={{ color: "var(--t-text-muted)" }} />
           </div>
           <h3
             className="text-[16px] font-semibold mb-2"
@@ -200,8 +200,8 @@ export default function ProjectsPage() {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               {[
                 { label: "Sessions (7d)", value: formatNumber(stats.totalSessions), icon: Play, color: "var(--t-glow)" },
-                { label: "Unique Visitors", value: formatNumber(stats.uniqueVisitors), icon: Users, color: "#22c55e" },
-                { label: "Total Events", value: formatNumber(stats.totalEvents), icon: Zap, color: "#f59e0b" },
+                { label: "Unique Visitors", value: formatNumber(stats.uniqueVisitors), icon: UsersThree, color: "#22c55e" },
+                { label: "Total Events", value: formatNumber(stats.totalEvents), icon: Lightning, color: "#f59e0b" },
                 { label: "Avg Duration", value: stats.avgDuration > 0 ? `${Math.round(stats.avgDuration / 1000)}s` : "-", icon: Clock, color: "#3b82f6" },
               ].map((stat) => (
                 <div
@@ -214,7 +214,7 @@ export default function ProjectsPage() {
                       className="w-10 h-10 rounded-lg flex items-center justify-center"
                       style={{ backgroundColor: `${stat.color}15` }}
                     >
-                      <stat.icon className="w-5 h-5" style={{ color: stat.color }} />
+                      <stat.icon weight="duotone" size={20} style={{ color: stat.color }} />
                     </div>
                     <div>
                       <p className="text-[18px] font-bold" style={{ fontFamily: "Montserrat", color: "var(--t-text)" }}>
@@ -245,7 +245,7 @@ export default function ProjectsPage() {
                   >
                     All Projects ({projects.length})
                   </h3>
-                  <Activity className="w-4 h-4" style={{ color: "var(--t-text-faint)" }} />
+                  <Pulse weight="duotone" size={16} style={{ color: "var(--t-text-faint)" }} />
                 </div>
 
                 <div className="space-y-1">
@@ -282,7 +282,7 @@ export default function ProjectsPage() {
                         className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-md flex items-center justify-center"
                         style={{ backgroundColor: "var(--t-panel-bg)", border: "1px solid var(--t-panel-border)" }}
                       >
-                        <PlatformIcon className="w-2.5 h-2.5" style={{ color: "var(--t-text-faint)" }} />
+                        <PlatformIcon weight="duotone" size={10} style={{ color: "var(--t-text-faint)" }} />
                       </div>
                     </div>
 
@@ -296,13 +296,15 @@ export default function ProjectsPage() {
                         )}
                       </p>
                       <p className="text-[11px] flex items-center gap-1.5" style={{ color: "var(--t-text-faint)" }}>
-                        <Calendar className="w-3 h-3" />
+                        <Calendar weight="duotone" size={12} />
                         {formatDate(project.created_at)}
                       </p>
                     </div>
 
-                    <ChevronRight
-                      className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5"
+                    <CaretRight
+                      weight="duotone"
+                      size={16}
+                      className="shrink-0 transition-transform group-hover:translate-x-0.5"
                       style={{ color: "var(--t-text-faint)" }}
                     />
                   </Link>
@@ -323,7 +325,7 @@ export default function ProjectsPage() {
                     className="text-[12px] font-medium uppercase tracking-wider flex items-center gap-2"
                     style={{ color: "var(--t-text-muted)" }}
                   >
-                    <AlertTriangle className="w-3.5 h-3.5" style={{ color: "#f59e0b" }} />
+                    <Warning weight="duotone" size={14} style={{ color: "#f59e0b" }} />
                     Top Errors (7d)
                   </h3>
                 </div>
@@ -372,7 +374,7 @@ export default function ProjectsPage() {
                       className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-3"
                       style={{ backgroundColor: "var(--t-well-bg)" }}
                     >
-                      <AlertTriangle className="w-5 h-5" style={{ color: "var(--t-text-faint)" }} />
+                      <Warning weight="duotone" size={20} style={{ color: "var(--t-text-faint)" }} />
                     </div>
                     <p className="text-[12px]" style={{ color: "var(--t-text-muted)" }}>
                       No errors recorded
