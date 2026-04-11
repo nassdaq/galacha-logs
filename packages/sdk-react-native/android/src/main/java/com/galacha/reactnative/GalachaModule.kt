@@ -88,13 +88,27 @@ class GalachaModule : Module() {
       val activity = appContext.currentActivity ?: return@Function null
       activity.runOnUiThread {
         val decorView = activity.window.decorView
+        // Throttle ACTION_MOVE to ~30Hz (33ms) — fast enough for smooth
+        // trail rendering, light enough to avoid event floods on long drags.
+        var lastMoveAt = 0L
+        val moveThrottleMs = 33L
         decorView.setOnTouchListener { _, event ->
           val action = when (event.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN -> "press"
             android.view.MotionEvent.ACTION_UP -> "release"
+            android.view.MotionEvent.ACTION_CANCEL -> "release"
+            android.view.MotionEvent.ACTION_MOVE -> {
+              val now = System.currentTimeMillis()
+              if (now - lastMoveAt >= moveThrottleMs) {
+                lastMoveAt = now
+                "move"
+              } else null
+            }
             else -> null
           }
           if (action != null) {
+            // Reset throttle window on press so the first move fires immediately
+            if (action == "press") lastMoveAt = 0L
             // Emit normalized [0-1] coordinates — device-independent,
             // matches any frame/canvas scale without conversion.
             val w = decorView.width.toFloat().coerceAtLeast(1f)
