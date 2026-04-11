@@ -44,7 +44,15 @@ function Particles() {
       const s = Math.random() * 2 + 0.5;
       const dur = Math.random() * 14 + 7;
       const col = cols[Math.floor(Math.random() * cols.length)];
-      el.style.cssText = `position:absolute;border-radius:50%;opacity:0;width:${s}px;height:${s}px;left:${Math.random()*100}%;bottom:-5px;background:${col};box-shadow:0 0 ${s*3}px ${col};animation:pf ${dur}s ${Math.random()*2}s linear forwards;--d:${(Math.random()-.5)*80}px`;
+      // Spawn weighted toward the two emitter zones (20% and 80% horizontally)
+      const laneBias = Math.random();
+      const left =
+        laneBias < 0.4
+          ? 15 + Math.random() * 10 // left crescent
+          : laneBias < 0.8
+          ? 75 + Math.random() * 10 // right crescent
+          : Math.random() * 100;    // sparse elsewhere
+      el.style.cssText = `position:absolute;border-radius:50%;opacity:0;width:${s}px;height:${s}px;left:${left}%;bottom:-5px;background:${col};box-shadow:0 0 ${s*3}px ${col};animation:pf ${dur}s ${Math.random()*2}s linear forwards;--d:${(Math.random()-.5)*80}px`;
       c.appendChild(el);
       setTimeout(() => el.remove(), (dur + 3) * 1000);
     }
@@ -52,7 +60,79 @@ function Particles() {
     const iv = setInterval(spawn, 1100);
     return () => { on = false; clearInterval(iv); };
   }, []);
-  return <div ref={ref} className="fixed inset-0 pointer-events-none z-[2] overflow-hidden" />;
+  return (
+    <>
+      {/* Crescent emitter glows — anchored to the bottom, showing where
+          particles come from. Two overlapping radial washes per crescent
+          carve a concave moon-like shape. */}
+      <div className="fixed inset-x-0 bottom-0 h-[260px] pointer-events-none z-[1] overflow-hidden">
+        {/* Left crescent */}
+        <div
+          className="absolute"
+          style={{
+            left: "8%",
+            bottom: "-140px",
+            width: "360px",
+            height: "360px",
+            borderRadius: "50%",
+            background: `radial-gradient(circle at 50% 50%, ${T.glow}60, ${T.glow}20 35%, transparent 65%)`,
+            filter: "blur(20px)",
+            animation: "crescentPulse 6s ease-in-out infinite",
+          }}
+        />
+        <div
+          className="absolute"
+          style={{
+            left: "8%",
+            bottom: "-100px",
+            width: "360px",
+            height: "360px",
+            borderRadius: "50%",
+            background: `radial-gradient(circle at 50% 60%, ${T.bg}, transparent 58%)`,
+            filter: "blur(18px)",
+          }}
+        />
+
+        {/* Right crescent */}
+        <div
+          className="absolute"
+          style={{
+            right: "8%",
+            bottom: "-150px",
+            width: "400px",
+            height: "400px",
+            borderRadius: "50%",
+            background: `radial-gradient(circle at 50% 50%, #6366f175, #6366f125 35%, transparent 65%)`,
+            filter: "blur(24px)",
+            animation: "crescentPulse 7s ease-in-out infinite 1.5s",
+          }}
+        />
+        <div
+          className="absolute"
+          style={{
+            right: "8%",
+            bottom: "-108px",
+            width: "400px",
+            height: "400px",
+            borderRadius: "50%",
+            background: `radial-gradient(circle at 50% 60%, ${T.bg}, transparent 58%)`,
+            filter: "blur(20px)",
+          }}
+        />
+
+        {/* Sharp emission line at the very bottom */}
+        <div
+          className="absolute inset-x-0 bottom-0 h-[2px]"
+          style={{
+            background: `radial-gradient(ellipse 80% 100% at 20% 50%, ${T.glow}90, transparent 60%), radial-gradient(ellipse 80% 100% at 80% 50%, #6366f190, transparent 60%)`,
+          }}
+        />
+      </div>
+
+      {/* Particles float up from the crescents */}
+      <div ref={ref} className="fixed inset-0 pointer-events-none z-[2] overflow-hidden" />
+    </>
+  );
 }
 
 /* ── Divider ── */
@@ -101,6 +181,7 @@ export default function LandingPage() {
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@200;400;700;900&family=IBM+Plex+Mono:wght@400;500&display=swap');
         @keyframes pf{0%{opacity:0;transform:translateY(0) translateX(0) scale(1)}10%{opacity:.7}70%{opacity:.3}100%{opacity:0;transform:translateY(-100vh) translateX(var(--d)) scale(.1)}}
+        @keyframes crescentPulse{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:.85;transform:scale(1.06)}}
         @keyframes b1{0%{transform:translate(0,0) scale(1)}100%{transform:translate(-3vw,4vh) scale(1.12)}}
         @keyframes b2{0%{transform:translate(0,0) scale(1)}100%{transform:translate(4vw,-3vh) scale(1.08)}}
         @keyframes b3{0%{transform:translate(0,0) scale(1)}100%{transform:translate(-2vw,2vh) scale(1.15)}}
@@ -197,7 +278,7 @@ export default function LandingPage() {
                   {[
                     { name: "Briq", href: "https://briq.tz", logo: <img src="/logos/briq-Dxd2DhIH.png" alt="Briq" className="h-6" style={{ filter: "grayscale(1) brightness(2)" }} /> },
                     { name: "Snippe", href: "https://snippe.sh", logo: <><img src="/logos/snippe.webp" alt="Snippe" className="h-6" style={{ filter: "grayscale(1) brightness(1.5)" }} /><span className="text-[.75rem] font-medium" style={{ color: T.faint }}>Snippe</span></> },
-                    { name: "Finjournal", href: "https://finjournal.com", logo: <span className="text-[.9rem] font-bold tracking-tight" style={{ color: T.text }}>Fin<span style={{ opacity: 0.5 }}>journal</span></span> },
+                    { name: "Finjounal", href: "https://finjounal.com", logo: <span className="text-[.9rem] font-bold tracking-tight" style={{ color: T.text }}>Fin<span style={{ opacity: 0.5 }}>jounal</span></span> },
                   ].map((c) => (
                     <a
                       key={`${setIdx}-${c.name}`}
