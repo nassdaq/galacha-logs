@@ -67,6 +67,37 @@ code {
   border-l-color: var(--brand);
 }
 
+/* Shiki tokens come pre-colored via inline style from rehype-pretty-code */
+code[data-theme] span {
+  background: transparent;
+}
+/* Line rows (display:grid in pre > code) */
+[data-line] {
+  padding-inline: 0;
+  line-height: 1.65;
+}
+/* Language label in top-right of code blocks */
+figure[data-rehype-pretty-code-figure] {
+  position: relative;
+  margin: 1.25rem 0;
+}
+figure[data-rehype-pretty-code-figure] [data-rehype-pretty-code-title] {
+  padding: 0.5rem 1rem;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--line);
+  border-bottom: none;
+  border-top-left-radius: 0.75rem;
+  border-top-right-radius: 0.75rem;
+}
+figure[data-rehype-pretty-code-figure] [data-rehype-pretty-code-title] + pre {
+  margin-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
 /* MDX content — readable defaults */
 .mdx h1 {
   @apply text-[34px] font-semibold mb-3 mt-0;

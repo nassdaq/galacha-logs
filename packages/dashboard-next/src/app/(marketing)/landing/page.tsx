@@ -385,6 +385,133 @@ export default function LandingPage() {
           </div>
         </section>
 
+        <Kiri kanji="書" />
+
+        {/* ── DOCS ── */}
+        <section className="px-6 md:px-10 pb-20 max-w-[900px] mx-auto">
+          <div className="text-center mb-8" data-r>
+            <p className="text-[.65rem] tracking-[.3em] uppercase mb-2" style={{ color: T.glow }}>Docs</p>
+            <h2 style={{ fontSize: "clamp(1.5rem,3.5vw,2.3rem)", fontWeight: 700, color: T.text, letterSpacing: "-0.02em" }}>
+              Everything, written down
+            </h2>
+            <p className="text-[.85rem] mt-2 max-w-md mx-auto" style={{ color: T.muted }}>
+              Install guides, config reference, privacy controls. All at{" "}
+              <a
+                href="https://docs.galacha.me/"
+                target="_blank"
+                rel="noopener"
+                className="no-underline transition-colors"
+                style={{ color: T.glow }}
+              >
+                docs.galacha.me
+              </a>
+              .
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" data-r>
+            {[
+              {
+                title: "Quickstart",
+                sub: "Five minutes. Four steps. Zero to first replay.",
+                href: "https://docs.galacha.me/docs/quickstart",
+              },
+              {
+                title: "Web",
+                sub: "HTML, Next.js, Vite, Vue, Svelte. One script tag.",
+                href: "https://docs.galacha.me/docs/platforms/web",
+              },
+              {
+                title: "React Native",
+                sub: "Native frames, touch trails, TouchCaptureView.",
+                href: "https://docs.galacha.me/docs/platforms/react-native",
+              },
+              {
+                title: "Privacy",
+                sub: "Strict defaults. Mask what you want, keep the rest.",
+                href: "https://docs.galacha.me/docs/features/privacy",
+              },
+              {
+                title: "Touch trails",
+                sub: "How swipes, taps, and gestures show up in replays.",
+                href: "https://docs.galacha.me/docs/features/touches",
+              },
+              {
+                title: "Configuration",
+                sub: "Every option the SDK accepts. Web + RN, side by side.",
+                href: "https://docs.galacha.me/docs/api",
+              },
+            ].map((d) => (
+              <a
+                key={d.href}
+                href={d.href}
+                target="_blank"
+                rel="noopener"
+                className="group relative p-4 rounded-xl no-underline overflow-hidden transition-all duration-300"
+                style={{
+                  background: `${T.s1}80`,
+                  backdropFilter: "blur(20px)",
+                  border: `1px solid ${T.glow}08`,
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = `${T.glow}0a`;
+                  e.currentTarget.style.borderColor = `${T.glow}25`;
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = `${T.s1}80`;
+                  e.currentTarget.style.borderColor = `${T.glow}08`;
+                }}
+              >
+                <div className="flex items-start justify-between mb-1.5">
+                  <h3
+                    className="text-[.88rem] font-bold"
+                    style={{ fontFamily: "'Noto Serif JP',serif", color: T.text }}
+                  >
+                    <span
+                      className="inline-block w-2 h-px mr-2 align-middle rounded-full"
+                      style={{ background: T.glow }}
+                    />
+                    {d.title}
+                  </h3>
+                  <span
+                    className="text-[.85rem] transition-transform duration-300 group-hover:translate-x-0.5"
+                    style={{ color: T.faint }}
+                  >
+                    ↗
+                  </span>
+                </div>
+                <p className="text-[.72rem] leading-relaxed" style={{ color: T.muted }}>
+                  {d.sub}
+                </p>
+              </a>
+            ))}
+          </div>
+
+          <div className="mt-6 text-center" data-r>
+            <a
+              href="https://docs.galacha.me/"
+              target="_blank"
+              rel="noopener"
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-full text-[.72rem] font-medium tracking-[.1em] uppercase no-underline transition-all duration-300"
+              style={{
+                border: `1px solid ${T.glow}30`,
+                color: T.glow,
+                background: `${T.glow}06`,
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = `${T.glow}12`;
+                e.currentTarget.style.borderColor = `${T.glow}50`;
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = `${T.glow}06`;
+                e.currentTarget.style.borderColor = `${T.glow}30`;
+              }}
+            >
+              Open full docs <span>→</span>
+            </a>
+          </div>
+        </section>
+
         {/* ── CTA ── */}
         <section className="py-24 px-6 text-center relative overflow-hidden">
           <div className="absolute" style={{ top: "45%", left: "50%", width: "40vw", height: "28vw", transform: "translate(-50%,-50%)", background: `radial-gradient(ellipse,${T.glow}0a 0%,${T.deep}05 40%,transparent 70%)`, filter: "blur(60px)", animation: "b1 5s ease-in-out infinite alternate" }} />

@@ -11,11 +11,12 @@ const withMDX = createMDX({
       [
         rehypePrettyCode,
         {
-          theme: {
-            dark: "github-dark",
-            light: "github-dark",
-          },
+          theme: "github-dark",
           keepBackground: false,
+          defaultLang: {
+            block: "plaintext",
+            inline: "plaintext",
+          },
         },
       ],
     ],
