@@ -107,14 +107,17 @@ export function startScreenRecorder(
     if (sub) subscriptions.push(sub);
   }
 
-  // Listen for native touches (captured at Activity level, never blocks gestures)
-  const touchSub = nativeEmitter?.addListener('onNativeTouch', (event: { action: string; x: number; y: number; timestamp: number }) => {
+  // Listen for native touches (captured at Activity level, never blocks gestures).
+  // Actions: 'press' | 'move' | 'release' — 'move' is throttled to ~30Hz natively
+  // so we can replay smooth scroll/drag trails without flooding the buffer.
+  const touchSub = nativeEmitter?.addListener('onNativeTouch', (event: { action: string; x: number; y: number; normalized?: boolean; timestamp: number }) => {
     buffer.push({
       type: 'touch' as unknown as MobileEventType,
       timestamp: event.timestamp,
       action: event.action,
       x: event.x,
       y: event.y,
+      normalized: event.normalized === true,
     } as unknown as ScreenSnapshotEvent);
   });
   if (touchSub) subscriptions.push(touchSub);
