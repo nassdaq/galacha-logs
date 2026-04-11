@@ -1,6 +1,6 @@
 "use client";
 
-import { Play, Zap, FolderOpen } from "lucide-react";
+import { Play, Lightning, FolderOpen } from "@phosphor-icons/react";
 
 interface Props {
   totalSessions: number;
@@ -11,7 +11,7 @@ interface Props {
 
 const stats = [
   { key: "sessions", label: "Sessions", icon: Play, color: "#7c3aed" },
-  { key: "events", label: "Events", icon: Zap, color: "#38a169" },
+  { key: "events", label: "Events", icon: Lightning, color: "#38a169" },
   { key: "projects", label: "Projects", icon: FolderOpen, color: "#d69e2e" },
 ] as const;
 
@@ -44,7 +44,7 @@ export default function QuickStats({
               className="w-10 h-10 rounded-xl flex items-center justify-center mb-3"
               style={{ backgroundColor: "var(--t-well-bg)" }}
             >
-              <Icon className="w-[18px] h-[18px]" style={{ color: "var(--t-glow)" }} />
+              <Icon weight="duotone" size={18} style={{ color: "var(--t-glow)" }} />
             </div>
             {loading ? (
               <div className="h-7 rounded w-14 mb-1 animate-pulse" style={{ backgroundColor: "var(--t-skeleton)" }} />
