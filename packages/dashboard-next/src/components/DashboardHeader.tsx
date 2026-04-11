@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getUser } from "@/lib/auth";
-import { Search } from "lucide-react";
+import { MagnifyingGlass } from "@phosphor-icons/react";
 
 export default function DashboardHeader() {
   const [name, setName] = useState("");
@@ -58,7 +58,7 @@ export default function DashboardHeader() {
           className="flex items-center gap-2 rounded-lg px-3 py-2 w-[200px] lg:w-[240px]"
           style={{ backgroundColor: "var(--t-well-bg)", border: "1px solid var(--t-surface-3)" }}
         >
-          <Search className="w-4 h-4" style={{ color: "var(--t-text-faint)" }} />
+          <MagnifyingGlass weight="duotone" size={16} style={{ color: "var(--t-text-faint)" }} />
           <input
             type="text"
             placeholder="Search sessions..."
