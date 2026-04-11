@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import type { Session } from "@/lib/types";
-import { Monitor, Smartphone, Tablet, ChevronLeft, ChevronRight } from "lucide-react";
+import { Monitor, DeviceMobile, DeviceTablet, CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { parseUserAgent, formatScreen } from "@/lib/device";
 import { timezoneToCountry, countryNameToFlag, codeToFlag } from "@/lib/geo";
 import { prefetchSegments } from "@/components/ReplayPlayer";
@@ -39,9 +39,9 @@ function formatTimeAgo(dateStr: string): string {
 
 function DeviceIcon({ device }: { device: string }) {
   const style = { color: "var(--t-glow)" };
-  if (device === "Mobile") return <Smartphone className="w-3.5 h-3.5" style={style} />;
-  if (device === "Tablet") return <Tablet className="w-3.5 h-3.5" style={style} />;
-  return <Monitor className="w-3.5 h-3.5" style={style} />;
+  if (device === "Mobile") return <DeviceMobile weight="duotone" size={14} style={style} />;
+  if (device === "Tablet") return <DeviceTablet weight="duotone" size={14} style={style} />;
+  return <Monitor weight="duotone" size={14} style={style} />;
 }
 
 /** Build location string from session metadata — tries GeoIP first, falls back to timezone */
@@ -214,7 +214,7 @@ export default function RecentSessions({
             onMouseEnter={(e) => { if (hasPrev) e.currentTarget.style.backgroundColor = "var(--t-hover)"; }}
             onMouseLeave={(e) => { if (hasPrev) e.currentTarget.style.backgroundColor = "var(--t-well-bg)"; }}
           >
-            <ChevronLeft className="w-3.5 h-3.5" />
+            <CaretLeft weight="duotone" size={14} />
             Prev
           </button>
 
@@ -238,7 +238,7 @@ export default function RecentSessions({
             onMouseLeave={(e) => { if (hasNext) e.currentTarget.style.backgroundColor = "var(--t-well-bg)"; }}
           >
             Next
-            <ChevronRight className="w-3.5 h-3.5" />
+            <CaretRight weight="duotone" size={14} />
           </button>
         </div>
       )}
