@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Check } from "lucide-react";
+import { Copy, Check } from "@phosphor-icons/react";
 import type { Project } from "@/lib/types";
 
 interface Props {
@@ -152,9 +152,9 @@ export default function ApiKeyCard({ project }: Props) {
               }}
             >
               {copied ? (
-                <Check className="w-4 h-4 text-white" />
+                <Check weight="duotone" size={16} className="text-white" />
               ) : (
-                <Copy className="w-4 h-4 text-white/70" />
+                <Copy weight="duotone" size={16} className="text-white/70" />
               )}
             </button>
           </div>
