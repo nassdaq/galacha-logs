@@ -2,7 +2,7 @@
 
 import type { Session } from "@/lib/types";
 import { parseUserAgent } from "@/lib/device";
-import { Monitor, Smartphone, Tablet, Globe } from "lucide-react";
+import { Monitor, DeviceMobile, DeviceTablet, Globe } from "@phosphor-icons/react";
 import { timezoneToCountry } from "@/lib/geo";
 
 interface Props {
@@ -65,9 +65,9 @@ export default function DeviceBreakdown({ sessions, loading }: Props) {
   const topCountries = Object.entries(countryCounts).sort((a, b) => b[1].count - a[1].count).slice(0, 4);
 
   const deviceIcon = (type: string) => {
-    if (type === "Desktop") return <Monitor className="w-3.5 h-3.5" style={{ color: "#38a169" }} />;
-    if (type === "Mobile") return <Smartphone className="w-3.5 h-3.5" style={{ color: "var(--t-glow)" }} />;
-    if (type === "Tablet") return <Tablet className="w-3.5 h-3.5" style={{ color: "#d69e2e" }} />;
+    if (type === "Desktop") return <Monitor weight="duotone" size={14} style={{ color: "#38a169" }} />;
+    if (type === "Mobile") return <DeviceMobile weight="duotone" size={14} style={{ color: "var(--t-glow)" }} />;
+    if (type === "Tablet") return <DeviceTablet weight="duotone" size={14} style={{ color: "#d69e2e" }} />;
     return null;
   };
 
@@ -133,7 +133,7 @@ export default function DeviceBreakdown({ sessions, loading }: Props) {
       {topCountries.length > 0 && (
         <>
           <h4 className="text-[11px] font-medium uppercase tracking-wider mb-2.5 flex items-center gap-1.5" style={{ color: "var(--t-text-faint)" }}>
-            <Globe className="w-3 h-3" /> Locations
+            <Globe weight="duotone" size={12} /> Locations
           </h4>
           <div className="space-y-1.5">
             {topCountries.map(([code, { count, flag }]) => (
