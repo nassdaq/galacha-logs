@@ -1,0 +1,191 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --brand: #8952f1;
+  --brand-glow: rgba(137, 82, 241, 0.4);
+  --ink-0: #000000;
+  --ink-1: #0a0a0b;
+  --ink-2: #101013;
+  --ink-3: #17171c;
+  --ink-4: #1f1f26;
+  --ink-5: #2a2a33;
+  --text: #f5f5f7;
+  --text-muted: #a0a0a8;
+  --text-faint: #6b6b74;
+  --line: rgba(255, 255, 255, 0.06);
+}
+
+html {
+  background: var(--ink-0);
+  color: var(--text);
+  color-scheme: dark;
+  font-family: var(--font-sans), Geist, system-ui, sans-serif;
+}
+
+body {
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(137, 82, 241, 0.12), transparent 60%),
+    var(--ink-0);
+  min-height: 100vh;
+  font-feature-settings: "cv11", "ss01", "ss03";
+}
+
+::selection {
+  background: var(--brand);
+  color: #fff;
+}
+
+/* Code blocks — rehype-pretty-code */
+pre {
+  @apply overflow-x-auto py-4 px-5 my-4 rounded-xl text-[13px];
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--line);
+}
+pre code {
+  display: grid;
+  counter-reset: line;
+}
+code {
+  font-family: var(--font-mono);
+  font-feature-settings: "liga" 0;
+}
+:not(pre) > code {
+  @apply text-[13px] px-1.5 py-0.5 rounded;
+  background: rgba(137, 82, 241, 0.1);
+  color: #c9b3ff;
+}
+[data-rehype-pretty-code-figure] pre {
+  position: relative;
+}
+[data-line] {
+  @apply px-4 border-l-2 border-l-transparent;
+}
+[data-highlighted-line] {
+  background: rgba(137, 82, 241, 0.08);
+  border-l-color: var(--brand);
+}
+
+/* MDX content — readable defaults */
+.mdx h1 {
+  @apply text-[34px] font-semibold mb-3 mt-0;
+  font-family: var(--font-sans), Geist, system-ui, sans-serif;
+  color: var(--text);
+  letter-spacing: -0.025em;
+}
+.mdx h2 {
+  @apply text-[22px] font-semibold mt-12 mb-3;
+  font-family: var(--font-sans), Geist, system-ui, sans-serif;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+.mdx h3 {
+  @apply text-[17px] font-semibold mt-8 mb-2;
+  font-family: var(--font-sans), Geist, system-ui, sans-serif;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+.mdx h4 {
+  @apply text-[15px] font-semibold mt-6 mb-2;
+  font-family: var(--font-sans), Geist, system-ui, sans-serif;
+  color: var(--text);
+}
+.mdx p {
+  @apply text-[15px] leading-relaxed mb-4;
+  color: var(--text-muted);
+}
+.mdx a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(137, 82, 241, 0.4);
+  transition: text-decoration-color 0.2s;
+}
+.mdx a:hover {
+  text-decoration-color: var(--brand);
+}
+.mdx ul {
+  @apply list-disc pl-6 mb-4 text-[15px] leading-relaxed;
+  color: var(--text-muted);
+}
+.mdx ol {
+  @apply list-decimal pl-6 mb-4 text-[15px] leading-relaxed;
+  color: var(--text-muted);
+}
+.mdx li {
+  @apply mb-1;
+}
+.mdx strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.mdx blockquote {
+  @apply border-l-2 pl-4 my-4 italic text-[14px];
+  border-color: var(--brand);
+  color: var(--text-muted);
+}
+.mdx hr {
+  @apply my-8 border-0 h-px;
+  background: var(--line);
+}
+
+/* Tables */
+.mdx table {
+  @apply w-full my-6 text-[13px] border-collapse;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  display: block;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+@media (min-width: 768px) {
+  .mdx table {
+    display: table;
+    white-space: normal;
+  }
+}
+.mdx thead tr {
+  background: rgba(255, 255, 255, 0.02);
+}
+.mdx th {
+  @apply text-left px-4 py-2.5 font-medium;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.mdx td {
+  @apply px-4 py-2.5 align-top;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--line);
+}
+.mdx tbody tr:last-child td {
+  border-bottom: none;
+}
+.mdx tbody tr:nth-child(even) td {
+  background: rgba(255, 255, 255, 0.012);
+}
+.mdx td:first-child {
+  color: var(--text);
+  font-weight: 500;
+}
+.mdx td code, .mdx th code {
+  font-size: 12px;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ink-4);
+  border-radius: 5px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-5);
+}
