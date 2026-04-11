@@ -336,7 +336,7 @@ export default function LandingPage() {
             <div className="p-5 overflow-x-auto">
               <pre className="text-[.75rem] leading-[2]" style={{ fontFamily: "'IBM Plex Mono',monospace", color: T.muted }}>
                 <code>
-                  <span style={{ color: T.glow }}>&lt;script</span> <span style={{ color: "#c4b5fd" }}>src</span>=<span style={{ color: T.text }}>&quot;https://sdk.galacha.me/galacha.umd.js&quot;</span><span style={{ color: T.glow }}>&gt;&lt;/script&gt;</span>{"\n"}
+                  <span style={{ color: T.glow }}>&lt;script</span> <span style={{ color: "#c4b5fd" }}>src</span>=<span style={{ color: T.text }}>&quot;https://sdk.galacha.me/sdk/latest/galacha.umd.js&quot;</span><span style={{ color: T.glow }}>&gt;&lt;/script&gt;</span>{"\n"}
                   <span style={{ color: T.glow }}>&lt;script&gt;</span>{"\n"}
                   {"  "}<span style={{ color: T.text }}>Galacha</span>.<span style={{ color: T.glow }}>init</span>({"{"} <span style={{ color: "#c4b5fd" }}>projectKey</span>: <span style={{ color: T.text }}>&apos;YOUR_KEY&apos;</span> {"}"});{"\n"}
                   <span style={{ color: T.glow }}>&lt;/script&gt;</span>

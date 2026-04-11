@@ -108,7 +108,7 @@ Galacha.initialize(
       return {
         label: 'Web',
         docs: 'https://docs.galacha.me/docs/platforms/web',
-        snippet: `<script src="https://sdk.galacha.me/galacha.umd.js"></script>
+        snippet: `<script src="https://sdk.galacha.me/sdk/latest/galacha.umd.js"></script>
 <script>
   Galacha.init({ projectKey: '${apiKey}' });
 </script>`
