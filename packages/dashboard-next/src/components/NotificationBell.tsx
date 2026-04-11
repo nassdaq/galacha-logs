@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { Bell } from "lucide-react";
+import { Bell } from "@phosphor-icons/react";
 import { api } from "@/lib/api";
 
 interface Notification {
@@ -72,7 +72,7 @@ export default function NotificationBell() {
         onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "transparent"; }}
         title="Notifications"
       >
-        <Bell className="w-[18px] h-[18px]" />
+        <Bell weight="duotone" size={18} />
         {unread > 0 && (
           <span
             className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 rounded-full flex items-center justify-center text-[9px] font-bold px-1"
