@@ -1,7 +1,7 @@
 "use client";
 
 import { useTheme } from "@/lib/theme";
-import { Sun, Moon, Monitor } from "lucide-react";
+import { Sun, Moon, Monitor } from "@phosphor-icons/react";
 
 export default function ThemeToggle() {
   const { theme, setTheme } = useTheme();
@@ -30,9 +30,9 @@ export default function ThemeToggle() {
         e.currentTarget.style.color = "var(--t-text-muted)";
       }}
     >
-      {theme === "light" && <Sun className="w-[18px] h-[18px]" />}
-      {theme === "dark" && <Moon className="w-[18px] h-[18px]" />}
-      {theme === "system" && <Monitor className="w-[18px] h-[18px]" />}
+      {theme === "light" && <Sun weight="duotone" size={18} />}
+      {theme === "dark" && <Moon weight="duotone" size={18} />}
+      {theme === "system" && <Monitor weight="duotone" size={18} />}
     </button>
   );
 }
