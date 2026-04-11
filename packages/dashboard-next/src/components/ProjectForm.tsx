@@ -3,7 +3,7 @@
 import { useState, type FormEvent, useEffect } from "react";
 import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
-import { Globe, Smartphone, Layers, Apple, Bot, X, Plus, Sparkles } from "lucide-react";
+import { Globe, DeviceMobile, Stack, AppleLogo, Robot, X, Plus, Sparkle } from "@phosphor-icons/react";
 import type { ProjectPlatform } from "@/lib/types";
 
 interface Props {
@@ -12,10 +12,10 @@ interface Props {
 
 const PLATFORMS: { value: ProjectPlatform; label: string; icon: typeof Globe; description: string; available: boolean }[] = [
   { value: 'web', label: 'Web', icon: Globe, description: 'JavaScript/TypeScript', available: true },
-  { value: 'react-native', label: 'React Native', icon: Smartphone, description: 'iOS & Android', available: true },
-  { value: 'flutter', label: 'Flutter', icon: Layers, description: 'Cross-platform', available: false },
-  { value: 'swift', label: 'Swift', icon: Apple, description: 'Native iOS/macOS', available: false },
-  { value: 'kotlin', label: 'Kotlin', icon: Bot, description: 'Native Android', available: false },
+  { value: 'react-native', label: 'React Native', icon: DeviceMobile, description: 'iOS & Android', available: true },
+  { value: 'flutter', label: 'Flutter', icon: Stack, description: 'Cross-platform', available: false },
+  { value: 'swift', label: 'Swift', icon: AppleLogo, description: 'Native iOS/macOS', available: false },
+  { value: 'kotlin', label: 'Kotlin', icon: Robot, description: 'Native Android', available: false },
 ];
 
 export default function ProjectForm({ onCreated }: Props) {
@@ -97,7 +97,7 @@ export default function ProjectForm({ onCreated }: Props) {
           e.currentTarget.style.boxShadow = "0 4px 20px rgba(124,58,237,0.25)";
         }}
       >
-        <Plus className="w-4 h-4" />
+        <Plus weight="duotone" size={16} />
         New project
       </button>
 
@@ -137,7 +137,7 @@ export default function ProjectForm({ onCreated }: Props) {
               onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = "var(--t-hover)"; e.currentTarget.style.color = "var(--t-text)"; }}
               onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "transparent"; e.currentTarget.style.color = "var(--t-text-muted)"; }}
             >
-              <X className="w-4 h-4" />
+              <X weight="duotone" size={16} />
             </button>
 
             {/* Header */}
@@ -146,7 +146,7 @@ export default function ProjectForm({ onCreated }: Props) {
                 className="w-10 h-10 rounded-xl flex items-center justify-center"
                 style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))" }}
               >
-                <Sparkles className="w-5 h-5 text-white" />
+                <Sparkle weight="duotone" size={20} className="text-white" />
               </div>
               <div>
                 <h3 className="text-[17px] font-semibold" style={{ color: "var(--t-text)" }}>
@@ -226,7 +226,8 @@ export default function ProjectForm({ onCreated }: Props) {
                         }}
                       >
                         <Icon
-                          className="w-5 h-5"
+                          weight="duotone"
+                          size={20}
                           style={{ color: isSelected ? "var(--t-glow)" : "var(--t-text-muted)" }}
                         />
                         <span
@@ -267,7 +268,7 @@ export default function ProjectForm({ onCreated }: Props) {
                     </>
                   ) : (
                     <>
-                      <Plus className="w-4 h-4" />
+                      <Plus weight="duotone" size={16} />
                       Create project
                     </>
                   )}
