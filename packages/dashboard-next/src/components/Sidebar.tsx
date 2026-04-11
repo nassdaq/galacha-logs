@@ -5,10 +5,10 @@ import { usePathname } from "next/navigation";
 import { clearAuth, getUser } from "@/lib/auth";
 import {
   FolderOpen,
-  Settings,
-  LogOut,
-  Shield,
-} from "lucide-react";
+  Gear,
+  SignOut,
+  ShieldCheck,
+} from "@phosphor-icons/react";
 import ThemeToggle from "@/components/ThemeToggle";
 import NotificationBell from "@/components/NotificationBell";
 import { useMemo } from "react";
@@ -17,7 +17,7 @@ const ADMIN_ID = process.env.NEXT_PUBLIC_ADMIN_USER_ID || "b476dfe0-c6bd-42dc-95
 
 const baseNavItems = [
   { label: "Projects", href: "/projects", icon: FolderOpen },
-  { label: "Settings", href: "/settings", icon: Settings },
+  { label: "Settings", href: "/settings", icon: Gear },
 ];
 
 export default function Sidebar() {
@@ -27,7 +27,7 @@ export default function Sidebar() {
     return user?.user_id === ADMIN_ID;
   }, []);
   const navItems = isAdmin
-    ? [...baseNavItems, { label: "Admin", href: "/admin", icon: Shield }]
+    ? [...baseNavItems, { label: "Admin", href: "/admin", icon: ShieldCheck }]
     : baseNavItems;
 
   return (
@@ -88,7 +88,7 @@ export default function Sidebar() {
                   }
                 }}
               >
-                <Icon className="w-[18px] h-[18px]" />
+                <Icon weight="duotone" size={18} />
               </Link>
             );
           })}
@@ -116,7 +116,7 @@ export default function Sidebar() {
               e.currentTarget.style.backgroundColor = "transparent";
             }}
           >
-            <LogOut className="w-[18px] h-[18px]" />
+            <SignOut weight="duotone" size={18} />
           </button>
 
         </div>
@@ -147,7 +147,7 @@ export default function Sidebar() {
                   : { color: "var(--t-text-muted)" }
               }
             >
-              <Icon className="w-5 h-5" style={isActive ? { color: "#fff" } : undefined} />
+              <Icon weight="duotone" size={20} style={isActive ? { color: "#fff" } : undefined} />
               <span
                 className="text-[9px] font-medium"
                 style={isActive ? { color: "#fff" } : { color: "var(--t-text-faint)" }}
