@@ -1,0 +1,85 @@
+# Quickstart
+
+Five minutes. Four steps.
+
+## 1. Create a project
+
+Sign in at [galacha.me](https://galacha.me), click **New Project**, pick a platform. Grab the **project key** from the project detail page, a long hex string like `de762ec3ec20aa17b167ec806a386c94****************`. That's what the SDK authenticates with.
+
+## 2. Install
+
+### Web (any framework)
+
+```html
+<script src="https://sdk.galacha.me/v1/galacha.min.js"></script>
+```
+
+That's the whole install. No npm package, no build step. If you need the bundle vendored (strict CSP, air-gapped network), email [kelvin@galacha.me](mailto:kelvin@galacha.me).
+
+### React Native (Expo)
+
+```bash
+npx expo install @galacha/react-native
+```
+
+Then rebuild the dev client . a JS reload won't pick up the native module:
+
+```bash
+npx expo run:android
+# or
+npx expo run:ios
+```
+
+## 3. Initialize
+
+### Web . plain HTML
+
+```html
+<script>
+  Galacha.init({ projectKey: "your_project_key" });
+</script>
+```
+
+### Web . Next.js, React, Vue, etc.
+
+See [the Web page](/docs/platforms/web) for framework-specific snippets. All follow the same pattern: mount a client-only effect, inject the CDN script, call `Galacha.init()`.
+
+### React Native
+
+```tsx
+// app/_layout.tsx  (Expo Router)
+import { useEffect } from "react";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import Galacha, { TouchCaptureView } from "@galacha/react-native";
+
+export default function RootLayout() {
+  useEffect(() => {
+    Galacha.init({
+      projectKey: process.env.EXPO_PUBLIC_GALACHA_PROJECT_KEY!,
+    });
+  }, []);
+
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <TouchCaptureView buffer={Galacha.getBuffer()!}>
+        {/* rest of your providers + navigation */}
+      </TouchCaptureView>
+    </GestureHandlerRootView>
+  );
+}
+```
+
+> `<TouchCaptureView>` is required for touch trails. Without it, you'll still get screen frames . but taps and swipes won't render in the replay.
+
+## 4. Watch the replay
+
+Open your app, click around, scroll, trigger an error. Go to the dashboard → your project → Sessions. The session appears within a few seconds. Click it to scrub through the replay.
+
+---
+
+## Next steps
+
+- [Web install details](/docs/platforms/web) . Next.js, Vite, Vue, Svelte snippets
+- [React Native details](/docs/platforms/react-native) . `TouchCaptureView`, privacy masking, touch trails
+- [Privacy & masking](/docs/features/privacy) . what gets recorded, what doesn't
+- [Configuration reference](/docs/api) . every option
