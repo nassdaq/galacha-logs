@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { Zap, Check, Mail } from "lucide-react";
+import { Lightning, Check, EnvelopeSimple } from "@phosphor-icons/react";
 
 const mono = { fontFamily: "Montserrat, system-ui, sans-serif" };
 
@@ -105,7 +105,7 @@ export default function BuySessionsCard({ compact = false }: Props) {
     return (
       <div className="flex flex-col items-center text-center py-4">
         <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-3" style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))" }}>
-          <Check className="w-6 h-6 text-white" />
+          <Check weight="duotone" size={24} className="text-white" />
         </div>
         <h3 className="text-[15px] font-semibold mb-1" style={{ ...mono, color: "var(--t-text)" }}>Payment Initiated</h3>
         <p className="text-[11px] mb-1" style={{ color: "var(--t-text-muted)" }}>Check your phone for the USSD prompt.</p>
@@ -199,14 +199,14 @@ export default function BuySessionsCard({ compact = false }: Props) {
       {/* Custom */}
       {isCustom && (
         <div className="rounded-xl p-4 text-center mb-3" style={{ backgroundColor: "var(--t-well-bg)" }}>
-          <Mail className="w-6 h-6 mx-auto mb-2" style={{ color: "var(--t-glow)" }} />
+          <EnvelopeSimple weight="duotone" size={24} className="mx-auto mb-2" style={{ color: "var(--t-glow)" }} />
           <p className="text-[11px] mb-2" style={{ color: "var(--t-text-muted)" }}>Need 100K+ ? Custom pricing.</p>
           <a
             href="mailto:hello@galacha.me?subject=Bulk%20Sessions"
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-medium no-underline"
             style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}
           >
-            <Mail className="w-3 h-3" /> Contact
+            <EnvelopeSimple weight="duotone" size={12} /> Contact
           </a>
         </div>
       )}
@@ -266,7 +266,7 @@ export default function BuySessionsCard({ compact = false }: Props) {
             className="w-full py-2.5 rounded-xl text-[12px] font-semibold tracking-wide flex items-center justify-center gap-1.5 disabled:opacity-50"
             style={{ background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }}
           >
-            {purchasing ? <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Zap className="w-3 h-3" />}
+            {purchasing ? <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Lightning weight="duotone" size={12} />}
             {purchasing ? "Processing…" : `Pay TZS ${total.toLocaleString()}`}
           </button>
         </>
