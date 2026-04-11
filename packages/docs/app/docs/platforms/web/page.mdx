@@ -7,7 +7,7 @@ The web SDK is framework-agnostic. Plain HTML, Next.js, Vite, Vue, Svelte . same
 Load the bundle from the CDN:
 
 ```html
-<script src="https://sdk.galacha.me/galacha.umd.js"></script>
+<script src="https://sdk.galacha.me/sdk/latest/galacha.umd.js"></script>
 ```
 
 The script is ~28KB gzipped, loads async, and exposes a global `Galacha` object with `init`, `identify`, `track`, `stop`, `flush`.
@@ -47,7 +47,7 @@ Full option list in the [configuration reference](/docs/api). If an option isn't
 <!DOCTYPE html>
 <html>
   <head>
-    <script src="https://sdk.galacha.me/galacha.umd.js"></script>
+    <script src="https://sdk.galacha.me/sdk/latest/galacha.umd.js"></script>
     <script>
       Galacha.init({ projectKey: "your_project_key" });
     </script>
@@ -83,7 +83,7 @@ export function Galacha() {
 
     if (!window.Galacha) {
       const s = document.createElement("script");
-      s.src = "https://sdk.galacha.me/galacha.umd.js";
+      s.src = "https://sdk.galacha.me/sdk/latest/galacha.umd.js";
       s.async = true;
       s.onload = () => window.Galacha?.init({ projectKey });
       document.head.appendChild(s);
@@ -130,7 +130,7 @@ export default function App({ Component, pageProps }: AppProps) {
   return (
     <>
       <Script
-        src="https://sdk.galacha.me/galacha.umd.js"
+        src="https://sdk.galacha.me/sdk/latest/galacha.umd.js"
         strategy="afterInteractive"
         onLoad={() => {
           window.Galacha?.init({
@@ -157,7 +157,7 @@ function Root() {
     const projectKey = import.meta.env.VITE_GALACHA_PROJECT_KEY;
     if (!projectKey) return;
     const s = document.createElement("script");
-    s.src = "https://sdk.galacha.me/galacha.umd.js";
+    s.src = "https://sdk.galacha.me/sdk/latest/galacha.umd.js";
     s.async = true;
     s.onload = () => (window as any).Galacha?.init({ projectKey });
     document.head.appendChild(s);
@@ -182,7 +182,7 @@ import App from "./App.vue";
 const projectKey = import.meta.env.VITE_GALACHA_PROJECT_KEY;
 if (projectKey) {
   const s = document.createElement("script");
-  s.src = "https://sdk.galacha.me/galacha.umd.js";
+  s.src = "https://sdk.galacha.me/sdk/latest/galacha.umd.js";
   s.async = true;
   s.onload = () => (window as any).Galacha?.init({ projectKey });
   document.head.appendChild(s);
@@ -201,7 +201,7 @@ if (browser) {
   const projectKey = import.meta.env.VITE_GALACHA_PROJECT_KEY;
   if (projectKey) {
     const s = document.createElement("script");
-    s.src = "https://sdk.galacha.me/galacha.umd.js";
+    s.src = "https://sdk.galacha.me/sdk/latest/galacha.umd.js";
     s.async = true;
     s.onload = () => (window as any).Galacha?.init({ projectKey });
     document.head.appendChild(s);
