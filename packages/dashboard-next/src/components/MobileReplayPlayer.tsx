@@ -229,6 +229,64 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
   // Touch overlays — tied to playback time (not frame index) so ripples fade smoothly
   // and actually disappear. Window: touches in the last 600ms of playback time.
   const RIPPLE_DURATION_MS = 600;
+  const TRAIL_FADE_MS = 800;
+
+  /** Group flat touch events into gestures: each gesture is press → moves → release. */
+  type TouchPoint = { x: number; y: number; t: number; normalized?: boolean };
+  type Gesture = {
+    id: number;
+    start: number;
+    end: number;      // release timestamp (or last-seen for in-progress)
+    points: TouchPoint[];
+    released: boolean;
+    dx: number;       // signed, normalized
+    dy: number;
+    direction: "up" | "down" | "left" | "right" | "tap";
+  };
+
+  const gestures: Gesture[] = useMemo(() => {
+    const out: Gesture[] = [];
+    let current: Gesture | null = null;
+    for (const t of touches) {
+      const tp: TouchPoint = { x: t.x, y: t.y, t: t.timestamp, normalized: t.normalized };
+      if (t.action === "press") {
+        // Close any open gesture (stray)
+        if (current) { current.released = true; out.push(current); }
+        current = {
+          id: t.timestamp,
+          start: t.timestamp,
+          end: t.timestamp,
+          points: [tp],
+          released: false,
+          dx: 0, dy: 0,
+          direction: "tap",
+        };
+      } else if (t.action === "move") {
+        if (current) { current.points.push(tp); current.end = t.timestamp; }
+      } else if (t.action === "release") {
+        if (current) {
+          current.points.push(tp);
+          current.end = t.timestamp;
+          current.released = true;
+          // Direction: signed delta, only classify as swipe if it moved
+          // enough on the normalized scale (>5% of screen).
+          const first = current.points[0];
+          const last = current.points[current.points.length - 1];
+          current.dx = last.x - first.x;
+          current.dy = last.y - first.y;
+          const magX = Math.abs(current.dx);
+          const magY = Math.abs(current.dy);
+          if (Math.max(magX, magY) > 0.05) {
+            current.direction = magY > magX ? (current.dy > 0 ? "down" : "up") : (current.dx > 0 ? "right" : "left");
+          }
+          out.push(current);
+          current = null;
+        }
+      }
+    }
+    if (current) out.push(current); // unreleased at end of recording
+    return out;
+  }, [touches]);
   useEffect(() => {
     if (!playing || currentTime >= duration) {
       setActiveTouches([]);
@@ -492,6 +550,68 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
     });
   };
 
+  // ── Touch trail renderer — stroke path following each gesture, with direction arrow ──
+  const renderTouchTrails = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const abs = startTime + currentTime;
+
+    // Active gestures: in-progress OR released within TRAIL_FADE_MS
+    const active = gestures.filter(g => {
+      if (g.start > abs) return false;
+      if (!g.released) return g.end >= abs - 200;
+      return abs - g.end <= TRAIL_FADE_MS;
+    });
+    if (active.length === 0) return null;
+
+    return (
+      <svg
+        className="pointer-events-none absolute inset-0"
+        width={canvas.clientWidth}
+        height={canvas.clientHeight}
+        style={{ zIndex: 4 }}
+      >
+        {active.map(g => {
+          // Build path from points that have been reached by current playback time.
+          const reached = g.points.filter(p => p.t <= abs);
+          if (reached.length === 0) return null;
+          const pts = reached.map(p => touchToDisplay(p, canvas)).map(d => ({ x: d.px, y: d.py }));
+          if (pts.length === 0) return null;
+          const d = pts.reduce((acc, p, i) => acc + (i === 0 ? `M${p.x},${p.y}` : ` L${p.x},${p.y}`), "");
+
+          const fadeAge = g.released ? Math.max(0, (abs - g.end) / TRAIL_FADE_MS) : 0;
+          const opacity = Math.max(0, 1 - fadeAge);
+
+          const last = pts[pts.length - 1];
+          const showArrow = g.released && g.direction !== "tap" && pts.length > 1;
+          const arrowRot = {
+            up: -90, down: 90, left: 180, right: 0, tap: 0,
+          }[g.direction];
+
+          return (
+            <g key={g.id} style={{ opacity }}>
+              <path
+                d={d}
+                fill="none"
+                stroke="rgba(168,85,247,0.95)"
+                strokeWidth={4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ filter: "drop-shadow(0 0 6px rgba(168,85,247,0.6))" }}
+              />
+              {showArrow && (
+                <g transform={`translate(${last.x},${last.y}) rotate(${arrowRot})`}>
+                  <circle r={14} fill="rgba(168,85,247,0.25)" stroke="rgba(168,85,247,1)" strokeWidth={2} />
+                  <path d="M -4 -5 L 5 0 L -4 5 Z" fill="rgba(255,255,255,0.95)" />
+                </g>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    );
+  };
+
   // ── Touch heatmap renderer — aggregated density map ──
   const renderHeatmap = () => {
     const canvas = canvasRef.current;
@@ -724,7 +844,7 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
               ) : frames.length > 0 ? (
                 <div className="relative overflow-hidden rounded-lg" style={{ aspectRatio: `${screenW} / ${screenH}`, maxHeight: "100%", maxWidth: 380 }}>
                   <canvas ref={canvasRef} className="w-full h-full" style={{ objectFit: "contain", display: "block" }} />
-                  {showHeatmap ? renderHeatmap() : renderTouchRipples()}
+                  {showHeatmap ? renderHeatmap() : (<>{renderTouchTrails()}{renderTouchRipples()}</>)}
                 </div>
               ) : (
                 <div className="text-center">
