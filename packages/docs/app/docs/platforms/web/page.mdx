@@ -1,18 +1,43 @@
 # Web
 
-The web SDK is framework-agnostic. Plain HTML, Next.js, Vite, Vue, Svelte . same bundle, same `Galacha.init()`, different lifecycle hook depending on your framework. There's no React-specific wrapper because there doesn't need to be one.
+Two ways to install on the web, depending on your stack:
 
-## Install
+| Stack | Install | Why |
+|---|---|---|
+| React / Next.js | `npm install @galacha/react` | Hooks, Provider, `<PrivateBlock>`, works in App Router |
+| Plain HTML, Vite, Vue, Svelte, anything else | `<script>` tag from CDN | One line, no build step |
 
-Load the bundle from the CDN:
+Both paths load the same underlying recorder (`sdk.galacha.me/sdk/latest/galacha.umd.js`). The React package is a thin wrapper: Provider mounts, hook exposes `identify` / `stop` / state, no extra bytes over the raw script.
+
+## Install — CDN script tag
 
 ```html
 <script src="https://sdk.galacha.me/sdk/latest/galacha.umd.js"></script>
 ```
 
-The script is ~28KB gzipped, loads async, and exposes a global `Galacha` object with `init`, `identify`, `track`, `stop`, `flush`.
+The script is ~28KB gzipped, loads async, exposes a global `Galacha` object with `init`, `identify`, `stop`.
 
-There is **no** `@galacha/sdk`, `@galacha/react`, `@galacha/vue`, or `@galacha/nextjs` npm package. If you need the bundle in your own build pipeline (air-gapped network, offline CDN, strict CSP), email [kelvin@galacha.me](mailto:kelvin@galacha.me) for a vendored drop.
+## Install — `@galacha/react` (npm)
+
+```bash
+npm install @galacha/react
+# or: pnpm add @galacha/react
+# or: yarn add @galacha/react
+```
+
+Wrap your app in `<GalachaProvider>`:
+
+```tsx
+import { GalachaProvider } from "@galacha/react";
+
+<GalachaProvider projectKey={process.env.NEXT_PUBLIC_GALACHA_PROJECT_KEY!}>
+  {children}
+</GalachaProvider>
+```
+
+That's it. The Provider lazy-loads the recorder from the CDN on mount, calls `init()`, and exposes `useGalacha()` / `useIdentify()` / `<PrivateBlock>` to the rest of your tree. Full API reference in the [`@galacha/react` section](#galacha-react-api) below.
+
+If you need the bundle vendored in your own pipeline (air-gapped network, strict CSP, offline CDN), email [kelvin@galacha.me](mailto:kelvin@galacha.me) for a drop.
 
 ## Configuration
 
@@ -62,50 +87,17 @@ Reload, interact for a few seconds, check the dashboard.
 
 ### Next.js . App Router
 
-Create a client component that calls `init` from a `useEffect`. Never from a server component . `window` doesn't exist there.
-
-```tsx
-// app/galacha.tsx
-"use client";
-
-import { useEffect } from "react";
-
-declare global {
-  interface Window {
-    Galacha?: { init: (opts: { projectKey: string }) => void };
-  }
-}
-
-export function Galacha() {
-  useEffect(() => {
-    const projectKey = process.env.NEXT_PUBLIC_GALACHA_PROJECT_KEY;
-    if (!projectKey) return;
-
-    if (!window.Galacha) {
-      const s = document.createElement("script");
-      s.src = "https://sdk.galacha.me/sdk/latest/galacha.umd.js";
-      s.async = true;
-      s.onload = () => window.Galacha?.init({ projectKey });
-      document.head.appendChild(s);
-    } else {
-      window.Galacha.init({ projectKey });
-    }
-  }, []);
-
-  return null;
-}
-```
-
 ```tsx
 // app/layout.tsx
-import { Galacha } from "./galacha";
+import { GalachaProvider } from "@galacha/react";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <Galacha />
-        {children}
+        <GalachaProvider projectKey={process.env.NEXT_PUBLIC_GALACHA_PROJECT_KEY!}>
+          {children}
+        </GalachaProvider>
       </body>
     </html>
   );
@@ -117,29 +109,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 NEXT_PUBLIC_GALACHA_PROJECT_KEY=your_project_key
 ```
 
-> The `NEXT_PUBLIC_` prefix is required. Without it the variable isn't exposed to the browser.
+> The `NEXT_PUBLIC_` prefix is required for Next.js to expose the variable to the browser. `GalachaProvider` is already a client component, safe to drop into a server `layout.tsx`.
 
 ### Next.js . Pages Router
 
 ```tsx
 // pages/_app.tsx
-import Script from "next/script";
+import { GalachaProvider } from "@galacha/react";
 import type { AppProps } from "next/app";
 
 export default function App({ Component, pageProps }: AppProps) {
   return (
-    <>
-      <Script
-        src="https://sdk.galacha.me/sdk/latest/galacha.umd.js"
-        strategy="afterInteractive"
-        onLoad={() => {
-          window.Galacha?.init({
-            projectKey: process.env.NEXT_PUBLIC_GALACHA_PROJECT_KEY!,
-          });
-        }}
-      />
+    <GalachaProvider projectKey={process.env.NEXT_PUBLIC_GALACHA_PROJECT_KEY!}>
       <Component {...pageProps} />
-    </>
+    </GalachaProvider>
   );
 }
 ```
@@ -148,26 +131,16 @@ export default function App({ Component, pageProps }: AppProps) {
 
 ```tsx
 // src/main.tsx
-import { StrictMode, useEffect } from "react";
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { GalachaProvider } from "@galacha/react";
 import App from "./App";
-
-function Root() {
-  useEffect(() => {
-    const projectKey = import.meta.env.VITE_GALACHA_PROJECT_KEY;
-    if (!projectKey) return;
-    const s = document.createElement("script");
-    s.src = "https://sdk.galacha.me/sdk/latest/galacha.umd.js";
-    s.async = true;
-    s.onload = () => (window as any).Galacha?.init({ projectKey });
-    document.head.appendChild(s);
-  }, []);
-  return <App />;
-}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Root />
+    <GalachaProvider projectKey={import.meta.env.VITE_GALACHA_PROJECT_KEY}>
+      <App />
+    </GalachaProvider>
   </StrictMode>,
 );
 ```
@@ -213,17 +186,113 @@ export const load = () => ({});
 
 ---
 
-## After init . identify, stop
+## `@galacha/react` API
 
-The web SDK exposes a short public surface. Three functions, all accessed through the `window.Galacha` global after the CDN script loads.
+Everything the package exports. Peer dep `react >= 17`. Works in Vite, CRA, Next.js App Router + Pages Router, Remix, TanStack Start.
+
+### `<GalachaProvider>`
+
+Wraps your tree, lazy-loads the recorder from the CDN, calls `Galacha.init()` exactly once per page load. Safe under React StrictMode, HMR, and multiple mounts.
+
+```tsx
+import { GalachaProvider } from "@galacha/react";
+
+<GalachaProvider
+  projectKey="your_project_key"
+  // Everything below is optional
+  debug={false}
+  disabled={process.env.NODE_ENV === "test"}
+  maskInputs={true}
+  captureConsole={true}
+  captureNetwork={true}
+  captureErrors={true}
+  flushIntervalMs={5000}
+  flushMaxEvents={50}
+  sessionTimeoutMs={30 * 60 * 1000}
+>
+  {children}
+</GalachaProvider>
+```
+
+| Prop | Type | Default | Purpose |
+|---|---|---|---|
+| `projectKey` | `string` | **required** | Token from the dashboard |
+| `disabled` | `boolean` | `false` | Skip loading the SDK entirely (test envs) |
+| `debug` | `boolean` | `false` | Verbose boot logging to the console |
+| `sdkUrl` | `string` | CDN default | Override the recorder URL |
+
+All other config fields map 1:1 to the [web SDK options](/docs/api).
+
+### `useGalacha()`
+
+```tsx
+import { useGalacha } from "@galacha/react";
+
+function StatusBar() {
+  const { ready, sessionId, visitorId, identify, stop } = useGalacha();
+  return (
+    <span>
+      {ready ? "recording" : "loading"} . session {sessionId ?? "-"}
+    </span>
+  );
+}
+```
+
+Returns:
+
+| Field | Type | Purpose |
+|---|---|---|
+| `ready` | `boolean` | `true` once the recorder has booted |
+| `sessionId` | `string \| null` | Current session ID |
+| `visitorId` | `string \| null` | Persistent anonymous visitor ID |
+| `identify(userId, traits?)` | `function` | Attach user identity. Buffered if called before ready |
+| `stop()` | `function` | Tear down recording |
+
+### `useIdentify(userId, traits)`
+
+Declarative identify. Runs whenever `userId` changes. Safe with `null`.
+
+```tsx
+import { useIdentify } from "@galacha/react";
+
+function AppShell() {
+  const { user } = useAuth();
+  useIdentify(user?.id, { email: user?.email, name: user?.name });
+  return <Routes />;
+}
+```
+
+### `<PrivateBlock>`
+
+Marks a subtree as private. The recorder masks all inputs, textareas, and text inside:
+
+```tsx
+import { PrivateBlock } from "@galacha/react";
+
+<PrivateBlock>
+  <CreditCardForm />
+</PrivateBlock>
+```
+
+Pass `block` for a stronger guarantee (the subtree is dropped from the DOM snapshot, not just masked):
+
+```tsx
+<PrivateBlock block>
+  <SSNInput />
+</PrivateBlock>
+```
+
+---
+
+## After init . identify, stop (plain script users)
+
+If you load the CDN `<script>` directly (no `@galacha/react`), call these from `window.Galacha`:
 
 | Method | Signature | Purpose |
 |---|---|---|
 | `Galacha.init` | `(config) => void` | Start recording. Idempotent |
 | `Galacha.identify` | `(userId, traits?) => void` | Attach a user identity to the current + future sessions |
 | `Galacha.stop` | `() => void` | Stop recording and flush the buffer |
-
-`identify` takes two positional arguments: a string user ID, and an optional traits object.
 
 ```ts
 // After login
@@ -234,7 +303,7 @@ Galacha.identify(String(user.id), {
 });
 ```
 
-> There is no `Galacha.track()` or `Galacha.flush()` on web. Custom events and manual flushes exist on React Native only. On web, the SDK auto-captures everything unhandled . errors, clicks, navigation, network calls . so you rarely need a manual hook.
+> There is no `Galacha.track()` or `Galacha.flush()` on web. Custom events and manual flushes exist on React Native only. On web the SDK auto-captures everything unhandled, so you rarely need a manual hook.
 
 ## Route changes
 
@@ -244,8 +313,9 @@ The SDK patches `history.pushState` / `history.replaceState` and listens to `pop
 
 | Problem | Fix |
 |---|---|
-| Next.js SSR error about `window` | Call `init` from `useEffect`, not at module scope. |
+| Next.js SSR error about `window` | Use `<GalachaProvider>`, not manual `useEffect`. It's a client component by default. |
 | Env var undefined in the browser | Use `NEXT_PUBLIC_*` for Next.js, `VITE_*` for Vite, `EXPO_PUBLIC_*` for Expo. |
 | Strict CSP blocks the script | Allow `https://sdk.galacha.me` in `script-src` and `https://api.galacha.me` in `connect-src`. |
-| Password inputs visible in replay | They never are . they're always masked. If you're seeing values, you're looking at a `text` input. |
-| Dev-mode double init | React 18 strict mode double-invokes effects. `init` is idempotent. |
+| Password inputs visible in replay | They never are, always masked. If you see values, it's a `type="text"` field. |
+| `stop()` on logout means no recording until reload | Don't call `stop()` on logout. Let the next `identify()` re-tag the session. |
+| Dev-mode double init | `@galacha/react` is StrictMode-safe. Script tag path is idempotent. |

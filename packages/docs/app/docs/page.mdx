@@ -31,7 +31,7 @@ You don't host anything. You don't run your own database. You don't manage R2 bu
 
 ## How you install it
 
-**Web**: load the script bundle from `sdk.galacha.me/sdk/latest/galacha.umd.js` and call `Galacha.init({ projectKey })` on page load. There is no `@galacha/sdk`, `@galacha/react`, or `@galacha/nextjs` npm package. Plain HTML, Next.js, Vite, Vue, and Svelte all load the same bundle . the framework just determines which lifecycle hook you call `init` from. The [Web guide](/docs/platforms/web) has copy-paste snippets for each one.
+**Web**: two install paths. For **React or Next.js**, `npm install @galacha/react` and wrap your app in `<GalachaProvider projectKey="...">`. For **plain HTML / Vite / Vue / Svelte**, drop the `<script>` tag from `sdk.galacha.me/sdk/latest/galacha.umd.js` and call `Galacha.init({ projectKey })` on page load. Both paths load the same underlying recorder. See the [Web guide](/docs/platforms/web).
 
 **React Native**: install `@galacha/react-native` from npm, wrap your app in `<TouchCaptureView>`, and call `Galacha.init({ projectKey })` from a mount effect. The package ships Kotlin and Swift, so you rebuild the dev client after installing . a JS reload alone won't pick up the native module. See the [React Native guide](/docs/platforms/react-native).
 

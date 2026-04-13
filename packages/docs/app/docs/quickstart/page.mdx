@@ -8,13 +8,21 @@ Sign in at [galacha.me](https://galacha.me), click **New Project**, pick a platf
 
 ## 2. Install
 
-### Web (any framework)
+### React / Next.js
+
+```bash
+npm install @galacha/react
+```
+
+Hooks, Provider, `<PrivateBlock>`. Works in App Router + Pages Router + Vite + CRA.
+
+### Plain HTML, Vite, Vue, Svelte (CDN script)
 
 ```html
 <script src="https://sdk.galacha.me/sdk/latest/galacha.umd.js"></script>
 ```
 
-That's the whole install. No npm package, no build step. If you need the bundle vendored (strict CSP, air-gapped network), email [kelvin@galacha.me](mailto:kelvin@galacha.me).
+One line, no build step. If you need the bundle vendored (strict CSP, air-gapped network), email [kelvin@galacha.me](mailto:kelvin@galacha.me).
 
 ### React Native (Expo)
 
@@ -32,7 +40,23 @@ npx expo run:ios
 
 ## 3. Initialize
 
-### Web . plain HTML
+### React / Next.js
+
+```tsx
+import { GalachaProvider } from "@galacha/react";
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <GalachaProvider projectKey={process.env.NEXT_PUBLIC_GALACHA_PROJECT_KEY!}>
+      {children}
+    </GalachaProvider>
+  );
+}
+```
+
+That's it. `GalachaProvider` is a client component by default, safe to drop into `app/layout.tsx` (Next.js App Router), `_app.tsx` (Pages Router), or `main.tsx` (Vite / CRA).
+
+### Plain HTML
 
 ```html
 <script>
@@ -40,9 +64,9 @@ npx expo run:ios
 </script>
 ```
 
-### Web . Next.js, React, Vue, etc.
+### Vue, Svelte, other frameworks
 
-See [the Web page](/docs/platforms/web) for framework-specific snippets. All follow the same pattern: mount a client-only effect, inject the CDN script, call `Galacha.init()`.
+See [the Web page](/docs/platforms/web) for framework-specific snippets.
 
 ### React Native
 
