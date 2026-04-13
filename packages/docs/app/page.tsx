@@ -14,9 +14,11 @@ import {
   ArrowRight,
 } from "@phosphor-icons/react/dist/ssr";
 
+type PhosphorIcon = typeof Rocket;
+
 interface CardDef {
   href: string;
-  icon: React.ComponentType<{ size?: number; weight?: "duotone" | "regular" | "thin" | "light" | "fill" | "bold"; className?: string }>;
+  icon: PhosphorIcon;
   title: string;
   desc: string;
 }
