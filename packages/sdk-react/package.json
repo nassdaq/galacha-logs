@@ -1,0 +1,50 @@
+{
+  "name": "@galacha/react",
+  "version": "0.1.2",
+  "description": "React + Next.js bindings for the Galacha session replay SDK. Loads the web bundle from the CDN, exposes a tiny hooks API.",
+  "author": "Galacha",
+  "license": "UNLICENSED",
+  "homepage": "https://docs.galacha.me",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nassdaq/galacha"
+  },
+  "keywords": [
+    "galacha",
+    "session-replay",
+    "rrweb",
+    "react",
+    "nextjs",
+    "logrocket"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": ["dist", "README.md"],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "react": ">=17",
+    "react-dom": ">=17"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "react": "^18.3.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.7.0"
+  }
+}
