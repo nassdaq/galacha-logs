@@ -1,0 +1,166 @@
+# GalachaProvider
+
+The React context provider that boots the SDK and makes it available to the rest of your tree.
+
+## Install
+
+```bash
+npm install @galacha/react
+```
+
+## Basic usage
+
+```tsx
+import { GalachaProvider } from "@galacha/react";
+
+<GalachaProvider projectKey={process.env.NEXT_PUBLIC_GALACHA_PROJECT_KEY!}>
+  {children}
+</GalachaProvider>
+```
+
+That's all you need for most apps. The Provider lazy-loads the recorder bundle on mount, calls `init()`, and exposes the `useGalacha()` hook to children.
+
+## Where to mount it
+
+Once, as high in your tree as possible. Typically the root layout.
+
+### Next.js App Router
+
+```tsx
+// app/layout.tsx
+import { GalachaProvider } from "@galacha/react";
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <GalachaProvider projectKey={process.env.NEXT_PUBLIC_GALACHA_PROJECT_KEY!}>
+          {children}
+        </GalachaProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+The Provider is already a client component (the bundle carries `"use client"`). Safe to drop into a server layout directly.
+
+### Next.js Pages Router
+
+```tsx
+// pages/_app.tsx
+import { GalachaProvider } from "@galacha/react";
+
+export default function App({ Component, pageProps }: AppProps) {
+  return (
+    <GalachaProvider projectKey={process.env.NEXT_PUBLIC_GALACHA_PROJECT_KEY!}>
+      <Component {...pageProps} />
+    </GalachaProvider>
+  );
+}
+```
+
+### Vite / CRA
+
+```tsx
+// src/main.tsx
+import { GalachaProvider } from "@galacha/react";
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <GalachaProvider projectKey={import.meta.env.VITE_GALACHA_PROJECT_KEY}>
+      <App />
+    </GalachaProvider>
+  </StrictMode>,
+);
+```
+
+## Props
+
+| Prop | Type | Default | Required | Purpose |
+|---|---|---|---|---|
+| `projectKey` | `string` | — | **yes** | Token from the Galacha dashboard |
+| `children` | `ReactNode` | — | **yes** | Your app tree |
+| `apiUrl` | `string` | `https://api.galacha.me` | no | Override the API endpoint |
+| `sdkUrl` | `string` | CDN default | no | Override the recorder URL |
+| `disabled` | `boolean` | `false` | no | Skip loading entirely (tests) |
+| `debug` | `boolean` | `false` | no | Verbose console logs |
+| `maskInputs` | `boolean` | `true` | no | Mask input values |
+| `captureNetwork` | `boolean` | `true` | no | Capture fetch/XHR |
+| `captureErrors` | `boolean` | `true` | no | Auto-capture unhandled errors |
+| `captureConsole` | `boolean` | `true` | no | Capture console.log/warn/error |
+| `flushIntervalMs` | `number` | `5000` | no | Buffer flush cadence |
+| `flushMaxEvents` | `number` | `50` | no | Force-flush after N events |
+| `sessionTimeoutMs` | `number` | `1800000` | no | Idle ms before new session |
+
+## With full config
+
+```tsx
+<GalachaProvider
+  projectKey="4d4b83bcd00a..."
+  debug={process.env.NODE_ENV !== "production"}
+  disabled={process.env.NODE_ENV === "test"}
+  maskInputs={true}
+  captureConsole={true}
+  flushIntervalMs={3000}
+  flushMaxEvents={100}
+  sessionTimeoutMs={15 * 60 * 1000}
+>
+  <App />
+</GalachaProvider>
+```
+
+## First-mount wins
+
+The Provider's config is frozen on first mount. Changing props at runtime does **not** re-init the SDK:
+
+```tsx
+// ❌ Changing projectKey at runtime is a no-op
+<GalachaProvider projectKey={userSelectedKey}>
+```
+
+Why: `Galacha.init()` is idempotent per page load. If you need to switch projects, reload the page or unmount/remount via a `key` prop:
+
+```tsx
+<GalachaProvider key={projectKey} projectKey={projectKey}>
+  <App />
+</GalachaProvider>
+```
+
+The `key` change forces React to destroy the old Provider and mount a new one.
+
+## Safe with StrictMode / HMR / multiple Providers
+
+The boot logic runs as a **singleton** on `window.__galachaBoot`. React StrictMode's double-invoke, HMR remounts, and multiple `<GalachaProvider>` instances on the same page all share the same boot state. Only one `<script>` tag is injected, only one `Galacha.init()` call fires.
+
+## Disabling in tests
+
+```tsx
+<GalachaProvider projectKey="..." disabled={process.env.NODE_ENV === "test"}>
+  <App />
+</GalachaProvider>
+```
+
+With `disabled: true`, the Provider skips the script load and SDK init entirely. `useGalacha()` still returns a valid context value (`ready: false`, `identify`/`stop` become no-ops).
+
+## Debug logging
+
+```tsx
+<GalachaProvider projectKey="..." debug>
+```
+
+Prints to the console:
+
+```
+[galacha/react] booting { sdkUrl: '...', projectKey: '4d4b83bcd00a…' }
+[galacha/react] script injected https://sdk.galacha.me/sdk/latest/galacha.umd.js
+[galacha/react] script onload
+[galacha/react] init called. isReady: true
+```
+
+## Related
+
+- [useGalacha](/docs/react/use-galacha)
+- [useIdentify](/docs/react/use-identify)
+- [PrivateBlock](/docs/react/private-block)
+- [Configuration reference](/docs/api)

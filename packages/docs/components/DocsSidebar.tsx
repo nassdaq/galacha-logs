@@ -19,26 +19,67 @@ const nav: NavGroup[] = [
     items: [
       { title: "Introduction", href: "/docs" },
       { title: "Quickstart", href: "/docs/quickstart" },
+      { title: "How it works", href: "/docs/concepts/architecture" },
     ],
   },
   {
     title: "Install",
     items: [
-      { title: "Web", href: "/docs/platforms/web" },
+      { title: "Web (CDN)", href: "/docs/platforms/web" },
+      { title: "React / Next.js", href: "/docs/platforms/react" },
       { title: "React Native", href: "/docs/platforms/react-native" },
     ],
   },
   {
-    title: "Guides",
+    title: "Concepts",
     items: [
+      { title: "Projects & keys", href: "/docs/concepts/projects" },
+      { title: "Sessions", href: "/docs/concepts/sessions" },
+      { title: "Visitors", href: "/docs/concepts/visitors" },
+      { title: "Identifiers", href: "/docs/concepts/identifiers" },
+      { title: "Traits", href: "/docs/concepts/traits" },
+      { title: "Events & buffering", href: "/docs/concepts/events" },
+    ],
+  },
+  {
+    title: "Capture",
+    items: [
+      { title: "Screen replay", href: "/docs/features/replay" },
+      { title: "Clicks & taps", href: "/docs/features/clicks" },
       { title: "Touch trails", href: "/docs/features/touches" },
+      { title: "Network requests", href: "/docs/features/network" },
+      { title: "Console logs", href: "/docs/features/console" },
       { title: "Errors", href: "/docs/features/errors" },
-      { title: "Privacy", href: "/docs/features/privacy" },
+      { title: "Navigation", href: "/docs/features/navigation" },
+    ],
+  },
+  {
+    title: "Privacy",
+    items: [
+      { title: "Overview", href: "/docs/features/privacy" },
+      { title: "Masking inputs", href: "/docs/privacy/mask-inputs" },
+      { title: "PrivateBlock", href: "/docs/privacy/private-block" },
+      { title: "Full privacy mode", href: "/docs/privacy/full-mode" },
+      { title: "Data residency", href: "/docs/privacy/residency" },
+      { title: "Deleting user data", href: "/docs/privacy/delete" },
+    ],
+  },
+  {
+    title: "React API",
+    items: [
+      { title: "GalachaProvider", href: "/docs/react/provider" },
+      { title: "useGalacha", href: "/docs/react/use-galacha" },
+      { title: "useIdentify", href: "/docs/react/use-identify" },
+      { title: "PrivateBlock", href: "/docs/react/private-block" },
     ],
   },
   {
     title: "Reference",
-    items: [{ title: "Configuration", href: "/docs/api" }],
+    items: [
+      { title: "Configuration", href: "/docs/api" },
+      { title: "Troubleshooting", href: "/docs/troubleshooting" },
+      { title: "Changelog", href: "/docs/changelog" },
+    ],
   },
 ];
 

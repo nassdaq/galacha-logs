@@ -1,14 +1,3 @@
-/**
- * Search index for the Galacha docs.
- *
- * Hand-built because we only have a handful of pages, a fancy MDX-scan
- * pipeline would be overkill. Add a new page here when you publish one.
- *
- * The dialog does fuzzy substring matching over title + description +
- * keywords + headings, and surfaces sectionPath as a sub-entry so users
- * can jump straight to a heading.
- */
-
 export interface SearchSection {
   heading: string;
   id: string;
@@ -23,163 +12,275 @@ export interface SearchEntry {
 }
 
 export const searchIndex: SearchEntry[] = [
+  // ── Start ─────────────────────────────────────────────────────────────
   {
     title: "Introduction",
     path: "/docs",
-    description: "What Galacha is, how it works, and how you install it.",
-    keywords: ["intro", "overview", "what is", "logrocket", "session replay", "architecture"],
-    sections: [
-      { heading: "What gets captured", id: "what-gets-captured" },
-      { heading: "How it fits together", id: "how-it-fits-together" },
-      { heading: "How you install it", id: "how-you-install-it" },
-      { heading: "What Galacha is not", id: "what-galacha-is-not" },
-      { heading: "Pricing", id: "pricing-in-plain-words" },
-    ],
+    description: "What Galacha is, how it works, how you install it.",
+    keywords: ["intro", "overview", "what is", "logrocket", "session replay"],
+    sections: [],
   },
   {
     title: "Quickstart",
     path: "/docs/quickstart",
-    description: "Five minutes. Four steps. From zero to a recorded session.",
-    keywords: ["quickstart", "getting started", "five minutes", "install", "first session"],
-    sections: [
-      { heading: "1. Create a project", id: "1-create-a-project" },
-      { heading: "2. Install", id: "2-install" },
-      { heading: "3. Initialize", id: "3-initialize" },
-      { heading: "4. Watch the replay", id: "4-watch-the-replay" },
-    ],
+    description: "Five minutes. Four steps. Zero to recorded session.",
+    keywords: ["quickstart", "getting started", "install", "first session"],
+    sections: [],
   },
   {
-    title: "Web",
+    title: "How it works",
+    path: "/docs/concepts/architecture",
+    description: "The four pieces of Galacha: SDK, API, storage, dashboard.",
+    keywords: ["architecture", "how it works", "flow", "api", "storage", "overview"],
+    sections: [],
+  },
+
+  // ── Install ───────────────────────────────────────────────────────────
+  {
+    title: "Web (CDN)",
     path: "/docs/platforms/web",
-    description: "@galacha/react for React + Next.js, or a <script> tag for plain HTML / Vite / Vue / Svelte.",
+    description: "Install via <script> tag for plain HTML, Vite, Vue, Svelte.",
+    keywords: ["web", "html", "cdn", "script tag", "vanilla", "vite", "vue", "svelte"],
+    sections: [],
+  },
+  {
+    title: "React / Next.js",
+    path: "/docs/platforms/react",
+    description: "Install @galacha/react for React, Next.js, Remix, CRA.",
     keywords: [
-      "web",
-      "html",
-      "@galacha/react",
-      "galacha react",
-      "npm package",
+      "react",
       "next.js",
       "nextjs",
-      "nextjs app router",
-      "next.js pages router",
+      "app router",
+      "pages router",
       "vite",
-      "react",
-      "useGalacha",
-      "useIdentify",
+      "cra",
+      "remix",
+      "@galacha/react",
       "GalachaProvider",
-      "PrivateBlock",
-      "vue",
-      "svelte",
-      "sveltekit",
-      "cdn",
-      "script tag",
-      "projectKey",
-      "window.Galacha",
     ],
-    sections: [
-      { heading: "Install . CDN script tag", id: "install-cdn-script-tag" },
-      { heading: "Install . @galacha/react", id: "install-galacha-react-npm" },
-      { heading: "Copy-paste by framework", id: "copy-paste-by-framework" },
-      { heading: "@galacha/react API", id: "galacha-react-api" },
-      { heading: "After init", id: "after-init-identify-stop-plain-script-users" },
-      { heading: "Route changes", id: "route-changes" },
-      { heading: "Common pitfalls", id: "common-pitfalls" },
-    ],
+    sections: [],
   },
   {
     title: "React Native",
     path: "/docs/platforms/react-native",
-    description: "Native screen capture, touch trails, session resumption. Expo + bare RN.",
+    description: "Native screen capture, touch trails, Expo + bare RN.",
     keywords: [
       "react native",
       "rn",
       "expo",
       "android",
       "ios",
-      "kotlin",
-      "swift",
       "TouchCaptureView",
       "GalachaPrivate",
       "native",
-      "frame",
       "screen capture",
     ],
-    sections: [
-      { heading: "Install", id: "install" },
-      { heading: "Rebuild the native binary", id: "rebuild-the-native-binary" },
-      { heading: "Initialize", id: "initialize" },
-      { heading: "Identify the user", id: "identify-the-user" },
-      { heading: "Capture tuning", id: "capture-tuning" },
-      { heading: "Privacy . mask specific views", id: "privacy-mask-specific-views" },
-      { heading: "Privacy . full mode", id: "privacy-full-mode" },
-      { heading: "Touch trails", id: "touch-trails-android-v080" },
-      { heading: "Custom events", id: "custom-events" },
-      { heading: "Common pitfalls", id: "common-pitfalls" },
-    ],
+    sections: [],
+  },
+
+  // ── Concepts ──────────────────────────────────────────────────────────
+  {
+    title: "Projects & keys",
+    path: "/docs/concepts/projects",
+    description: "What a project owns, the project key, env var conventions.",
+    keywords: ["project", "project key", "apikey", "env var", "rotation"],
+    sections: [],
+  },
+  {
+    title: "Sessions",
+    path: "/docs/concepts/sessions",
+    description: "Session lifecycle, timeouts, session ID, session vs visitor.",
+    keywords: ["session", "session id", "timeout", "lifecycle", "idle"],
+    sections: [],
+  },
+  {
+    title: "Visitors",
+    path: "/docs/concepts/visitors",
+    description: "Persistent visitor ID, anonymous capture, visitor vs user.",
+    keywords: ["visitor", "visitor id", "anonymous", "localStorage"],
+    sections: [],
+  },
+  {
+    title: "Identifiers",
+    path: "/docs/concepts/identifiers",
+    description: "How to pick and pass a user identifier to identify().",
+    keywords: ["identifier", "user id", "identify", "login", "auth"],
+    sections: [],
+  },
+  {
+    title: "Traits",
+    path: "/docs/concepts/traits",
+    description: "Optional user traits (email, plan, role) for filtering.",
+    keywords: ["traits", "properties", "email", "plan", "filter"],
+    sections: [],
+  },
+  {
+    title: "Events & buffering",
+    path: "/docs/concepts/events",
+    description: "Event types, buffering, flushing, ordering, manual flush.",
+    keywords: ["events", "buffer", "flush", "ordering", "batch", "payload"],
+    sections: [],
+  },
+
+  // ── Capture features ──────────────────────────────────────────────────
+  {
+    title: "Screen replay",
+    path: "/docs/features/replay",
+    description: "DOM snapshots on web, native frames on RN.",
+    keywords: ["replay", "screen", "rrweb", "dom", "frames", "fps"],
+    sections: [],
+  },
+  {
+    title: "Clicks & taps",
+    path: "/docs/features/clicks",
+    description: "Clicks on web, taps on RN, rage click detection.",
+    keywords: ["click", "tap", "rage click", "mouse"],
+    sections: [],
   },
   {
     title: "Touch trails",
     path: "/docs/features/touches",
-    description: "30Hz native move events on Android replayed as fading strokes with direction arrows.",
-    keywords: ["touch", "swipe", "trail", "gesture", "ACTION_MOVE", "android", "30hz"],
-    sections: [
-      { heading: "How it works", id: "how-it-works" },
-      { heading: "What you see in the replay", id: "what-you-see-in-the-replay" },
-      { heading: "Classification", id: "classification" },
-      { heading: "Turning it off", id: "turning-it-off" },
-      { heading: "Event size impact", id: "event-size-impact" },
-    ],
+    description: "30Hz native move events replayed as fading strokes on Android.",
+    keywords: ["touch", "swipe", "trail", "gesture", "android", "30hz"],
+    sections: [],
+  },
+  {
+    title: "Network requests",
+    path: "/docs/features/network",
+    description: "Fetch + XHR capture with timing, status, headers.",
+    keywords: ["network", "fetch", "xhr", "http", "api", "headers", "exclude"],
+    sections: [],
+  },
+  {
+    title: "Console logs",
+    path: "/docs/features/console",
+    description: "console.log/warn/error piped into the replay timeline.",
+    keywords: ["console", "log", "warn", "error", "debug"],
+    sections: [],
   },
   {
     title: "Errors",
     path: "/docs/features/errors",
-    description: "Unhandled exceptions tied to the exact replay frame where they happened.",
-    keywords: [
-      "error",
-      "exception",
-      "crash",
-      "stack trace",
-      "onerror",
-      "unhandledrejection",
-      "captureError",
-    ],
-    sections: [
-      { heading: "What's captured automatically", id: "whats-captured-automatically" },
-      { heading: "Adding context to caught errors", id: "adding-context-to-caught-errors-react-native-only" },
-      { heading: "Where errors show up", id: "where-errors-show-up-in-the-dashboard" },
-      { heading: "Source maps", id: "source-maps" },
-    ],
+    description: "Unhandled exceptions anchored to the replay frame.",
+    keywords: ["error", "exception", "crash", "stack trace", "unhandled"],
+    sections: [],
   },
   {
-    title: "Privacy",
+    title: "Navigation",
+    path: "/docs/features/navigation",
+    description: "URL changes captured via history API + route markers.",
+    keywords: ["navigation", "route", "url", "pushState", "router"],
+    sections: [],
+  },
+
+  // ── Privacy ───────────────────────────────────────────────────────────
+  {
+    title: "Privacy overview",
     path: "/docs/features/privacy",
-    description: "Strict defaults. Password fields never captured. Opt in to less privacy, not more.",
+    description: "Strict defaults. How masking and blocking work.",
+    keywords: ["privacy", "masking", "gdpr", "compliance"],
+    sections: [],
+  },
+  {
+    title: "Masking inputs",
+    path: "/docs/privacy/mask-inputs",
+    description: "How input values are masked, how to unmask, password fields.",
     keywords: [
-      "privacy",
-      "masking",
       "mask",
       "maskInputs",
       "maskTextInputs",
-      "GalachaPrivate",
-      "setPrivacyMode",
-      "gdpr",
-      "data deletion",
-      "data residency",
+      "input",
+      "password",
+      "textarea",
     ],
-    sections: [
-      { heading: "What's always masked", id: "whats-always-masked-by-default" },
-      { heading: "Web . unmask all inputs", id: "web-unmask-all-inputs-globally" },
-      { heading: "React Native . wrap private views", id: "react-native-wrap-private-views" },
-      { heading: "React Native . full privacy mode", id: "react-native-full-privacy-mode" },
-      { heading: "What Galacha never captures", id: "what-galacha-never-captures" },
-      { heading: "Data residency", id: "data-residency" },
-      { heading: "Deleting user data", id: "deleting-user-data" },
-    ],
+    sections: [],
   },
+  {
+    title: "PrivateBlock",
+    path: "/docs/privacy/private-block",
+    description: "Wrap a subtree to mask or block it in the replay.",
+    keywords: [
+      "PrivateBlock",
+      "GalachaPrivate",
+      "private",
+      "block",
+      "subtree",
+      "credit card",
+    ],
+    sections: [],
+  },
+  {
+    title: "Full privacy mode",
+    path: "/docs/privacy/full-mode",
+    description: "Temporarily mask every frame on React Native.",
+    keywords: ["setPrivacyMode", "full privacy", "rn", "checkout", "sensitive"],
+    sections: [],
+  },
+  {
+    title: "Data residency",
+    path: "/docs/privacy/residency",
+    description: "Where data is stored, how to pin a region, encryption.",
+    keywords: ["residency", "region", "storage", "encryption", "gdpr", "compliance"],
+    sections: [],
+  },
+  {
+    title: "Deleting user data",
+    path: "/docs/privacy/delete",
+    description: "Right-to-erasure flows, bulk deletion, project deletion.",
+    keywords: ["delete", "erasure", "gdpr", "wipe", "right to be forgotten"],
+    sections: [],
+  },
+
+  // ── React API ─────────────────────────────────────────────────────────
+  {
+    title: "GalachaProvider",
+    path: "/docs/react/provider",
+    description: "The React context provider. Props, mounting, env vars.",
+    keywords: [
+      "GalachaProvider",
+      "provider",
+      "react",
+      "context",
+      "mount",
+      "app router",
+    ],
+    sections: [],
+  },
+  {
+    title: "useGalacha",
+    path: "/docs/react/use-galacha",
+    description: "Imperative hook returning ready state + identify/stop.",
+    keywords: ["useGalacha", "hook", "ready", "sessionId", "visitorId"],
+    sections: [],
+  },
+  {
+    title: "useIdentify",
+    path: "/docs/react/use-identify",
+    description: "Declarative hook that calls identify() on user change.",
+    keywords: ["useIdentify", "identify", "user", "traits", "declarative"],
+    sections: [],
+  },
+  {
+    title: "PrivateBlock (React)",
+    path: "/docs/react/private-block",
+    description: "Component to mark a subtree as private.",
+    keywords: [
+      "PrivateBlock",
+      "private",
+      "mask",
+      "block",
+      "subtree",
+      "credit card",
+    ],
+    sections: [],
+  },
+
+  // ── Reference ─────────────────────────────────────────────────────────
   {
     title: "Configuration reference",
     path: "/docs/api",
-    description: "Every option the SDK actually accepts. Split by web and React Native.",
+    description: "Every option the SDK accepts, web and React Native.",
     keywords: [
       "config",
       "configuration",
@@ -188,39 +289,37 @@ export const searchIndex: SearchEntry[] = [
       "reference",
       "projectKey",
       "apiUrl",
-      "sampleRate",
-      "captureNetwork",
-      "captureErrors",
-      "captureConsole",
-      "maskInputs",
       "flushIntervalMs",
-      "sessionTimeoutMs",
-      "screenCaptureFps",
-      "env var",
     ],
-    sections: [
-      { heading: "Web core", id: "core" },
-      { heading: "Web capture toggles", id: "capture-toggles" },
-      { heading: "Web privacy", id: "privacy" },
-      { heading: "Web buffering", id: "buffering" },
-      { heading: "Web sampling (rrweb)", id: "sampling-rrweb" },
-      { heading: "Web methods", id: "methods-web" },
-      { heading: "React Native core", id: "core-1" },
-      { heading: "React Native capture toggles", id: "capture-toggles-1" },
-      { heading: "React Native privacy", id: "privacy-1" },
-      { heading: "React Native screen capture tuning", id: "screen-capture-tuning" },
-      { heading: "React Native buffering", id: "buffering-1" },
-      { heading: "React Native methods", id: "methods-react-native" },
-      { heading: "Env var conventions", id: "env-var-conventions" },
+    sections: [],
+  },
+  {
+    title: "Troubleshooting",
+    path: "/docs/troubleshooting",
+    description: "No events, anonymous visitors, CSP, intermittent capture.",
+    keywords: [
+      "troubleshooting",
+      "debug",
+      "404",
+      "cors",
+      "csp",
+      "not working",
+      "no events",
     ],
+    sections: [],
+  },
+  {
+    title: "Changelog",
+    path: "/docs/changelog",
+    description: "Released versions, dates, and changes per package.",
+    keywords: ["changelog", "release", "version", "history"],
+    sections: [],
   },
 ];
 
-/** Simple fuzzy-ish matcher: substring matching on a lowercased haystack. */
 export function searchDocs(query: string): SearchEntry[] {
   const q = query.trim().toLowerCase();
   if (!q) return searchIndex;
-
   const tokens = q.split(/\s+/);
 
   return searchIndex
@@ -234,7 +333,6 @@ export function searchDocs(query: string): SearchEntry[] {
         .join(" ")
         .toLowerCase();
 
-      // Score: how many tokens land in the haystack, weighted by title match
       let score = 0;
       for (const token of tokens) {
         if (!haystack.includes(token)) return { entry, score: -1 };

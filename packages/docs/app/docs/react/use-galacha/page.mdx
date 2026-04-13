@@ -1,0 +1,155 @@
+# useGalacha
+
+The imperative hook. Returns the current Galacha state and the functions to control it.
+
+## Import
+
+```tsx
+import { useGalacha } from "@galacha/react";
+```
+
+## Basic usage
+
+```tsx
+function StatusBar() {
+  const { ready, sessionId, visitorId } = useGalacha();
+
+  return (
+    <div>
+      {ready ? "recording" : "loading…"} · session {sessionId ?? "—"}
+    </div>
+  );
+}
+```
+
+Must be called inside a `<GalachaProvider>`. Throws at runtime if the Provider is missing.
+
+## Return shape
+
+```ts
+interface GalachaContextValue {
+  ready: boolean;
+  identify: (userId: string, traits?: GalachaTraits) => void;
+  stop: () => void;
+  sessionId: string | null;
+  visitorId: string | null;
+}
+```
+
+| Field | Type | Purpose |
+|---|---|---|
+| `ready` | `boolean` | `true` once the SDK has booted and `init()` has run |
+| `identify` | `function` | Tag the current session with a user identity. Buffered if called before `ready` |
+| `stop` | `function` | Tear down recording, flush the buffer |
+| `sessionId` | `string \| null` | Current session ID |
+| `visitorId` | `string \| null` | Persistent anonymous visitor ID |
+
+## Identifying a user
+
+```tsx
+function LoginForm() {
+  const { identify } = useGalacha();
+
+  const handleSubmit = async (email: string, password: string) => {
+    const user = await api.login(email, password);
+    identify(user.id, {
+      email: user.email,
+      name: user.name,
+      plan: user.plan,
+    });
+  };
+
+  return <form onSubmit={/* ... */} />;
+}
+```
+
+Two positional arguments: string user ID, optional traits. See [Identifiers](/docs/concepts/identifiers) for what makes a good user ID.
+
+> If you identify before the Provider has finished loading the SDK (e.g., during a very early render), the call is buffered in memory and replayed as soon as the SDK is ready. No events are lost.
+
+## Stopping recording
+
+```tsx
+function LogoutButton() {
+  const { stop } = useGalacha();
+
+  const handleLogout = () => {
+    stop();
+    // ... clear tokens, redirect
+  };
+
+  return <button onClick={handleLogout}>Log out</button>;
+}
+```
+
+> **Heads up**: `stop()` is a one-way trip. Once called, recording pauses until the page reloads or the Provider unmounts and remounts. For most logout flows, skip the stop call and let the next `identify()` retag the session.
+
+## Reading session state in a debug panel
+
+```tsx
+function DevTools() {
+  const { ready, sessionId, visitorId } = useGalacha();
+
+  if (process.env.NODE_ENV === "production") return null;
+
+  return (
+    <div className="fixed bottom-4 right-4 bg-black text-white p-2 rounded text-xs">
+      <div>Galacha: {ready ? "✅" : "⏳"}</div>
+      <div>Session: {sessionId?.slice(0, 12)}…</div>
+      <div>Visitor: {visitorId?.slice(0, 12)}…</div>
+    </div>
+  );
+}
+```
+
+## Common patterns
+
+### Identify after login, reset on logout
+
+```tsx
+function AppShell() {
+  const { user } = useAuth();
+  const { identify } = useGalacha();
+
+  useEffect(() => {
+    if (user) {
+      identify(user.id, { email: user.email });
+    }
+  }, [user?.id, identify]);
+
+  return <Routes />;
+}
+```
+
+### Declarative version (cleaner)
+
+Use [`useIdentify`](/docs/react/use-identify) instead of wiring up the effect yourself.
+
+### Attaching session ID to error reports
+
+```tsx
+const { sessionId } = useGalacha();
+
+Sentry.setContext("galacha", { sessionId });
+```
+
+Pairs Galacha replays with Sentry error reports — click a Sentry issue, grab the session ID, paste into the Galacha dashboard search.
+
+## Throws if Provider is missing
+
+```tsx
+// ❌ Missing Provider
+function Orphan() {
+  const { ready } = useGalacha();
+  // → throws: "useGalacha must be used inside <GalachaProvider>"
+}
+```
+
+Wrap a common ancestor in `<GalachaProvider>` — usually your root layout. See [GalachaProvider](/docs/react/provider).
+
+## Related
+
+- [GalachaProvider](/docs/react/provider)
+- [useIdentify](/docs/react/use-identify)
+- [Identifiers](/docs/concepts/identifiers)
+- [Sessions](/docs/concepts/sessions)
