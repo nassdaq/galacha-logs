@@ -25,6 +25,8 @@
 
 use axum::{
     extract::{Path, Query, State},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
+    response::IntoResponse,
     routing::{get, post},
     Json, Router,
 };
@@ -34,6 +36,7 @@ use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::intelligence::pipeline::regenerate_bucket_narrative;
+use crate::intelligence::report::generate_pdf_report;
 use crate::middleware::auth::AuthUser;
 use crate::models::project;
 use crate::AppState;
@@ -598,6 +601,63 @@ async fn regenerate_bucket(
 }
 
 // ══════════════════════════════════════════════════════════════════════
+// PDF report download
+// ══════════════════════════════════════════════════════════════════════
+
+#[derive(Debug, Deserialize)]
+pub struct ReportParams {
+    #[serde(default = "default_report_days")]
+    pub days: i32,
+}
+
+fn default_report_days() -> i32 {
+    30
+}
+
+async fn download_report(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(project_id): Path<Uuid>,
+    Query(params): Query<ReportParams>,
+) -> Result<impl IntoResponse, AppError> {
+    let proj = project::find_by_id(&state.pool, project_id, auth.user_id).await?;
+    let days = params.days.clamp(1, 365);
+
+    let pdf_bytes = generate_pdf_report(&state.pool, project_id, &proj.name, days).await?;
+
+    // Filename: galacha-{project-slug}-{period}-{date}.pdf
+    let slug: String = proj
+        .name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>()
+        .trim_matches('-')
+        .to_string();
+    let stamp = chrono::Utc::now().format("%Y-%m-%d");
+    let filename = format!("galacha-{slug}-{days}d-{stamp}.pdf");
+
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/pdf"));
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
+            .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
+    );
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store, max-age=0"),
+    );
+
+    Ok((StatusCode::OK, headers, pdf_bytes))
+}
+
+// ══════════════════════════════════════════════════════════════════════
 // Router
 // ══════════════════════════════════════════════════════════════════════
 
@@ -622,6 +682,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/projects/{project_id}/intelligence/buckets/{fingerprint}/regenerate",
             post(regenerate_bucket),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/intelligence/report.pdf",
+            get(download_report),
         )
         .route(
             "/api/v1/projects/{project_id}/intelligence/sessions/{session_id}",
