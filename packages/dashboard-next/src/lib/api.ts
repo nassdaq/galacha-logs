@@ -1,14 +1,21 @@
 import { getToken, clearAuth } from "./auth";
 import type {
   AuthResponse,
+  BucketDetail,
+  BucketRow,
+  IntelligenceOverview,
+  IntentConfigRow,
+  IntentRule,
   Project,
   ProjectMember,
   ProjectPlatform,
+  SessionIntelligence,
   SessionsResponse,
   SessionDetail,
   CreditsResponse,
   AdminStats,
   ProjectAnalytics,
+  UnderstandingRow,
 } from "./types";
 
 const API_BASE =
@@ -435,6 +442,76 @@ class ApiClient {
     }>
   > {
     return this.request(`/projects/${projectId}/search?q=${encodeURIComponent(query)}&limit=${limit}`);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════════
+  // Intelligence (session understanding + bucket aggregates + LLM narratives)
+  // ═══════════════════════════════════════════════════════════════════════════════
+
+  async getIntelligenceOverview(projectId: string): Promise<IntelligenceOverview> {
+    return this.request(`/projects/${projectId}/intelligence/overview`);
+  }
+
+  async listUnderstandings(
+    projectId: string,
+    opts: { intent?: string; outcome?: string; bucket?: string; sort?: string; limit?: number } = {},
+  ): Promise<UnderstandingRow[]> {
+    const params = new URLSearchParams();
+    if (opts.intent) params.set("intent", opts.intent);
+    if (opts.outcome) params.set("outcome", opts.outcome);
+    if (opts.bucket) params.set("bucket", opts.bucket);
+    if (opts.sort) params.set("sort", opts.sort);
+    if (opts.limit) params.set("limit", String(opts.limit));
+    const qs = params.toString();
+    return this.request(
+      `/projects/${projectId}/intelligence/understandings${qs ? `?${qs}` : ""}`,
+    );
+  }
+
+  async listBuckets(
+    projectId: string,
+    opts: { intent?: string; outcome?: string; sort?: string; limit?: number } = {},
+  ): Promise<BucketRow[]> {
+    const params = new URLSearchParams();
+    if (opts.intent) params.set("intent", opts.intent);
+    if (opts.outcome) params.set("outcome", opts.outcome);
+    if (opts.sort) params.set("sort", opts.sort);
+    if (opts.limit) params.set("limit", String(opts.limit));
+    const qs = params.toString();
+    return this.request(
+      `/projects/${projectId}/intelligence/buckets${qs ? `?${qs}` : ""}`,
+    );
+  }
+
+  async getBucket(projectId: string, fingerprint: string): Promise<BucketDetail> {
+    return this.request(
+      `/projects/${projectId}/intelligence/buckets/${encodeURIComponent(fingerprint)}`,
+    );
+  }
+
+  async getSessionIntelligence(projectId: string, sessionId: string): Promise<SessionIntelligence> {
+    return this.request(
+      `/projects/${projectId}/intelligence/sessions/${sessionId}`,
+    );
+  }
+
+  async getIntentConfig(projectId: string): Promise<IntentConfigRow> {
+    return this.request(`/projects/${projectId}/intelligence/config`);
+  }
+
+  async setIntentConfig(
+    projectId: string,
+    body: {
+      rules: IntentRule[];
+      success_url_patterns: string[];
+      error_url_patterns: string[];
+      default_weight: number;
+    },
+  ): Promise<IntentConfigRow> {
+    return this.request(`/projects/${projectId}/intelligence/config`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
   }
 }
 

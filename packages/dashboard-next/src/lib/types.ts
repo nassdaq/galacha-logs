@@ -122,3 +122,99 @@ export interface ProjectAnalytics {
 export function isRrwebEvent(e: unknown): boolean {
   return typeof e === "object" && e !== null && typeof (e as Record<string, unknown>).type === "number";
 }
+
+// ═══════════════════════════════════════════════════════════════════
+// Intelligence (session understanding layer)
+// ═══════════════════════════════════════════════════════════════════
+
+export type IntentKind = "configured" | "generic" | "unknown";
+
+export type Outcome =
+  | "success"
+  | "dropoff"
+  | "technical_failure"
+  | "rage_abandon"
+  | "bounce"
+  | "in_progress";
+
+export type JourneyStage =
+  | "landed"
+  | "explored"
+  | "engaged"
+  | "converted"
+  | "abandoned";
+
+export interface UnderstandingRow {
+  session_id: string;
+  intent_label: string;
+  intent_kind: IntentKind;
+  outcome: Outcome;
+  journey_stage: JourneyStage;
+  value_score: number;
+  friction_score: number;
+  friction_tags: string[];
+  bucket_fingerprint: string;
+  bucket_label: string;
+  narrative: string;
+  computed_at: string;
+}
+
+export interface BucketRow {
+  bucket_fingerprint: string;
+  bucket_label: string;
+  intent_label: string;
+  outcome: Outcome;
+  device_class: string;
+  network_quality: string;
+  sample_size: number;
+  avg_value_score: number;
+  avg_friction_score: number;
+  representative_session_id: string | null;
+  llm_narrative: string | null;
+  llm_hypothesis: string | null;
+  llm_recommended_fix: string | null;
+  llm_model: string | null;
+  llm_generated_at: string | null;
+  first_seen_at: string;
+  last_seen_at: string;
+}
+
+export interface IntelligenceOverview {
+  totals: {
+    sessions_classified: number;
+    unique_buckets: number;
+    avg_friction_score: number | null;
+    avg_value_score: number | null;
+  };
+  by_intent_outcome: Array<{ intent_label: string; outcome: Outcome; count: number }>;
+  top_friction_tags: Array<{ tag: string; count: number }>;
+  bucket_count: number;
+  llm_covered_bucket_count: number;
+}
+
+export interface BucketDetail {
+  bucket: BucketRow;
+  sessions: UnderstandingRow[];
+}
+
+export interface SessionIntelligence {
+  understanding: UnderstandingRow | null;
+  features: Record<string, unknown> | null;
+  bucket: BucketRow | null;
+}
+
+export interface IntentRule {
+  name: string;
+  url_patterns: string[];
+  completion_url_patterns?: string[];
+  weight?: number;
+}
+
+export interface IntentConfigRow {
+  project_id: string;
+  rules: IntentRule[] | unknown;
+  success_url_patterns: string[] | unknown;
+  error_url_patterns: string[] | unknown;
+  default_weight: number;
+  updated_at: string;
+}
