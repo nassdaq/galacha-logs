@@ -25,7 +25,7 @@
 
 use axum::{
     extract::{Path, Query, State},
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,7 @@ use serde_json::Value as JsonValue;
 use uuid::Uuid;
 
 use crate::error::AppError;
+use crate::intelligence::pipeline::regenerate_bucket_narrative;
 use crate::middleware::auth::AuthUser;
 use crate::models::project;
 use crate::AppState;
@@ -521,6 +522,82 @@ async fn set_config(
 }
 
 // ══════════════════════════════════════════════════════════════════════
+// Bucket narrative regenerate
+// ══════════════════════════════════════════════════════════════════════
+
+#[derive(Serialize)]
+pub struct RegenerateResponse {
+    pub bucket_fingerprint: String,
+    pub llm_enabled: bool,
+    pub status: String,
+    pub llm_narrative: Option<String>,
+    pub llm_hypothesis: Option<String>,
+    pub llm_recommended_fix: Option<String>,
+}
+
+async fn regenerate_bucket(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((project_id, fingerprint)): Path<(Uuid, String)>,
+) -> Result<Json<RegenerateResponse>, AppError> {
+    project::find_by_id(&state.pool, project_id, auth.user_id).await?;
+
+    if !state.llm.enabled() {
+        return Err(AppError::BadRequest(
+            "LLM backend is not configured — set DEEPSEEK_API_KEY or OPENAI_API_KEY on the server"
+                .to_string(),
+        ));
+    }
+
+    // Find the bucket's representative session.
+    let representative: Option<Uuid> = sqlx::query_scalar(
+        "SELECT representative_session_id
+         FROM session_buckets
+         WHERE project_id = $1 AND bucket_fingerprint = $2",
+    )
+    .bind(project_id)
+    .bind(&fingerprint)
+    .fetch_optional(&state.pool)
+    .await?
+    .flatten();
+
+    let session_id = representative.ok_or_else(|| {
+        AppError::NotFound("bucket has no representative session to replay".to_string())
+    })?;
+
+    regenerate_bucket_narrative(
+        &state.pool,
+        &state.storage,
+        &state.llm,
+        project_id,
+        session_id,
+    )
+    .await?;
+
+    // Reload the fresh narrative fields.
+    let row: Option<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT llm_narrative, llm_hypothesis, llm_recommended_fix
+         FROM session_buckets
+         WHERE project_id = $1 AND bucket_fingerprint = $2",
+    )
+    .bind(project_id)
+    .bind(&fingerprint)
+    .fetch_optional(&state.pool)
+    .await?;
+
+    let (narrative, hypothesis, fix) = row.unwrap_or((None, None, None));
+
+    Ok(Json(RegenerateResponse {
+        bucket_fingerprint: fingerprint,
+        llm_enabled: true,
+        status: if narrative.is_some() { "ready" } else { "pending" }.to_string(),
+        llm_narrative: narrative,
+        llm_hypothesis: hypothesis,
+        llm_recommended_fix: fix,
+    }))
+}
+
+// ══════════════════════════════════════════════════════════════════════
 // Router
 // ══════════════════════════════════════════════════════════════════════
 
@@ -541,6 +618,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/projects/{project_id}/intelligence/buckets/{fingerprint}",
             get(get_bucket),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/intelligence/buckets/{fingerprint}/regenerate",
+            post(regenerate_bucket),
         )
         .route(
             "/api/v1/projects/{project_id}/intelligence/sessions/{session_id}",

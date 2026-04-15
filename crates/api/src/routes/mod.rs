@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod ai;
 pub mod auth;
 pub mod projects;
 pub mod events;
@@ -32,4 +33,5 @@ pub fn create_router() -> Router<AppState> {
         .merge(errors::router())
         .merge(insights::router())
         .merge(intelligence::router())
+        .merge(ai::router())
 }
