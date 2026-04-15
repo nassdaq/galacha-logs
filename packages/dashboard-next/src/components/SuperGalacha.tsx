@@ -12,15 +12,17 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import {
   Robot,
   PaperPlaneTilt,
   X,
-  Sparkle,
   Warning,
   ArrowClockwise,
+  Stack,
+  Play,
+  Eye,
 } from "@phosphor-icons/react";
 
 type ChatRole = "user" | "assistant";
@@ -29,6 +31,13 @@ interface ChatMsg {
   role: ChatRole;
   content: string;
   ts: number;
+}
+
+interface ChatMeta {
+  contextSummary?: string;
+  model?: string;
+  tokensIn?: number | null;
+  tokensOut?: number | null;
 }
 
 // ─────────────────────────────────────────────
@@ -105,6 +114,8 @@ export default function SuperGalacha() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingProjectId, setPendingProjectId] = useState<string | null>(null);
+  const [meta, setMeta] = useState<ChatMeta>({});
+  const router = useRouter();
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -115,6 +126,7 @@ export default function SuperGalacha() {
       setPendingProjectId(route.projectId);
       setMessages([]);
       setError(null);
+      setMeta({});
     }
   }, [route.projectId, pendingProjectId]);
 
@@ -187,6 +199,12 @@ export default function SuperGalacha() {
             ts: Date.now(),
           },
         ]);
+        setMeta({
+          contextSummary: resp.context_summary,
+          model: resp.model,
+          tokensIn: resp.tokens_in,
+          tokensOut: resp.tokens_out,
+        });
       } catch (e: unknown) {
         setError(e instanceof Error ? e.message : String(e));
       } finally {
@@ -271,11 +289,10 @@ export default function SuperGalacha() {
             </div>
             <div className="flex-1 min-w-0">
               <div
-                className="text-[13px] font-semibold flex items-center gap-1"
+                className="text-[13px] font-semibold"
                 style={{ color: "var(--t-text)" }}
               >
                 Super Galacha
-                <Sparkle weight="fill" size={10} style={{ color: "var(--t-glow)" }} />
               </div>
               <div
                 className="text-[10px] truncate"
@@ -283,7 +300,7 @@ export default function SuperGalacha() {
               >
                 {route.page === "unknown"
                   ? "open a project page for context"
-                  : `knows you're on: ${route.page}${route.bucketFingerprint ? ` · bucket ${route.bucketFingerprint.slice(0, 8)}` : ""}${route.sessionId ? ` · session ${route.sessionId.slice(0, 8)}` : ""}`}
+                  : `context: ${route.page}${route.bucketFingerprint ? ` · bucket ${route.bucketFingerprint.slice(0, 8)}` : ""}${route.sessionId ? ` · session ${route.sessionId.slice(0, 8)}` : ""}`}
               </div>
             </div>
             {messages.length > 0 && (
@@ -291,6 +308,7 @@ export default function SuperGalacha() {
                 onClick={() => {
                   setMessages([]);
                   setError(null);
+                  setMeta({});
                 }}
                 className="text-[10px] flex items-center gap-1 px-1.5 py-0.5 rounded"
                 style={{ color: "var(--t-text-faint)" }}
@@ -318,7 +336,12 @@ export default function SuperGalacha() {
               />
             )}
             {messages.map((m) => (
-              <MessageBubble key={m.id} msg={m} />
+              <MessageBubble
+                key={m.id}
+                msg={m}
+                projectId={route.projectId}
+                router={router}
+              />
             ))}
             {sending && <TypingIndicator />}
             {error && (
@@ -392,10 +415,58 @@ export default function SuperGalacha() {
 }
 
 // ─────────────────────────────────────────────
+// References — parsed from [[bucket:fp]] / [[session:id]] markers
+// ─────────────────────────────────────────────
+interface Ref {
+  kind: "bucket" | "session";
+  id: string;
+  short: string;
+}
+
+const REF_REGEX = /\[\[(bucket|session):([a-f0-9\-]+)\]\]/gi;
+
+function parseRefs(text: string): Ref[] {
+  const seen = new Set<string>();
+  const out: Ref[] = [];
+  let m: RegExpExecArray | null;
+  REF_REGEX.lastIndex = 0;
+  while ((m = REF_REGEX.exec(text)) !== null) {
+    const kind = m[1].toLowerCase() as "bucket" | "session";
+    const id = m[2];
+    const key = `${kind}:${id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ kind, id, short: id.length > 10 ? id.slice(0, 8) : id });
+  }
+  return out;
+}
+
+// ─────────────────────────────────────────────
 // Message bubble
 // ─────────────────────────────────────────────
-function MessageBubble({ msg }: { msg: ChatMsg }) {
+type RouterLike = { push: (href: string) => void };
+
+function MessageBubble({
+  msg,
+  projectId,
+  router,
+}: {
+  msg: ChatMsg;
+  projectId: string | null;
+  router: RouterLike;
+}) {
   const isUser = msg.role === "user";
+  const refs = !isUser ? parseRefs(msg.content) : [];
+
+  function openRef(r: Ref) {
+    if (!projectId) return;
+    if (r.kind === "bucket") {
+      router.push(`/projects/${projectId}/intelligence/buckets/${r.id}`);
+    } else {
+      router.push(`/sessions/${r.id}`);
+    }
+  }
+
   return (
     <div className={`flex gap-2 ${isUser ? "justify-end" : "justify-start"}`}>
       {!isUser && (
@@ -409,31 +480,67 @@ function MessageBubble({ msg }: { msg: ChatMsg }) {
           <Robot weight="duotone" size={12} style={{ color: "#fff" }} />
         </div>
       )}
-      <div
-        className="max-w-[85%] rounded-xl px-3 py-2 text-[12px] leading-relaxed whitespace-pre-wrap break-words"
-        style={
-          isUser
-            ? {
-                background:
-                  "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
-                color: "#fff",
-              }
-            : {
-                backgroundColor: "var(--t-well-bg)",
-                border: "1px solid var(--t-panel-border)",
-                color: "var(--t-text)",
-              }
-        }
-      >
-        {renderMarkdownLite(msg.content)}
+      <div className={`flex flex-col gap-1.5 ${isUser ? "items-end" : "items-start"} max-w-[85%]`}>
+        <div
+          className="rounded-xl px-3 py-2 text-[12px] leading-relaxed whitespace-pre-wrap break-words"
+          style={
+            isUser
+              ? {
+                  background:
+                    "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
+                  color: "#fff",
+                }
+              : {
+                  backgroundColor: "var(--t-well-bg)",
+                  border: "1px solid var(--t-panel-border)",
+                  color: "var(--t-text)",
+                }
+          }
+        >
+          {renderMarkdownLite(msg.content, (r) => openRef(r))}
+        </div>
+        {/* References strip — links under the bubble for quick nav */}
+        {!isUser && refs.length > 0 && (
+          <div className="flex flex-wrap gap-1 pl-1">
+            <span
+              className="text-[9px] uppercase tracking-wider mr-0.5 self-center"
+              style={{ color: "var(--t-text-faint)" }}
+            >
+              sources
+            </span>
+            {refs.map((r) => (
+              <button
+                key={`${r.kind}-${r.id}`}
+                onClick={() => openRef(r)}
+                className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded transition-colors"
+                style={{
+                  color: "var(--t-glow)",
+                  border: "1px solid rgba(167,139,250,0.3)",
+                  backgroundColor: "rgba(167,139,250,0.08)",
+                }}
+                title={`Open ${r.kind} ${r.id}`}
+              >
+                {r.kind === "bucket" ? (
+                  <Stack weight="duotone" size={9} />
+                ) : (
+                  <Play weight="duotone" size={9} />
+                )}
+                {r.kind === "bucket" ? "bucket" : "session"} · {r.short}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-// Minimal markdown renderer — bold, inline code, bullet lines.
-// Avoids pulling in a full markdown dep for this simple case.
-function renderMarkdownLite(text: string): React.ReactNode {
+// Minimal markdown renderer — bold, inline code, bullet lines, + ref chips.
+function renderMarkdownLite(
+  text: string,
+  onRefClick: (r: Ref) => void,
+): React.ReactNode {
+  // Strip citation markers from the prose — we render them as inline pills.
   const lines = text.split("\n");
   return lines.map((line, i) => {
     const bulletMatch = line.match(/^\s*[-*]\s+(.+)$/);
@@ -446,16 +553,52 @@ function renderMarkdownLite(text: string): React.ReactNode {
             style={{ backgroundColor: "currentColor", opacity: 0.6 }}
           />
         )}
-        {renderInline(content)}
+        {renderInline(content, onRefClick)}
       </div>
     );
   });
 }
 
-function renderInline(text: string): React.ReactNode {
-  // Split on inline code, then bold, keeping matches.
-  const segments = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+function renderInline(text: string, onRefClick: (r: Ref) => void): React.ReactNode {
+  // Order matters: refs first (longest marker), then code, then bold.
+  const segments = text.split(
+    /(\[\[(?:bucket|session):[a-f0-9\-]+\]\]|`[^`]+`|\*\*[^*]+\*\*)/gi,
+  );
+
   return segments.map((seg, i) => {
+    // Citation marker
+    const refMatch = seg.match(/^\[\[(bucket|session):([a-f0-9\-]+)\]\]$/i);
+    if (refMatch) {
+      const r: Ref = {
+        kind: refMatch[1].toLowerCase() as "bucket" | "session",
+        id: refMatch[2],
+        short: refMatch[2].length > 10 ? refMatch[2].slice(0, 8) : refMatch[2],
+      };
+      return (
+        <button
+          key={i}
+          onClick={(e) => {
+            e.preventDefault();
+            onRefClick(r);
+          }}
+          className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded mx-0.5 align-baseline transition-colors"
+          style={{
+            color: "var(--t-glow)",
+            border: "1px solid rgba(167,139,250,0.3)",
+            backgroundColor: "rgba(167,139,250,0.08)",
+            fontSize: "10px",
+            fontFamily: "ui-monospace, Menlo, monospace",
+          }}
+        >
+          {r.kind === "bucket" ? (
+            <Stack weight="duotone" size={9} />
+          ) : (
+            <Play weight="duotone" size={9} />
+          )}
+          {r.short}
+        </button>
+      );
+    }
     if (seg.startsWith("`") && seg.endsWith("`")) {
       return (
         <code
@@ -530,7 +673,7 @@ function TypingIndicator() {
 }
 
 // ─────────────────────────────────────────────
-// Empty state — suggestions tailored to the current page
+// Empty state — what I know + prompt suggestions
 // ─────────────────────────────────────────────
 function EmptyState({
   route,
@@ -540,8 +683,10 @@ function EmptyState({
   onSuggest: (prompt: string) => void;
 }) {
   const suggestions = getSuggestions(route);
+  const sources = getKnownSources(route);
+
   return (
-    <div className="flex flex-col items-center text-center py-4 gap-3">
+    <div className="flex flex-col items-center text-center py-2 gap-3">
       <div
         className="w-14 h-14 rounded-full flex items-center justify-center"
         style={{
@@ -563,10 +708,45 @@ function EmptyState({
           className="text-[11px] mt-0.5"
           style={{ color: "var(--t-text-faint)" }}
         >
-          I see what you&apos;re looking at and can explain it in plain words.
+          I read your dashboard live and can explain what&apos;s going on.
         </p>
       </div>
-      <div className="flex flex-col gap-1.5 w-full mt-2">
+
+      {/* What I know — hydrated context sources */}
+      {sources.length > 0 && (
+        <div
+          className="w-full rounded-xl p-3"
+          style={{
+            backgroundColor: "var(--t-well-bg)",
+            border: "1px solid var(--t-panel-border)",
+          }}
+        >
+          <div
+            className="flex items-center gap-1.5 mb-2 text-[9px] uppercase tracking-wider"
+            style={{ color: "var(--t-text-faint)" }}
+          >
+            <Eye weight="duotone" size={10} />
+            I can see on this page
+          </div>
+          <div className="flex flex-wrap gap-1 justify-center">
+            {sources.map((s) => (
+              <span
+                key={s}
+                className="text-[10px] px-1.5 py-0.5 rounded"
+                style={{
+                  color: "var(--t-text)",
+                  backgroundColor: "var(--t-panel-bg)",
+                  border: "1px solid var(--t-panel-border)",
+                }}
+              >
+                {s}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-1.5 w-full">
         {suggestions.map((s) => (
           <button
             key={s}
@@ -584,6 +764,45 @@ function EmptyState({
       </div>
     </div>
   );
+}
+
+function getKnownSources(route: RouteContext): string[] {
+  switch (route.page) {
+    case "analytics":
+      return [
+        "30-day totals",
+        "Top countries",
+        "Device mix",
+        "Top pages",
+        "Top buckets",
+        "Friction tags",
+      ];
+    case "intelligence":
+      return [
+        "Project totals",
+        "Top 10 buckets",
+        "LLM narratives",
+        "Top friction tags",
+      ];
+    case "bucket":
+      return [
+        "Bucket details",
+        "AI narrative",
+        "Root cause hypothesis",
+        "10 sample sessions",
+      ];
+    case "session":
+      return [
+        "Classifier output",
+        "Feature vector",
+        "URL trail",
+        "API errors",
+      ];
+    case "project":
+      return ["Project totals", "Top buckets", "Friction tags"];
+    default:
+      return [];
+  }
 }
 
 function getSuggestions(route: RouteContext): string[] {
