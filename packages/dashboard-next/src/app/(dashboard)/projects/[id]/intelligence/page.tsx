@@ -191,28 +191,34 @@ export default function IntelligencePage() {
         </div>
       )}
 
-      {/* ── KPI row ── */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      {/* ── KPI row — same rhythm as the admin dashboard ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4">
         <KpiCard
           label="Classified"
+          sub="sessions"
           value={loading ? "—" : fmtN(overview!.totals.sessions_classified)}
           icon={Stack}
           loading={loading}
         />
         <KpiCard
           label="Unique Buckets"
+          sub="behavior patterns"
           value={loading ? "—" : fmtN(overview!.totals.unique_buckets)}
           icon={ChartBar}
           loading={loading}
+          accent="#3b82f6"
         />
         <KpiCard
           label="Avg Value"
+          sub="business impact"
           value={loading ? "—" : fmtScore(overview!.totals.avg_value_score)}
           icon={Gauge}
           loading={loading}
+          accent="#22c55e"
         />
         <KpiCard
           label="Avg Friction"
+          sub="user pain"
           value={loading ? "—" : fmtScore(overview!.totals.avg_friction_score)}
           icon={Warning}
           loading={loading}
@@ -220,6 +226,7 @@ export default function IntelligencePage() {
         />
         <KpiCard
           label="LLM Covered"
+          sub={loading ? "" : `${overview!.bucket_count} buckets`}
           value={
             loading
               ? "—"
@@ -232,14 +239,15 @@ export default function IntelligencePage() {
       </div>
 
       {/* ── Two column main body ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5">
         {/* Buckets table */}
-        <div className="lg:col-span-8 rounded-2xl p-5" style={panel}>
+        <div className="lg:col-span-8 rounded-2xl p-4 md:p-5" style={panel}>
           <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
             <h3
-              className="text-[11px] font-semibold uppercase tracking-wider"
+              className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider flex items-center gap-2"
               style={{ color: "var(--t-text-muted)" }}
             >
+              <Stack weight="duotone" size={14} />
               Behavior buckets
             </h3>
             <div className="flex gap-1">
@@ -358,13 +366,14 @@ export default function IntelligencePage() {
         </div>
 
         {/* Sidebar: intent matrix + friction tags */}
-        <div className="lg:col-span-4 space-y-4">
+        <div className="lg:col-span-4 flex flex-col gap-4 md:gap-5">
           {/* Intent / outcome matrix */}
-          <div className="rounded-2xl p-5" style={panel}>
+          <div className="rounded-2xl p-4 md:p-5" style={panel}>
             <h3
-              className="text-[11px] font-semibold uppercase tracking-wider mb-3"
+              className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider mb-3 flex items-center gap-2"
               style={{ color: "var(--t-text-muted)" }}
             >
+              <ChartBar weight="duotone" size={14} />
               Intent × Outcome
             </h3>
             {loading ? (
@@ -400,11 +409,12 @@ export default function IntelligencePage() {
           </div>
 
           {/* Top friction tags */}
-          <div className="rounded-2xl p-5" style={panel}>
+          <div className="rounded-2xl p-4 md:p-5" style={panel}>
             <h3
-              className="text-[11px] font-semibold uppercase tracking-wider mb-3"
+              className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider mb-3 flex items-center gap-2"
               style={{ color: "var(--t-text-muted)" }}
             >
+              <Warning weight="duotone" size={14} />
               Top friction
             </h3>
             {loading ? (
@@ -438,12 +448,13 @@ export default function IntelligencePage() {
       </div>
 
       {/* ── Highest-friction sessions ── */}
-      <div className="rounded-2xl p-5" style={panel}>
+      <div className="rounded-2xl p-4 md:p-5" style={panel}>
         <div className="flex items-center justify-between mb-3">
           <h3
-            className="text-[11px] font-semibold uppercase tracking-wider"
+            className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider flex items-center gap-2"
             style={{ color: "var(--t-text-muted)" }}
           >
+            <Warning weight="duotone" size={14} style={{ color: "#f59e0b" }} />
             High-friction sessions
           </h3>
           <Link
@@ -522,39 +533,52 @@ export default function IntelligencePage() {
 }
 
 // ─────────────────────────────────────────────
-// KPI card
+// KPI card — matches admin dashboard style
 // ─────────────────────────────────────────────
 function KpiCard({
   label,
   value,
+  sub,
   icon: Icon,
   loading,
   accent,
 }: {
   label: string;
   value: string;
+  sub?: string;
   icon: React.ComponentType<{ weight?: "fill" | "duotone" | "regular"; size?: number; style?: React.CSSProperties }>;
   loading: boolean;
   accent?: string;
 }) {
   const color = accent || "var(--t-glow)";
   return (
-    <div className="rounded-xl p-3" style={panel}>
-      <div className="flex items-center gap-1.5 mb-1">
-        <Icon weight="duotone" size={12} style={{ color }} />
-        <span
-          className="text-[9px] font-medium uppercase tracking-wider"
-          style={{ color: "var(--t-text-muted)" }}
-        >
-          {label}
-        </span>
+    <div className="rounded-2xl p-4 md:p-5 flex flex-col" style={panel}>
+      <div
+        className="w-10 h-10 rounded-xl flex items-center justify-center mb-3"
+        style={{ backgroundColor: "var(--t-well-bg)" }}
+      >
+        <Icon weight="duotone" size={18} style={{ color }} />
       </div>
       {loading ? (
-        <Sk className="h-6 w-16" />
+        <>
+          <Sk className="h-7 w-14 rounded mb-1" />
+          <Sk className="h-3 w-20 rounded" />
+        </>
       ) : (
-        <div className="text-[18px] font-semibold tabular-nums" style={{ color: "var(--t-text)" }}>
-          {value}
-        </div>
+        <>
+          <p
+            className="text-[22px] font-semibold tabular-nums"
+            style={{ ...mono, color: "var(--t-text)" }}
+          >
+            {value}
+          </p>
+          <p
+            className="text-[12px] mt-0.5"
+            style={{ color: "var(--t-text-muted)" }}
+          >
+            {sub || label}
+          </p>
+        </>
       )}
     </div>
   );

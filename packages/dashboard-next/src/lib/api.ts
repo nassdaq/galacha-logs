@@ -489,6 +489,50 @@ class ApiClient {
     );
   }
 
+  async regenerateBucket(
+    projectId: string,
+    fingerprint: string,
+  ): Promise<{
+    bucket_fingerprint: string;
+    llm_enabled: boolean;
+    status: string;
+    llm_narrative: string | null;
+    llm_hypothesis: string | null;
+    llm_recommended_fix: string | null;
+  }> {
+    return this.request(
+      `/projects/${projectId}/intelligence/buckets/${encodeURIComponent(fingerprint)}/regenerate`,
+      { method: "POST" },
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════════
+  // Super Galacha chat (AI assistant)
+  // ═══════════════════════════════════════════════════════════════════════════════
+
+  async chatSuperGalacha(
+    projectId: string,
+    body: {
+      messages: Array<{ role: "user" | "assistant"; content: string }>;
+      context?: {
+        page?: string;
+        session_id?: string;
+        bucket_fingerprint?: string;
+      };
+    },
+  ): Promise<{
+    reply: string;
+    model: string;
+    tokens_in: number | null;
+    tokens_out: number | null;
+    context_summary: string;
+  }> {
+    return this.request(`/projects/${projectId}/ai/chat`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  }
+
   async getSessionIntelligence(projectId: string, sessionId: string): Promise<SessionIntelligence> {
     return this.request(
       `/projects/${projectId}/intelligence/sessions/${sessionId}`,

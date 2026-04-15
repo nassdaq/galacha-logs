@@ -205,12 +205,13 @@ export default function IntentConfigPage() {
       </div>
 
       {/* ── Rules list ── */}
-      <div className="rounded-2xl p-5 space-y-4" style={panel}>
+      <div className="rounded-2xl p-4 md:p-5 space-y-4" style={panel}>
         <div className="flex items-center justify-between">
           <h3
-            className="text-[11px] font-semibold uppercase tracking-wider"
+            className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider flex items-center gap-2"
             style={{ color: "var(--t-text-muted)" }}
           >
+            <Brain weight="duotone" size={14} />
             Intent rules ({rules.length})
           </h3>
           <button
@@ -259,11 +260,12 @@ export default function IntentConfigPage() {
       </div>
 
       {/* ── Global URL patterns ── */}
-      <div className="rounded-2xl p-5 space-y-4" style={panel}>
+      <div className="rounded-2xl p-4 md:p-5 space-y-4" style={panel}>
         <h3
-          className="text-[11px] font-semibold uppercase tracking-wider"
+          className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider flex items-center gap-2"
           style={{ color: "var(--t-text-muted)" }}
         >
+          <BookOpen weight="duotone" size={14} />
           Global URL hints
         </h3>
         <p className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>

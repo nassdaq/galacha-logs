@@ -17,6 +17,7 @@ import {
   DeviceTablet,
   WifiHigh,
   CaretRight,
+  ArrowClockwise,
 } from "@phosphor-icons/react";
 
 const mono: React.CSSProperties = { fontFamily: "Montserrat, sans-serif" };
@@ -76,6 +77,8 @@ export default function BucketDetailPage() {
 
   const [data, setData] = useState<BucketDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [regenerating, setRegenerating] = useState(false);
+  const [regenError, setRegenError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!projectId || !fingerprint) return;
@@ -90,6 +93,21 @@ export default function BucketDetailPage() {
     })();
     return () => { cancelled = true; };
   }, [projectId, fingerprint]);
+
+  async function regenerate() {
+    if (!projectId || !fingerprint) return;
+    setRegenerating(true);
+    setRegenError(null);
+    try {
+      await api.regenerateBucket(projectId, fingerprint);
+      const d = await api.getBucket(projectId, fingerprint);
+      setData(d);
+    } catch (e: unknown) {
+      setRegenError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRegenerating(false);
+    }
+  }
 
   if (error) {
     return (
@@ -143,7 +161,14 @@ export default function BucketDetailPage() {
       </div>
 
       {/* ── Hero: intent + outcome + device + metrics ── */}
-      <div className="rounded-2xl p-5" style={panel}>
+      <div className="rounded-2xl p-4 md:p-5" style={panel}>
+        <h3
+          className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider mb-3 flex items-center gap-2"
+          style={{ color: "var(--t-text-muted)" }}
+        >
+          <Brain weight="duotone" size={14} />
+          Bucket summary
+        </h3>
         <div className="flex flex-wrap items-center gap-3 mb-4">
           <span
             className="text-[11px] font-semibold uppercase tracking-wider px-2 py-1 rounded"
@@ -175,17 +200,17 @@ export default function BucketDetailPage() {
           </span>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
           <Metric label="Sessions" value={fmtN(b.sample_size)} icon={Users} />
-          <Metric label="Avg Value" value={fmtScore(b.avg_value_score)} color="#22c55e" />
-          <Metric label="Avg Friction" value={fmtScore(b.avg_friction_score)} color="#f59e0b" />
-          <Metric label="First Seen" value={fmtAgo(b.first_seen_at)} color="var(--t-text-muted)" />
+          <Metric label="Avg Value" value={fmtScore(b.avg_value_score)} color="#22c55e" icon={Sparkle} />
+          <Metric label="Avg Friction" value={fmtScore(b.avg_friction_score)} color="#f59e0b" icon={Warning} />
+          <Metric label="First Seen" value={fmtAgo(b.first_seen_at)} color="#64748b" icon={Users} />
         </div>
       </div>
 
       {/* ── LLM narrative block ── */}
       {(b.llm_narrative || b.llm_hypothesis || b.llm_recommended_fix) ? (
-        <div className="rounded-2xl p-5" style={{ ...panel, borderColor: "rgba(167,139,250,0.3)" }}>
+        <div className="rounded-2xl p-4 md:p-5" style={{ ...panel, borderColor: "rgba(167,139,250,0.3)" }}>
           <div className="flex items-center gap-2 mb-3">
             <Sparkle weight="fill" size={14} style={{ color: "var(--t-glow)" }} />
             <span
@@ -202,6 +227,23 @@ export default function BucketDetailPage() {
                 {b.llm_model}
               </span>
             )}
+            <button
+              onClick={regenerate}
+              disabled={regenerating}
+              className="ml-auto flex items-center gap-1 text-[10px] px-2 py-1 rounded transition-colors disabled:opacity-50"
+              style={{
+                color: "var(--t-glow)",
+                border: "1px solid rgba(167,139,250,0.3)",
+              }}
+              title="Rerun the LLM for this bucket"
+            >
+              <ArrowClockwise
+                weight="duotone"
+                size={11}
+                className={regenerating ? "animate-spin" : ""}
+              />
+              {regenerating ? "Regenerating…" : "Regenerate"}
+            </button>
           </div>
 
           {b.llm_narrative && (
@@ -238,25 +280,52 @@ export default function BucketDetailPage() {
           )}
         </div>
       ) : (
-        <div className="rounded-2xl p-5 text-center" style={panel}>
+        <div className="rounded-2xl p-4 md:p-5 text-center" style={panel}>
+          <h3
+            className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider mb-3 flex items-center justify-center gap-2"
+            style={{ color: "var(--t-text-muted)" }}
+          >
+            <Sparkle weight="duotone" size={14} />
+            AI Analysis
+          </h3>
           <Sparkle weight="duotone" size={24} className="mx-auto mb-2" style={{ color: "var(--t-text-faint)" }} />
-          <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>
-            No LLM narrative cached yet. A new bucket generates one on its next pipeline run if
-            <code className="mx-1 px-1 py-0.5 rounded font-mono" style={{ backgroundColor: "var(--t-well-bg)", color: "var(--t-text-muted)" }}>
-              DEEPSEEK_API_KEY
-            </code>
-            is configured.
+          <p className="text-[11px] mb-3" style={{ color: "var(--t-text-faint)" }}>
+            No LLM narrative cached for this bucket yet. The worker backfills existing buckets
+            automatically, or you can trigger one now.
           </p>
+          <button
+            onClick={regenerate}
+            disabled={regenerating}
+            className="inline-flex items-center gap-1.5 text-[11px] px-3 py-1.5 rounded transition-colors disabled:opacity-50"
+            style={{
+              color: "#fff",
+              background:
+                "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
+            }}
+          >
+            <ArrowClockwise
+              weight="duotone"
+              size={12}
+              className={regenerating ? "animate-spin" : ""}
+            />
+            {regenerating ? "Generating…" : "Generate AI analysis"}
+          </button>
+          {regenError && (
+            <p className="text-[10px] mt-2" style={{ color: "#ef4444" }}>
+              {regenError}
+            </p>
+          )}
         </div>
       )}
 
       {/* ── Sample sessions list ── */}
-      <div className="rounded-2xl p-5" style={panel}>
+      <div className="rounded-2xl p-4 md:p-5" style={panel}>
         <div className="flex items-center justify-between mb-3">
           <h3
-            className="text-[11px] font-semibold uppercase tracking-wider"
+            className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider flex items-center gap-2"
             style={{ color: "var(--t-text-muted)" }}
           >
+            <Users weight="duotone" size={14} />
             Sessions in this bucket ({data.sessions.length})
           </h3>
           {b.representative_session_id && (
@@ -352,16 +421,25 @@ function Metric({
 }) {
   const c = color || "var(--t-glow)";
   return (
-    <div className="rounded-lg p-3" style={{ backgroundColor: "var(--t-well-bg)" }}>
-      <div className="flex items-center gap-1 mb-1">
-        {Icon && <Icon weight="duotone" size={11} style={{ color: c }} />}
-        <span className="text-[9px] uppercase tracking-wider" style={{ color: "var(--t-text-faint)" }}>
-          {label}
-        </span>
+    <div
+      className="rounded-2xl p-4 md:p-5 flex flex-col"
+      style={{
+        backgroundColor: "var(--t-panel-bg)",
+        border: "1px solid var(--t-panel-border)",
+      }}
+    >
+      <div
+        className="w-10 h-10 rounded-xl flex items-center justify-center mb-3"
+        style={{ backgroundColor: "var(--t-well-bg)" }}
+      >
+        {Icon && <Icon weight="duotone" size={18} style={{ color: c }} />}
       </div>
-      <div className="text-[16px] font-semibold tabular-nums" style={{ color: c }}>
+      <p className="text-[22px] font-semibold tabular-nums" style={{ ...mono, color: "var(--t-text)" }}>
         {value}
-      </div>
+      </p>
+      <p className="text-[12px] mt-0.5" style={{ color: "var(--t-text-muted)" }}>
+        {label}
+      </p>
     </div>
   );
 }

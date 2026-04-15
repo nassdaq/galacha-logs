@@ -11,7 +11,7 @@ import {
   ArrowLeft, Pulse, UsersThree, Clock, CursorClick,
   TrendDown, Lightning, WifiHigh, Globe, Monitor, DeviceMobile,
   ChartBar, FileText, LinkSimple, Translate, Sun, Moon,
-  Warning, Cursor, HardDrives, MapPin,
+  Warning, Cursor, HardDrives, MapPin, Robot, Sparkle,
 } from "@phosphor-icons/react";
 import { WorldMap } from "@/components/WorldMap";
 
@@ -220,21 +220,45 @@ export default function ProjectAnalyticsPage() {
           </h1>
         </div>
 
-        {/* Time range */}
-        <div className="flex gap-1 rounded-lg p-1" style={{ backgroundColor: "var(--t-well-bg)" }}>
-          {[7, 30, 90].map((d) => (
-            <button
-              key={d}
-              onClick={() => setDays(d)}
-              className="px-3 py-1 rounded-md text-[11px] font-medium transition-all"
-              style={days === d
-                ? { background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }
-                : { color: "var(--t-text-muted)" }
-              }
-            >
-              {d}d
-            </button>
-          ))}
+        <div className="flex items-center gap-2">
+          {/* Explain this (Super Galacha) */}
+          <button
+            onClick={() => {
+              window.dispatchEvent(
+                new CustomEvent("super-galacha:open", {
+                  detail: { prefill: "Explain what's happening in this analytics view. What's the biggest opportunity right now?" },
+                }),
+              );
+            }}
+            className="group flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium transition-all"
+            style={{
+              color: "#fff",
+              background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
+              boxShadow: "0 4px 20px rgba(124,58,237,0.2)",
+            }}
+            title="Ask Super Galacha to explain this analytics view"
+          >
+            <Robot weight="duotone" size={13} />
+            Explain with AI
+            <Sparkle weight="fill" size={9} className="opacity-80" />
+          </button>
+
+          {/* Time range */}
+          <div className="flex gap-1 rounded-lg p-1" style={{ backgroundColor: "var(--t-well-bg)" }}>
+            {[7, 30, 90].map((d) => (
+              <button
+                key={d}
+                onClick={() => setDays(d)}
+                className="px-3 py-1 rounded-md text-[11px] font-medium transition-all"
+                style={days === d
+                  ? { background: "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))", color: "#fff" }
+                  : { color: "var(--t-text-muted)" }
+                }
+              >
+                {d}d
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
