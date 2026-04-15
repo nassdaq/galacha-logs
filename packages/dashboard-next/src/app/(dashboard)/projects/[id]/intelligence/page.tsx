@@ -522,7 +522,7 @@ export default function IntelligencePage() {
                   {sessions.map((u) => (
                     <Link
                       key={u.session_id}
-                      href={`/sessions/${u.session_id}`}
+                      href={`/sessions/${u.session_id}?autoplay=1`}
                       className="block rounded-lg px-2 py-2 transition-colors"
                       style={{ backgroundColor: "transparent" }}
                       onMouseEnter={(e) =>

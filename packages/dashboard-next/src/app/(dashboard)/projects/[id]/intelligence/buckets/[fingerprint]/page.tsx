@@ -330,11 +330,11 @@ export default function BucketDetailPage() {
           </h3>
           {b.representative_session_id && (
             <Link
-              href={`/sessions/${b.representative_session_id}`}
+              href={`/sessions/${b.representative_session_id}?autoplay=1`}
               className="text-[10px]"
               style={{ color: "var(--t-glow)" }}
             >
-              view representative →
+              play representative →
             </Link>
           )}
         </div>
@@ -348,7 +348,7 @@ export default function BucketDetailPage() {
             {data.sessions.map((s) => (
               <Link
                 key={s.session_id}
-                href={`/sessions/${s.session_id}`}
+                href={`/sessions/${s.session_id}?autoplay=1`}
                 className="flex items-start gap-3 rounded-lg px-3 py-2 transition-colors"
                 style={{ backgroundColor: "transparent" }}
                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "var(--t-well-bg)")}
