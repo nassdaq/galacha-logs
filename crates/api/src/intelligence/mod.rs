@@ -12,6 +12,7 @@ pub mod llm;
 pub mod persist;
 pub mod pipeline;
 pub mod redact;
+pub mod report;
 pub mod trace;
 pub mod worker;
 
