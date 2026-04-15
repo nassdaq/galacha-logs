@@ -6,5 +6,11 @@
     "sdk:dev": "pnpm --filter @galacha/sdk dev",
     "dashboard:dev": "pnpm --filter @galacha/dashboard dev",
     "dashboard:build": "pnpm --filter @galacha/dashboard build"
+  },
+  "pnpm": {
+    "overrides": {
+      "@types/react": "19.2.14",
+      "@types/react-dom": "19.2.3"
+    }
   }
 }

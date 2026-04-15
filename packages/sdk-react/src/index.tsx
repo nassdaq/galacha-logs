@@ -392,7 +392,7 @@ export function useIdentify(
 // ── <PrivateBlock> ────────────────────────────────────────────────────────
 
 export interface PrivateBlockProps {
-  as?: keyof JSX.IntrinsicElements;
+  as?: keyof React.JSX.IntrinsicElements;
   block?: boolean;
   className?: string;
   style?: React.CSSProperties;
