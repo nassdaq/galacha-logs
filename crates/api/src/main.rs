@@ -11,6 +11,7 @@ use tracing_subscriber::EnvFilter;
 mod config;
 mod error;
 pub mod geoip;
+pub mod intelligence;
 mod middleware;
 mod models;
 mod routes;
@@ -150,6 +151,15 @@ async fn main() {
             }
         });
     }
+
+    // Background: intelligence pipeline worker — reads pending sessions,
+    // runs trace → features → classify → persist, updates session_buckets.
+    let llm_backend = intelligence::LlmBackend::from_env();
+    tracing::info!(
+        llm_enabled = llm_backend.enabled(),
+        "intelligence LLM backend initialised"
+    );
+    intelligence::worker::spawn(state.pool.clone(), state.storage.clone(), llm_backend);
 
     let app = routes::create_router()
         .with_state(state)
