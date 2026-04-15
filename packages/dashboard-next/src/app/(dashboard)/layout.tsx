@@ -1,5 +1,6 @@
 import Sidebar from "@/components/Sidebar";
 import AuthGuard from "@/components/AuthGuard";
+import SuperGalacha from "@/components/SuperGalacha";
 
 export default function DashboardLayout({
   children,
@@ -18,6 +19,8 @@ export default function DashboardLayout({
           {children}
         </main>
       </div>
+      {/* Floating AI assistant — available on every dashboard page */}
+      <SuperGalacha />
     </AuthGuard>
   );
 }
