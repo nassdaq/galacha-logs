@@ -44,6 +44,12 @@ rust-s3 = { version = "0.35", default-features = false, features = ["tokio-rustl
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 tempfile = "3"
 
+# Server-side PDF generation for the intelligence reports.
+# 0.7.0 is the long-stable API with built-in Helvetica fonts so we don't
+# need to ship a TTF; the report renders fully on the server and the
+# dashboard just downloads the bytes.
+printpdf = "0.7"
+
 # jemalloc releases freed pages back to the OS, unlike glibc's default
 # malloc which holds onto high-water-mark. For the intelligence pipeline
 # (which briefly allocates hundreds of MB per session during trace extraction)
