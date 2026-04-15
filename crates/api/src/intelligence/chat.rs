@@ -158,9 +158,15 @@ Rules:
 
 **Citations — very important:**
 When you refer to a specific bucket or session from the context, cite it inline using these exact markers so the UI can turn them into clickable links:
-- buckets: `[[bucket:<fingerprint>]]` — use the full fingerprint from the context (e.g. `[[bucket:3ac54b77da]]`).
-- sessions: `[[session:<uuid>]]` — use the full session id from the context.
-Place a marker next to the first mention of that item in your reply. If the same item reappears, you don't need to repeat the marker. Never use this format for items that are not in the context.
+- buckets: `[[bucket:<fingerprint>]]` — use the FULL fingerprint string from the context.
+- sessions: `[[session:<uuid>]]` — use the FULL session UUID (all 36 characters including dashes).
+
+Rules for citations:
+- Cite a bucket the first time you mention it.
+- When you name a specific session (e.g. "a 5-hour idle session", "the one user who rage-clicked"), ALWAYS cite it — include `[[session:<full-uuid>]]` right after your description. This is how the user jumps to the replay.
+- Each bucket in the context may include a `representative_session` field — cite that session when discussing the bucket's behaviour, so the reader can watch the representative recording.
+- NEVER invent a fingerprint or UUID. Only use values that appear verbatim in the CONTEXT block.
+- Don't pad your reply with citations — once per referenced item is enough.
 
 CONTEXT:
 {context_blob}
@@ -252,12 +258,14 @@ async fn push_intelligence_context(pool: &PgPool, project_id: Uuid, out: &mut St
         ));
     }
 
-    // Top buckets (by sample size + value)
+    // Top buckets (by sample size + value). Each row now carries the
+    // representative_session_id so the LLM can cite specific sessions
+    // inline with [[session:<uuid>]] markers and the UI can deep-link.
     out.push_str("### Top buckets (by size × value)\n");
-    if let Ok(rows) = sqlx::query_as::<_, (String, String, String, String, String, i64, f32, f32, Option<String>, Option<String>)>(
+    if let Ok(rows) = sqlx::query_as::<_, (String, String, String, String, String, i64, f32, f32, Option<String>, Option<String>, Option<Uuid>)>(
         r#"SELECT bucket_fingerprint, bucket_label, intent_label, outcome,
                   device_class, sample_size, avg_value_score, avg_friction_score,
-                  llm_narrative, llm_recommended_fix
+                  llm_narrative, llm_recommended_fix, representative_session_id
            FROM session_buckets
            WHERE project_id = $1
            ORDER BY sample_size DESC, avg_value_score DESC
@@ -268,9 +276,10 @@ async fn push_intelligence_context(pool: &PgPool, project_id: Uuid, out: &mut St
     .await
     {
         for r in rows {
+            // Full fingerprint so the LLM can cite it verbatim in [[bucket:<fp>]].
             out.push_str(&format!(
                 "- `{fp}` · {intent} / {outcome} · {device} · {n} sessions · V={val} F={fri}\n",
-                fp = &r.0[..r.0.len().min(10)],
+                fp = r.0,
                 intent = r.2,
                 outcome = r.3,
                 device = r.4,
@@ -278,6 +287,9 @@ async fn push_intelligence_context(pool: &PgPool, project_id: Uuid, out: &mut St
                 val = fmt_score(r.6),
                 fri = fmt_score(r.7),
             ));
+            if let Some(rep) = r.10 {
+                out.push_str(&format!("  representative_session: {rep}\n"));
+            }
             if let Some(nar) = r.8 {
                 if !nar.is_empty() {
                     out.push_str(&format!("  > {}\n", truncate(&nar, 220)));
@@ -448,7 +460,8 @@ async fn push_bucket_context(pool: &PgPool, project_id: Uuid, fingerprint: &str,
         out.push('\n');
     }
 
-    // Sessions in the bucket (compact list)
+    // Sessions in the bucket (compact list). Full UUID so the LLM can cite
+    // them inline with [[session:<uuid>]] markers that actually resolve.
     if let Ok(rows) = sqlx::query_as::<_, (Uuid, String, String, f32, f32, Vec<String>, String)>(
         r#"SELECT session_id, intent_label, outcome, value_score, friction_score, friction_tags, narrative
            FROM session_understandings
@@ -464,8 +477,8 @@ async fn push_bucket_context(pool: &PgPool, project_id: Uuid, fingerprint: &str,
             out.push_str("### Sample sessions in this bucket\n");
             for r in rows {
                 out.push_str(&format!(
-                    "- {sid} · {intent}/{outcome} · V={val} F={fri} · {tags}\n  > {narrative}\n",
-                    sid = &r.0.to_string()[..8],
+                    "- session_id: {sid} · {intent}/{outcome} · V={val} F={fri} · {tags}\n  > {narrative}\n",
+                    sid = r.0,
                     intent = r.1,
                     outcome = r.2,
                     val = fmt_score(r.3),
