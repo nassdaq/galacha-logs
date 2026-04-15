@@ -1,0 +1,553 @@
+//! Intelligence API — expose the understanding layer to the dashboard.
+//!
+//! Endpoints (all scoped to a project, require auth):
+//!
+//!   GET  /api/v1/projects/:id/intelligence/understandings
+//!        List sessions with classifier output. Filters: intent, outcome,
+//!        bucket_fingerprint, sort by value/friction/recent.
+//!
+//!   GET  /api/v1/projects/:id/intelligence/buckets
+//!        List buckets with sample counts + cached LLM narrative.
+//!        Sort by size / impact / friction.
+//!
+//!   GET  /api/v1/projects/:id/intelligence/buckets/:fingerprint
+//!        Drill into one bucket: the sessions in it, full LLM narrative.
+//!
+//!   GET  /api/v1/projects/:id/intelligence/sessions/:session_id
+//!        Full features + understanding + bucket narrative for one session.
+//!
+//!   GET  /api/v1/projects/:id/intelligence/overview
+//!        Aggregate counts by intent/outcome/stage + top friction tags.
+//!
+//!   GET  /api/v1/projects/:id/intelligence/config
+//!   POST /api/v1/projects/:id/intelligence/config
+//!        Read/write the per-project `IntentConfig`.
+
+use axum::{
+    extract::{Path, Query, State},
+    routing::get,
+    Json, Router,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value as JsonValue;
+use uuid::Uuid;
+
+use crate::error::AppError;
+use crate::middleware::auth::AuthUser;
+use crate::models::project;
+use crate::AppState;
+
+// ══════════════════════════════════════════════════════════════════════
+// Common params
+// ══════════════════════════════════════════════════════════════════════
+
+#[derive(Debug, Deserialize)]
+pub struct ListParams {
+    pub intent: Option<String>,
+    pub outcome: Option<String>,
+    pub bucket: Option<String>,
+    pub sort: Option<String>, // value | friction | recent
+    #[serde(default = "default_limit")]
+    pub limit: i64,
+}
+
+fn default_limit() -> i64 {
+    20
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// Understandings list
+// ══════════════════════════════════════════════════════════════════════
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct UnderstandingRow {
+    pub session_id: Uuid,
+    pub intent_label: String,
+    pub intent_kind: String,
+    pub outcome: String,
+    pub journey_stage: String,
+    pub value_score: f32,
+    pub friction_score: f32,
+    pub friction_tags: Vec<String>,
+    pub bucket_fingerprint: String,
+    pub bucket_label: String,
+    pub narrative: String,
+    pub computed_at: chrono::DateTime<chrono::Utc>,
+}
+
+async fn list_understandings(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(project_id): Path<Uuid>,
+    Query(params): Query<ListParams>,
+) -> Result<Json<Vec<UnderstandingRow>>, AppError> {
+    project::find_by_id(&state.pool, project_id, auth.user_id).await?;
+
+    let limit = params.limit.clamp(1, 200);
+
+    let order_clause = match params.sort.as_deref() {
+        Some("friction") => "friction_score DESC",
+        Some("recent") => "computed_at DESC",
+        _ => "value_score DESC",
+    };
+
+    let sql = format!(
+        r#"
+        SELECT session_id, intent_label, intent_kind, outcome, journey_stage,
+               value_score, friction_score, friction_tags,
+               bucket_fingerprint, bucket_label, narrative, computed_at
+        FROM session_understandings
+        WHERE project_id = $1
+          AND ($2::text IS NULL OR intent_label = $2)
+          AND ($3::text IS NULL OR outcome = $3)
+          AND ($4::text IS NULL OR bucket_fingerprint = $4)
+        ORDER BY {order_clause}
+        LIMIT $5
+        "#
+    );
+
+    let rows = sqlx::query_as::<_, UnderstandingRow>(&sql)
+        .bind(project_id)
+        .bind(params.intent.as_deref())
+        .bind(params.outcome.as_deref())
+        .bind(params.bucket.as_deref())
+        .bind(limit)
+        .fetch_all(&state.pool)
+        .await?;
+
+    Ok(Json(rows))
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// Buckets list
+// ══════════════════════════════════════════════════════════════════════
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct BucketRow {
+    pub bucket_fingerprint: String,
+    pub bucket_label: String,
+    pub intent_label: String,
+    pub outcome: String,
+    pub device_class: String,
+    pub network_quality: String,
+    pub sample_size: i64,
+    pub avg_value_score: f32,
+    pub avg_friction_score: f32,
+    pub representative_session_id: Option<Uuid>,
+    pub llm_narrative: Option<String>,
+    pub llm_hypothesis: Option<String>,
+    pub llm_recommended_fix: Option<String>,
+    pub llm_model: Option<String>,
+    pub llm_generated_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub first_seen_at: chrono::DateTime<chrono::Utc>,
+    pub last_seen_at: chrono::DateTime<chrono::Utc>,
+}
+
+async fn list_buckets(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(project_id): Path<Uuid>,
+    Query(params): Query<ListParams>,
+) -> Result<Json<Vec<BucketRow>>, AppError> {
+    project::find_by_id(&state.pool, project_id, auth.user_id).await?;
+
+    let limit = params.limit.clamp(1, 200);
+    let order_clause = match params.sort.as_deref() {
+        Some("friction") => "avg_friction_score DESC, sample_size DESC",
+        Some("size") => "sample_size DESC",
+        Some("recent") => "last_seen_at DESC",
+        _ => "avg_value_score DESC, sample_size DESC",
+    };
+
+    let sql = format!(
+        r#"
+        SELECT bucket_fingerprint, bucket_label, intent_label, outcome,
+               device_class, network_quality,
+               sample_size, avg_value_score, avg_friction_score,
+               representative_session_id,
+               llm_narrative, llm_hypothesis, llm_recommended_fix,
+               llm_model, llm_generated_at,
+               first_seen_at, last_seen_at
+        FROM session_buckets
+        WHERE project_id = $1
+          AND ($2::text IS NULL OR intent_label = $2)
+          AND ($3::text IS NULL OR outcome = $3)
+        ORDER BY {order_clause}
+        LIMIT $4
+        "#
+    );
+
+    let rows = sqlx::query_as::<_, BucketRow>(&sql)
+        .bind(project_id)
+        .bind(params.intent.as_deref())
+        .bind(params.outcome.as_deref())
+        .bind(limit)
+        .fetch_all(&state.pool)
+        .await?;
+
+    Ok(Json(rows))
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// Bucket drilldown
+// ══════════════════════════════════════════════════════════════════════
+
+#[derive(Serialize)]
+pub struct BucketDetail {
+    pub bucket: BucketRow,
+    pub sessions: Vec<UnderstandingRow>,
+}
+
+async fn get_bucket(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((project_id, fingerprint)): Path<(Uuid, String)>,
+) -> Result<Json<BucketDetail>, AppError> {
+    project::find_by_id(&state.pool, project_id, auth.user_id).await?;
+
+    let bucket = sqlx::query_as::<_, BucketRow>(
+        r#"
+        SELECT bucket_fingerprint, bucket_label, intent_label, outcome,
+               device_class, network_quality,
+               sample_size, avg_value_score, avg_friction_score,
+               representative_session_id,
+               llm_narrative, llm_hypothesis, llm_recommended_fix,
+               llm_model, llm_generated_at,
+               first_seen_at, last_seen_at
+        FROM session_buckets
+        WHERE project_id = $1 AND bucket_fingerprint = $2
+        "#,
+    )
+    .bind(project_id)
+    .bind(&fingerprint)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("bucket not found".to_string()))?;
+
+    let sessions = sqlx::query_as::<_, UnderstandingRow>(
+        r#"
+        SELECT session_id, intent_label, intent_kind, outcome, journey_stage,
+               value_score, friction_score, friction_tags,
+               bucket_fingerprint, bucket_label, narrative, computed_at
+        FROM session_understandings
+        WHERE project_id = $1 AND bucket_fingerprint = $2
+        ORDER BY computed_at DESC
+        LIMIT 50
+        "#,
+    )
+    .bind(project_id)
+    .bind(&fingerprint)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(BucketDetail { bucket, sessions }))
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// Single session detail
+// ══════════════════════════════════════════════════════════════════════
+
+#[derive(Serialize)]
+pub struct SessionIntelligence {
+    pub understanding: Option<UnderstandingRow>,
+    pub features: Option<JsonValue>,
+    pub bucket: Option<BucketRow>,
+}
+
+async fn get_session_intelligence(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((project_id, session_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<SessionIntelligence>, AppError> {
+    project::find_by_id(&state.pool, project_id, auth.user_id).await?;
+
+    let understanding = sqlx::query_as::<_, UnderstandingRow>(
+        r#"
+        SELECT session_id, intent_label, intent_kind, outcome, journey_stage,
+               value_score, friction_score, friction_tags,
+               bucket_fingerprint, bucket_label, narrative, computed_at
+        FROM session_understandings
+        WHERE project_id = $1 AND session_id = $2
+        "#,
+    )
+    .bind(project_id)
+    .bind(session_id)
+    .fetch_optional(&state.pool)
+    .await?;
+
+    let features: Option<JsonValue> = sqlx::query_scalar(
+        r#"
+        SELECT to_jsonb(sf.*) FROM session_features sf
+        WHERE sf.project_id = $1 AND sf.session_id = $2
+        "#,
+    )
+    .bind(project_id)
+    .bind(session_id)
+    .fetch_optional(&state.pool)
+    .await?;
+
+    let bucket = if let Some(u) = &understanding {
+        sqlx::query_as::<_, BucketRow>(
+            r#"
+            SELECT bucket_fingerprint, bucket_label, intent_label, outcome,
+                   device_class, network_quality,
+                   sample_size, avg_value_score, avg_friction_score,
+                   representative_session_id,
+                   llm_narrative, llm_hypothesis, llm_recommended_fix,
+                   llm_model, llm_generated_at,
+                   first_seen_at, last_seen_at
+            FROM session_buckets
+            WHERE project_id = $1 AND bucket_fingerprint = $2
+            "#,
+        )
+        .bind(project_id)
+        .bind(&u.bucket_fingerprint)
+        .fetch_optional(&state.pool)
+        .await?
+    } else {
+        None
+    };
+
+    Ok(Json(SessionIntelligence {
+        understanding,
+        features,
+        bucket,
+    }))
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// Overview / aggregates
+// ══════════════════════════════════════════════════════════════════════
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct IntentCount {
+    pub intent_label: String,
+    pub outcome: String,
+    pub count: i64,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct FrictionTagCount {
+    pub tag: String,
+    pub count: i64,
+}
+
+#[derive(Serialize)]
+pub struct Overview {
+    pub totals: OverviewTotals,
+    pub by_intent_outcome: Vec<IntentCount>,
+    pub top_friction_tags: Vec<FrictionTagCount>,
+    pub bucket_count: i64,
+    pub llm_covered_bucket_count: i64,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct OverviewTotals {
+    pub sessions_classified: i64,
+    pub unique_buckets: i64,
+    pub avg_friction_score: Option<f32>,
+    pub avg_value_score: Option<f32>,
+}
+
+async fn get_overview(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(project_id): Path<Uuid>,
+) -> Result<Json<Overview>, AppError> {
+    project::find_by_id(&state.pool, project_id, auth.user_id).await?;
+
+    let totals: OverviewTotals = sqlx::query_as(
+        r#"
+        SELECT COUNT(*)::bigint AS sessions_classified,
+               COUNT(DISTINCT bucket_fingerprint)::bigint AS unique_buckets,
+               AVG(friction_score)::real AS avg_friction_score,
+               AVG(value_score)::real AS avg_value_score
+        FROM session_understandings
+        WHERE project_id = $1
+        "#,
+    )
+    .bind(project_id)
+    .fetch_one(&state.pool)
+    .await?;
+
+    let by_intent_outcome = sqlx::query_as::<_, IntentCount>(
+        r#"
+        SELECT intent_label, outcome, COUNT(*)::bigint AS count
+        FROM session_understandings
+        WHERE project_id = $1
+        GROUP BY intent_label, outcome
+        ORDER BY count DESC
+        LIMIT 30
+        "#,
+    )
+    .bind(project_id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let top_friction_tags = sqlx::query_as::<_, FrictionTagCount>(
+        r#"
+        SELECT tag, COUNT(*)::bigint AS count
+        FROM (
+            SELECT UNNEST(friction_tags) AS tag
+            FROM session_understandings
+            WHERE project_id = $1
+        ) t
+        GROUP BY tag
+        ORDER BY count DESC
+        LIMIT 20
+        "#,
+    )
+    .bind(project_id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let bucket_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM session_buckets WHERE project_id = $1",
+    )
+    .bind(project_id)
+    .fetch_one(&state.pool)
+    .await?;
+
+    let llm_covered_bucket_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM session_buckets
+         WHERE project_id = $1 AND llm_narrative IS NOT NULL",
+    )
+    .bind(project_id)
+    .fetch_one(&state.pool)
+    .await?;
+
+    Ok(Json(Overview {
+        totals,
+        by_intent_outcome,
+        top_friction_tags,
+        bucket_count,
+        llm_covered_bucket_count,
+    }))
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// Intent config read/write
+// ══════════════════════════════════════════════════════════════════════
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct IntentConfigRow {
+    pub project_id: Uuid,
+    pub rules: JsonValue,
+    pub success_url_patterns: JsonValue,
+    pub error_url_patterns: JsonValue,
+    pub default_weight: f32,
+    pub updated_at: chrono::DateTime<chrono::Utc>,
+}
+
+async fn get_config(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(project_id): Path<Uuid>,
+) -> Result<Json<IntentConfigRow>, AppError> {
+    project::find_by_id(&state.pool, project_id, auth.user_id).await?;
+
+    let row = sqlx::query_as::<_, IntentConfigRow>(
+        r#"
+        SELECT project_id, rules, success_url_patterns, error_url_patterns,
+               default_weight, updated_at
+        FROM project_intent_configs
+        WHERE project_id = $1
+        "#,
+    )
+    .bind(project_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .unwrap_or(IntentConfigRow {
+        project_id,
+        rules: serde_json::json!([]),
+        success_url_patterns: serde_json::json!([]),
+        error_url_patterns: serde_json::json!([]),
+        default_weight: 0.0,
+        updated_at: chrono::Utc::now(),
+    });
+
+    Ok(Json(row))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ConfigUpdate {
+    pub rules: Option<JsonValue>,
+    pub success_url_patterns: Option<JsonValue>,
+    pub error_url_patterns: Option<JsonValue>,
+    pub default_weight: Option<f32>,
+}
+
+async fn set_config(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(project_id): Path<Uuid>,
+    Json(body): Json<ConfigUpdate>,
+) -> Result<Json<IntentConfigRow>, AppError> {
+    project::find_by_id(&state.pool, project_id, auth.user_id).await?;
+
+    let rules = body.rules.unwrap_or_else(|| serde_json::json!([]));
+    let success = body
+        .success_url_patterns
+        .unwrap_or_else(|| serde_json::json!([]));
+    let error = body
+        .error_url_patterns
+        .unwrap_or_else(|| serde_json::json!([]));
+    let weight = body.default_weight.unwrap_or(0.0);
+
+    let row = sqlx::query_as::<_, IntentConfigRow>(
+        r#"
+        INSERT INTO project_intent_configs
+            (project_id, rules, success_url_patterns, error_url_patterns, default_weight, updated_at)
+        VALUES ($1, $2, $3, $4, $5, NOW())
+        ON CONFLICT (project_id) DO UPDATE SET
+            rules = EXCLUDED.rules,
+            success_url_patterns = EXCLUDED.success_url_patterns,
+            error_url_patterns = EXCLUDED.error_url_patterns,
+            default_weight = EXCLUDED.default_weight,
+            updated_at = NOW()
+        RETURNING project_id, rules, success_url_patterns, error_url_patterns,
+                  default_weight, updated_at
+        "#,
+    )
+    .bind(project_id)
+    .bind(&rules)
+    .bind(&success)
+    .bind(&error)
+    .bind(weight)
+    .fetch_one(&state.pool)
+    .await?;
+
+    Ok(Json(row))
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// Router
+// ══════════════════════════════════════════════════════════════════════
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/v1/projects/{project_id}/intelligence/overview",
+            get(get_overview),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/intelligence/understandings",
+            get(list_understandings),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/intelligence/buckets",
+            get(list_buckets),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/intelligence/buckets/{fingerprint}",
+            get(get_bucket),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/intelligence/sessions/{session_id}",
+            get(get_session_intelligence),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/intelligence/config",
+            get(get_config).post(set_config),
+        )
+}
