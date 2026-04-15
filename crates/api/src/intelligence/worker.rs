@@ -1,0 +1,65 @@
+//! Intelligence worker — background tokio task.
+//!
+//! Every [`TICK_SECS`] seconds, scans for sessions that are:
+//!   * visible (have userAgent or platform in metadata)
+//!   * at least [`MIN_AGE_SECS`] old (so the session has settled)
+//!   * not yet processed (`understanding_status IS NULL`)
+//!
+//! Runs the pipeline on up to [`BATCH_SIZE`] per tick. Failures are logged
+//! and the session is marked `failed` so we don't retry forever.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use sqlx::PgPool;
+
+use crate::storage::Storage;
+
+use super::llm::LlmBackend;
+use super::persist::mark_status;
+use super::pipeline::{pick_pending_sessions, run_for_session};
+
+const TICK_SECS: u64 = 60;
+const MIN_AGE_SECS: i64 = 300; // 5 min: session has to be at least this old
+const BATCH_SIZE: i64 = 50;
+
+/// Spawn the worker loop. Runs for the lifetime of the process.
+pub fn spawn(pool: PgPool, storage: Arc<Storage>, llm: LlmBackend) {
+    tokio::spawn(async move {
+        tracing::info!(
+            llm_enabled = llm.enabled(),
+            "intelligence worker started (tick={TICK_SECS}s, batch={BATCH_SIZE})"
+        );
+
+        loop {
+            tokio::time::sleep(Duration::from_secs(TICK_SECS)).await;
+
+            match pick_pending_sessions(&pool, BATCH_SIZE, MIN_AGE_SECS).await {
+                Ok(sessions) if sessions.is_empty() => {
+                    // nothing to do
+                }
+                Ok(sessions) => {
+                    let count = sessions.len();
+                    tracing::info!("intelligence worker: picked {count} pending sessions");
+
+                    for (session_id, project_id) in sessions {
+                        match run_for_session(&pool, &storage, &llm, project_id, session_id).await
+                        {
+                            Ok(()) => {}
+                            Err(e) => {
+                                tracing::error!(
+                                    %session_id,
+                                    "intelligence pipeline failed: {e:?}"
+                                );
+                                let _ = mark_status(&pool, session_id, "failed").await;
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    tracing::error!("intelligence worker: pick_pending failed: {e:?}");
+                }
+            }
+        }
+    });
+}
