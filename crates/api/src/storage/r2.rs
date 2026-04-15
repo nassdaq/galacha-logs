@@ -87,7 +87,13 @@ impl StorageBackend for R2Storage {
     }
 
     async fn read_all_chunks(&self, dir: &str) -> Result<Vec<Vec<u8>>, AppError> {
-        // Single LIST per read (once per dashboard session load) — acceptable cost.
+        use futures::stream::{self, StreamExt};
+
+        // Bound concurrency so a huge session doesn't buffer hundreds of chunks
+        // in memory at once. 4 is a balance: still fast enough for the dashboard,
+        // but keeps peak RSS per call around 4×chunk_size instead of N×chunk_size.
+        const MAX_CONCURRENT_DOWNLOADS: usize = 4;
+
         let prefix = format!("{}/", dir);
         let list = self.bucket
             .list(prefix.clone(), None)
@@ -128,22 +134,24 @@ impl StorageBackend for R2Storage {
 
         chunks.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
 
-        // Download all chunks in parallel for speed (order already set by sort above)
-        let futures: Vec<_> = chunks
-            .iter()
-            .map(|(_, key)| {
-                let bucket = self.bucket.clone();
-                let key = key.clone();
-                async move { bucket.get_object(&key).await }
-            })
-            .collect();
+        // Use a bounded stream to cap in-flight HTTP + response buffers.
+        // Order is preserved via `buffered` (ordered). `buffer_unordered`
+        // would be faster but we want deterministic chunk order for replay.
+        let keys: Vec<String> = chunks.into_iter().map(|(_, k)| k).collect();
+        let total = keys.len();
+        let mut ordered: Vec<Vec<u8>> = Vec::with_capacity(total);
 
-        let results = futures::future::join_all(futures).await;
-        let mut ordered: Vec<Vec<u8>> = Vec::with_capacity(results.len());
-        for resp in results {
+        let mut stream = stream::iter(keys.into_iter().map(|key| {
+            let bucket = self.bucket.clone();
+            async move { bucket.get_object(&key).await }
+        }))
+        .buffered(MAX_CONCURRENT_DOWNLOADS);
+
+        while let Some(resp) = stream.next().await {
             let data = resp.map_err(|e| AppError::Internal(format!("R2 get failed: {}", e)))?;
             ordered.push(data.to_vec());
         }
+
         Ok(ordered)
     }
 
