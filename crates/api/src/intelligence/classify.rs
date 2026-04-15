@@ -268,6 +268,10 @@ fn match_project_rules(
 // ══════════════════════════════════════════════════════════════════════
 
 fn generic_intent_label(f: &SessionFeatures) -> (String, IntentKind) {
+    // Use active_duration_ms (excludes >30s idle gaps) so a tab left open
+    // for 5 hours doesn't pretend to be an "engaged" session.
+    let active_ms = f.active_duration_ms.max(0);
+
     // Order matters: most specific pattern first.
     if f.ended_with_rage {
         return ("rage_abandon".to_string(), IntentKind::Generic);
@@ -275,8 +279,20 @@ fn generic_intent_label(f: &SessionFeatures) -> (String, IntentKind) {
     if f.ended_with_server_error || f.ended_with_js_error {
         return ("errored".to_string(), IntentKind::Generic);
     }
-    if f.pageview_count <= 1 && f.duration_ms < 10_000 && f.click_count < 2 {
+    // Bounce: never engaged. Active time tiny + barely any clicks + 1 page.
+    if f.pageview_count <= 1 && active_ms < 10_000 && f.click_count < 2 {
         return ("bounce".to_string(), IntentKind::Generic);
+    }
+    // Idle session: tab left open or recovered after long break.
+    // pageview_count <= 2, active time tiny, but wall-clock duration big.
+    // Treat as a separate (non-friction) pattern so it doesn't pollute the
+    // engaged_browse/form_flow buckets.
+    if active_ms < 5_000
+        && f.click_count < 2
+        && f.input_count == 0
+        && f.duration_ms > 5 * 60_000
+    {
+        return ("idle_tab".to_string(), IntentKind::Generic);
     }
     if f.has_multi_step_flow {
         return ("form_flow".to_string(), IntentKind::Generic);
@@ -302,6 +318,10 @@ fn resolve_outcome(
     config: &IntentConfig,
     matched_rule: Option<&IntentRule>,
 ) -> Outcome {
+    // Use active_duration_ms throughout — wall-clock duration is misleading
+    // for any session where the user backgrounded the tab.
+    let active_ms = f.active_duration_ms.max(0);
+
     // 1. Catastrophic signals always win.
     if f.ended_with_rage {
         return Outcome::RageAbandon;
@@ -352,7 +372,16 @@ fn resolve_outcome(
     }
 
     // 4. Behavioral fallback (no config, no matched rule).
-    if f.pageview_count <= 1 && f.duration_ms < 10_000 && f.click_count < 2 {
+    // Bounce: 1 page, almost no active time, almost no clicks.
+    if f.pageview_count <= 1 && active_ms < 10_000 && f.click_count < 2 {
+        return Outcome::Bounce;
+    }
+    // Idle tab: never engaged but session was open for ages — treat as bounce.
+    if active_ms < 5_000
+        && f.click_count < 2
+        && f.input_count == 0
+        && f.duration_ms > 5 * 60_000
+    {
         return Outcome::Bounce;
     }
     if f.ended_with_client_error {
@@ -363,7 +392,7 @@ fn resolve_outcome(
         return Outcome::InProgress;
     }
     // Pure browsing with no errors and meaningful engagement = success.
-    if f.pageview_count >= 2 && f.click_count >= 3 && f.duration_ms >= 15_000 {
+    if f.pageview_count >= 2 && f.click_count >= 3 && active_ms >= 15_000 {
         return Outcome::Success;
     }
     Outcome::InProgress
@@ -399,6 +428,9 @@ fn infer_stage(f: &SessionFeatures, outcome: Outcome) -> JourneyStage {
 fn collect_friction(f: &SessionFeatures) -> Vec<String> {
     let mut tags: Vec<String> = Vec::new();
 
+    // Real friction signals only. Idle time, tab-switching, and long
+    // wall-clock duration are NOT friction — a user leaving a tab open or
+    // coming back after lunch is normal behaviour, not a struggle.
     if f.rage_click_count >= 3 {
         tags.push(format!("rage_clicks_{}", f.rage_click_count));
     }
@@ -413,12 +445,6 @@ fn collect_friction(f: &SessionFeatures) -> Vec<String> {
     }
     if f.js_error_count > 0 {
         tags.push(format!("js_errors_{}", f.js_error_count));
-    }
-    if f.max_idle_ms > 60_000 {
-        tags.push(format!("long_idle_{}s", f.max_idle_ms / 1000));
-    }
-    if f.visibility_hidden_count > 3 {
-        tags.push("tab_switching".to_string());
     }
     if f.duplicate_api_burst_count > 20 {
         tags.push(format!("duplicate_api_burst_{}", f.duplicate_api_burst_count));
@@ -437,15 +463,14 @@ fn collect_friction(f: &SessionFeatures) -> Vec<String> {
 }
 
 fn score_friction(f: &SessionFeatures, tags: &[String]) -> f32 {
+    // Idle time deliberately excluded — long wall-clock duration is not
+    // proof of pain. Only real failure/slowness signals contribute.
     let mut score = 0.0_f32;
     score += (f.rage_click_count as f32) * 0.25;
     score += (f.api_5xx as f32) * 0.30;
     score += (f.api_4xx as f32) * 0.10;
     score += (f.js_error_count as f32) * 0.15;
     score += (f.api_slow_count as f32) * 0.05;
-    if f.max_idle_ms > 60_000 {
-        score += 0.10;
-    }
     if !tags.is_empty() {
         score += 0.05 * (tags.len() as f32).min(5.0);
     }
