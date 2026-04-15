@@ -141,9 +141,9 @@ export default function IntelligencePage() {
   const loading = overview === null;
 
   return (
-    <div className="max-w-7xl mx-auto p-4 md:p-6 space-y-4">
+    <div className="animate-fade-in flex flex-col flex-1 min-h-0">
       {/* ── Header ── */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+      <div className="flex items-center justify-between gap-3 flex-wrap shrink-0 mb-3 md:mb-4">
         <div className="flex items-center gap-3">
           <Link
             href={`/projects/${projectId}`}
@@ -179,7 +179,7 @@ export default function IntelligencePage() {
 
       {error && (
         <div
-          className="rounded-xl p-4 text-[12px]"
+          className="rounded-xl p-4 text-[12px] shrink-0 mb-3"
           style={{
             backgroundColor: "rgba(239,68,68,0.08)",
             border: "1px solid rgba(239,68,68,0.3)",
@@ -192,7 +192,7 @@ export default function IntelligencePage() {
       )}
 
       {/* ── KPI row — same rhythm as the admin dashboard ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4 shrink-0">
         <KpiCard
           label="Classified"
           sub="sessions"
@@ -238,11 +238,15 @@ export default function IntelligencePage() {
         />
       </div>
 
-      {/* ── Two column main body ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5">
-        {/* Buckets table */}
-        <div className="lg:col-span-8 rounded-2xl p-4 md:p-5" style={panel}>
-          <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+      {/* ── Main grid — admin rhythm: 5 / 4 / 3 with internal scroll ── */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 md:gap-5 mt-4 md:mt-5 lg:flex-1 lg:min-h-0">
+
+        {/* Col 1 (5/12): Behavior buckets — scrollable list */}
+        <div
+          className="lg:col-span-5 rounded-2xl p-4 md:p-5 flex flex-col h-[380px] md:h-[440px] lg:h-auto lg:flex-1 min-h-0"
+          style={panel}
+        >
+          <div className="flex items-center justify-between mb-3 flex-wrap gap-2 shrink-0">
             <h3
               className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider flex items-center gap-2"
               style={{ color: "var(--t-text-muted)" }}
@@ -269,264 +273,266 @@ export default function IntelligencePage() {
             </div>
           </div>
 
-          {loading && (
-            <div className="space-y-2">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <Sk key={i} className="h-14" />
-              ))}
-            </div>
-          )}
+          <div className="flex-1 overflow-y-auto min-h-0 -mr-2 pr-2">
+            {loading && (
+              <div className="space-y-2">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <Sk key={i} className="h-14" />
+                ))}
+              </div>
+            )}
 
-          {!loading && buckets && buckets.length === 0 && (
-            <div className="text-center py-10 text-[12px]" style={{ color: "var(--t-text-faint)" }}>
-              No buckets yet. Once the worker processes recent sessions they will appear here.
-            </div>
-          )}
+            {!loading && buckets && buckets.length === 0 && (
+              <div className="text-center py-10 text-[12px]" style={{ color: "var(--t-text-faint)" }}>
+                No buckets yet. Once the worker processes recent sessions they will appear here.
+              </div>
+            )}
 
-          {!loading && buckets && buckets.length > 0 && (
-            <div className="space-y-1.5">
-              {buckets.map((b) => (
-                <Link
-                  key={b.bucket_fingerprint}
-                  href={`/projects/${projectId}/intelligence/buckets/${b.bucket_fingerprint}`}
-                  className="block rounded-lg p-3 transition-colors"
-                  style={{
-                    backgroundColor: "var(--t-well-bg)",
-                    border: "1px solid var(--t-panel-border)",
-                  }}
-                  onMouseEnter={(e) =>
-                    (e.currentTarget.style.borderColor = "var(--t-glow)")
-                  }
-                  onMouseLeave={(e) =>
-                    (e.currentTarget.style.borderColor = "var(--t-panel-border)")
-                  }
-                >
-                  <div className="flex items-start gap-2">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                        <IntentBadge label={b.intent_label} kind="configured-or-generic" />
-                        <OutcomeBadge outcome={b.outcome} />
-                        <span
-                          className="text-[9px] uppercase"
+            {!loading && buckets && buckets.length > 0 && (
+              <div className="space-y-1.5">
+                {buckets.map((b) => (
+                  <Link
+                    key={b.bucket_fingerprint}
+                    href={`/projects/${projectId}/intelligence/buckets/${b.bucket_fingerprint}`}
+                    className="block rounded-lg p-3 transition-colors"
+                    style={{
+                      backgroundColor: "var(--t-well-bg)",
+                      border: "1px solid var(--t-panel-border)",
+                    }}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.borderColor = "var(--t-glow)")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.borderColor = "var(--t-panel-border)")
+                    }
+                  >
+                    <div className="flex items-start gap-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                          <IntentBadge label={b.intent_label} kind="configured-or-generic" />
+                          <OutcomeBadge outcome={b.outcome} />
+                          <span
+                            className="text-[9px] uppercase"
+                            style={{ color: "var(--t-text-faint)" }}
+                          >
+                            {b.device_class} · {b.network_quality}
+                          </span>
+                        </div>
+                        <p
+                          className="text-[11px] leading-snug line-clamp-2"
+                          style={{ color: "var(--t-text)" }}
+                        >
+                          {b.llm_narrative || `${b.bucket_label} — no narrative yet`}
+                        </p>
+                        {b.llm_recommended_fix && (
+                          <p
+                            className="text-[10px] mt-1 leading-snug line-clamp-1 flex items-start gap-1"
+                            style={{ color: "var(--t-glow)" }}
+                          >
+                            <Lightning weight="fill" size={9} className="mt-0.5 shrink-0" />
+                            <span className="truncate">{b.llm_recommended_fix}</span>
+                          </p>
+                        )}
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div
+                          className="text-[13px] font-semibold"
+                          style={{ color: "var(--t-text)" }}
+                        >
+                          {fmtN(b.sample_size)}
+                        </div>
+                        <div
+                          className="text-[9px]"
                           style={{ color: "var(--t-text-faint)" }}
                         >
-                          {b.device_class} · {b.network_quality}
-                        </span>
+                          sessions
+                        </div>
+                        <div className="flex gap-2 mt-1 text-[9px]">
+                          <span style={{ color: "#22c55e" }}>
+                            V {fmtScore(b.avg_value_score)}
+                          </span>
+                          <span style={{ color: "#f59e0b" }}>
+                            F {fmtScore(b.avg_friction_score)}
+                          </span>
+                        </div>
                       </div>
-                      <p
-                        className="text-[11px] leading-snug line-clamp-2"
-                        style={{ color: "var(--t-text)" }}
-                      >
-                        {b.llm_narrative || `${b.bucket_label} — no narrative yet`}
-                      </p>
-                      {b.llm_recommended_fix && (
-                        <p
-                          className="text-[10px] mt-1 leading-snug line-clamp-1 flex items-start gap-1"
-                          style={{ color: "var(--t-glow)" }}
-                        >
-                          <Lightning weight="fill" size={9} className="mt-0.5 shrink-0" />
-                          <span className="truncate">{b.llm_recommended_fix}</span>
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="shrink-0 text-right">
-                      <div
-                        className="text-[13px] font-semibold"
-                        style={{ color: "var(--t-text)" }}
-                      >
-                        {fmtN(b.sample_size)}
-                      </div>
-                      <div
-                        className="text-[9px]"
+                      <CaretRight
+                        weight="duotone"
+                        size={14}
+                        className="shrink-0 mt-1"
                         style={{ color: "var(--t-text-faint)" }}
-                      >
-                        sessions
-                      </div>
-                      <div className="flex gap-2 mt-1 text-[9px]">
-                        <span style={{ color: "#22c55e" }}>
-                          V {fmtScore(b.avg_value_score)}
-                        </span>
-                        <span style={{ color: "#f59e0b" }}>
-                          F {fmtScore(b.avg_friction_score)}
-                        </span>
-                      </div>
+                      />
                     </div>
-                    <CaretRight
-                      weight="duotone"
-                      size={14}
-                      className="shrink-0 mt-1"
-                      style={{ color: "var(--t-text-faint)" }}
-                    />
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Sidebar: intent matrix + friction tags */}
-        <div className="lg:col-span-4 flex flex-col gap-4 md:gap-5">
+        {/* Col 2 (4/12): Intent × Outcome (top) + Top friction (bottom) — both scroll internally */}
+        <div className="lg:col-span-4 flex flex-col gap-4 md:gap-5 min-h-0">
           {/* Intent / outcome matrix */}
-          <div className="rounded-2xl p-4 md:p-5" style={panel}>
+          <div
+            className="rounded-2xl p-4 md:p-5 flex flex-col h-[240px] md:h-[260px] lg:h-auto lg:flex-1 min-h-0"
+            style={panel}
+          >
             <h3
-              className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider mb-3 flex items-center gap-2"
+              className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider mb-3 shrink-0 flex items-center gap-2"
               style={{ color: "var(--t-text-muted)" }}
             >
               <ChartBar weight="duotone" size={14} />
               Intent × Outcome
             </h3>
-            {loading ? (
-              <Sk className="h-32" />
-            ) : overview!.by_intent_outcome.length === 0 ? (
-              <div className="text-[11px] py-4 text-center" style={{ color: "var(--t-text-faint)" }}>
-                no data
-              </div>
-            ) : (
-              <div className="space-y-1">
-                {overview!.by_intent_outcome.slice(0, 12).map((row, i) => (
-                  <div
-                    key={i}
-                    className="flex items-center gap-2 py-1"
-                  >
-                    <span
-                      className="text-[10px] flex-1 truncate"
-                      style={{ color: "var(--t-text)" }}
+            <div className="flex-1 overflow-y-auto min-h-0 -mr-2 pr-2">
+              {loading ? (
+                <div className="space-y-2">
+                  {Array.from({ length: 6 }).map((_, i) => <Sk key={i} className="h-5 w-full" />)}
+                </div>
+              ) : overview!.by_intent_outcome.length === 0 ? (
+                <div className="text-[11px] py-4 text-center" style={{ color: "var(--t-text-faint)" }}>
+                  no data
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {overview!.by_intent_outcome.map((row, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center gap-2 py-1"
                     >
-                      {row.intent_label}
-                    </span>
-                    <OutcomeBadge outcome={row.outcome} />
-                    <span
-                      className="text-[11px] font-semibold w-10 text-right tabular-nums"
-                      style={{ color: "var(--t-text)" }}
-                    >
-                      {fmtN(row.count)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
+                      <span
+                        className="text-[10px] flex-1 truncate"
+                        style={{ color: "var(--t-text)" }}
+                      >
+                        {row.intent_label}
+                      </span>
+                      <OutcomeBadge outcome={row.outcome} />
+                      <span
+                        className="text-[11px] font-semibold w-10 text-right tabular-nums"
+                        style={{ color: "var(--t-text)" }}
+                      >
+                        {fmtN(row.count)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Top friction tags */}
-          <div className="rounded-2xl p-4 md:p-5" style={panel}>
+          <div
+            className="rounded-2xl p-4 md:p-5 flex flex-col h-[200px] md:h-[220px] lg:h-auto lg:flex-1 min-h-0"
+            style={panel}
+          >
             <h3
-              className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider mb-3 flex items-center gap-2"
+              className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider mb-3 shrink-0 flex items-center gap-2"
               style={{ color: "var(--t-text-muted)" }}
             >
               <Warning weight="duotone" size={14} />
               Top friction
             </h3>
-            {loading ? (
-              <Sk className="h-32" />
-            ) : overview!.top_friction_tags.length === 0 ? (
-              <div className="text-[11px] py-4 text-center" style={{ color: "var(--t-text-faint)" }}>
-                no friction — clean sessions
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                {overview!.top_friction_tags.slice(0, 10).map((t) => (
-                  <div key={t.tag} className="flex items-center gap-2">
-                    <span
-                      className="text-[10px] flex-1 font-mono truncate"
-                      style={{ color: "var(--t-text)" }}
-                    >
-                      {t.tag}
-                    </span>
-                    <span
-                      className="text-[11px] font-semibold tabular-nums"
-                      style={{ color: "#f59e0b" }}
-                    >
-                      {fmtN(t.count)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* ── Highest-friction sessions ── */}
-      <div className="rounded-2xl p-4 md:p-5" style={panel}>
-        <div className="flex items-center justify-between mb-3">
-          <h3
-            className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider flex items-center gap-2"
-            style={{ color: "var(--t-text-muted)" }}
-          >
-            <Warning weight="duotone" size={14} style={{ color: "#f59e0b" }} />
-            High-friction sessions
-          </h3>
-          <Link
-            href={`/projects/${projectId}/intelligence/understandings?sort=friction`}
-            className="text-[10px]"
-            style={{ color: "var(--t-glow)" }}
-          >
-            view all →
-          </Link>
-        </div>
-
-        {loading && (
-          <div className="space-y-2">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Sk key={i} className="h-10" />
-            ))}
-          </div>
-        )}
-
-        {!loading && sessions && sessions.length === 0 && (
-          <div className="text-center py-6 text-[11px]" style={{ color: "var(--t-text-faint)" }}>
-            No sessions classified yet.
-          </div>
-        )}
-
-        {!loading && sessions && sessions.length > 0 && (
-          <div className="space-y-1">
-            {sessions.map((u) => (
-              <Link
-                key={u.session_id}
-                href={`/sessions/${u.session_id}`}
-                className="block rounded-lg px-3 py-2 transition-colors"
-                style={{ backgroundColor: "transparent" }}
-                onMouseEnter={(e) =>
-                  (e.currentTarget.style.backgroundColor = "var(--t-well-bg)")
-                }
-                onMouseLeave={(e) =>
-                  (e.currentTarget.style.backgroundColor = "transparent")
-                }
-              >
-                <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                  <IntentBadge label={u.intent_label} kind={u.intent_kind} />
-                  <OutcomeBadge outcome={u.outcome} />
-                  {u.friction_tags.slice(0, 3).map((t) => (
-                    <span
-                      key={t}
-                      className="text-[9px] px-1 py-0.5 rounded font-mono"
-                      style={{
-                        color: "#f59e0b",
-                        backgroundColor: "rgba(245,158,11,0.08)",
-                      }}
-                    >
-                      {t}
-                    </span>
-                  ))}
-                  <span
-                    className="ml-auto text-[10px] tabular-nums"
-                    style={{ color: "#f59e0b" }}
-                  >
-                    friction {fmtScore(u.friction_score)}
-                  </span>
+            <div className="flex-1 overflow-y-auto min-h-0 -mr-2 pr-2">
+              {loading ? (
+                <div className="space-y-2">
+                  {Array.from({ length: 6 }).map((_, i) => <Sk key={i} className="h-4 w-full" />)}
                 </div>
-                <p
-                  className="text-[11px] leading-snug line-clamp-1"
-                  style={{ color: "var(--t-text-muted)" }}
-                >
-                  {u.narrative}
-                </p>
-              </Link>
-            ))}
+              ) : overview!.top_friction_tags.length === 0 ? (
+                <div className="text-[11px] py-4 text-center" style={{ color: "var(--t-text-faint)" }}>
+                  no friction — clean sessions
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {overview!.top_friction_tags.map((t) => (
+                    <div key={t.tag} className="flex items-center gap-2">
+                      <span
+                        className="text-[10px] flex-1 font-mono truncate"
+                        style={{ color: "var(--t-text)" }}
+                      >
+                        {t.tag}
+                      </span>
+                      <span
+                        className="text-[11px] font-semibold tabular-nums"
+                        style={{ color: "#f59e0b" }}
+                      >
+                        {fmtN(t.count)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        )}
+        </div>
+
+        {/* Col 3 (3/12): High-friction sessions — scrollable list */}
+        <div className="lg:col-span-3 flex flex-col min-h-0">
+          <div
+            className="rounded-2xl p-4 md:p-5 flex flex-col h-[380px] md:h-[440px] lg:h-auto lg:flex-1 min-h-0"
+            style={panel}
+          >
+            <div className="flex items-center justify-between mb-3 shrink-0">
+              <h3
+                className="text-[12px] md:text-[13px] font-medium uppercase tracking-wider flex items-center gap-2"
+                style={{ color: "var(--t-text-muted)" }}
+              >
+                <Warning weight="duotone" size={14} style={{ color: "#f59e0b" }} />
+                High friction
+              </h3>
+            </div>
+            <div className="flex-1 overflow-y-auto min-h-0 -mr-2 pr-2">
+              {loading && (
+                <div className="space-y-2">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <Sk key={i} className="h-10" />
+                  ))}
+                </div>
+              )}
+
+              {!loading && sessions && sessions.length === 0 && (
+                <div className="text-center py-6 text-[11px]" style={{ color: "var(--t-text-faint)" }}>
+                  No sessions classified yet.
+                </div>
+              )}
+
+              {!loading && sessions && sessions.length > 0 && (
+                <div className="space-y-1">
+                  {sessions.map((u) => (
+                    <Link
+                      key={u.session_id}
+                      href={`/sessions/${u.session_id}`}
+                      className="block rounded-lg px-2 py-2 transition-colors"
+                      style={{ backgroundColor: "transparent" }}
+                      onMouseEnter={(e) =>
+                        (e.currentTarget.style.backgroundColor = "var(--t-well-bg)")
+                      }
+                      onMouseLeave={(e) =>
+                        (e.currentTarget.style.backgroundColor = "transparent")
+                      }
+                    >
+                      <div className="flex items-center gap-1 mb-0.5 flex-wrap">
+                        <IntentBadge label={u.intent_label} kind={u.intent_kind} />
+                        <OutcomeBadge outcome={u.outcome} />
+                        <span
+                          className="ml-auto text-[10px] tabular-nums"
+                          style={{ color: "#f59e0b" }}
+                        >
+                          {fmtScore(u.friction_score)}
+                        </span>
+                      </div>
+                      <p
+                        className="text-[10px] leading-snug line-clamp-2"
+                        style={{ color: "var(--t-text-muted)" }}
+                      >
+                        {u.narrative}
+                      </p>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

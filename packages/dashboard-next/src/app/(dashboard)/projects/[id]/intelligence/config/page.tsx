@@ -127,7 +127,7 @@ export default function IntentConfigPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto p-4 md:p-6 space-y-5">
+    <div className="animate-fade-in flex flex-col flex-1 min-h-0 overflow-y-auto space-y-4 md:space-y-5">
       {/* ── Header ── */}
       <div className="flex items-center gap-3">
         <Link
