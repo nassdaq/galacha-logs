@@ -1,0 +1,561 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import Link from "next/link";
+import { api } from "@/lib/api";
+import type {
+  BucketRow,
+  IntelligenceOverview,
+  Outcome,
+  UnderstandingRow,
+} from "@/lib/types";
+import {
+  ArrowLeft,
+  Brain,
+  Gauge,
+  Stack,
+  ChartBar,
+  Warning,
+  CaretRight,
+  Lightning,
+  Sparkle,
+  Gear,
+} from "@phosphor-icons/react";
+
+const mono: React.CSSProperties = { fontFamily: "Montserrat, sans-serif" };
+const panel: React.CSSProperties = {
+  backgroundColor: "var(--t-panel-bg)",
+  border: "1px solid var(--t-panel-border)",
+};
+
+function fmtN(n: number) {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+  return n.toLocaleString();
+}
+
+function fmtScore(n: number | null | undefined) {
+  if (n == null) return "—";
+  return `${(n * 100).toFixed(0)}%`;
+}
+
+function Sk({ className = "" }: { className?: string }) {
+  return (
+    <div
+      className={`animate-pulse rounded ${className}`}
+      style={{ backgroundColor: "var(--t-skeleton)" }}
+    />
+  );
+}
+
+// ─────────────────────────────────────────────
+// Color helpers — outcomes + intents
+// ─────────────────────────────────────────────
+function outcomeColor(o: Outcome): string {
+  switch (o) {
+    case "success":
+      return "#22c55e";
+    case "dropoff":
+      return "#f59e0b";
+    case "technical_failure":
+      return "#ef4444";
+    case "rage_abandon":
+      return "#dc2626";
+    case "bounce":
+      return "#64748b";
+    case "in_progress":
+      return "#3b82f6";
+  }
+}
+
+function OutcomeBadge({ outcome }: { outcome: Outcome }) {
+  const color = outcomeColor(outcome);
+  return (
+    <span
+      className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider"
+      style={{
+        color,
+        backgroundColor: `${color}18`,
+        border: `1px solid ${color}40`,
+      }}
+    >
+      {outcome.replace(/_/g, " ")}
+    </span>
+  );
+}
+
+function IntentBadge({ label, kind }: { label: string; kind: string }) {
+  const isConfigured = kind === "configured";
+  return (
+    <span
+      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider"
+      style={{
+        color: isConfigured ? "var(--t-glow)" : "var(--t-text-muted)",
+        backgroundColor: isConfigured ? "rgba(167,139,250,0.1)" : "var(--t-well-bg)",
+        border: `1px solid ${isConfigured ? "rgba(167,139,250,0.3)" : "var(--t-panel-border)"}`,
+      }}
+    >
+      {isConfigured && <Sparkle weight="fill" size={8} />}
+      {label}
+    </span>
+  );
+}
+
+// ─────────────────────────────────────────────
+// Main page
+// ─────────────────────────────────────────────
+export default function IntelligencePage() {
+  const { id: projectId } = useParams<{ id: string }>();
+  const [overview, setOverview] = useState<IntelligenceOverview | null>(null);
+  const [buckets, setBuckets] = useState<BucketRow[] | null>(null);
+  const [sessions, setSessions] = useState<UnderstandingRow[] | null>(null);
+  const [bucketSort, setBucketSort] = useState<"size" | "value" | "friction" | "recent">("value");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const [ov, bs, us] = await Promise.all([
+          api.getIntelligenceOverview(projectId),
+          api.listBuckets(projectId, { sort: bucketSort, limit: 15 }),
+          api.listUnderstandings(projectId, { sort: "friction", limit: 10 }),
+        ]);
+        if (cancelled) return;
+        setOverview(ov);
+        setBuckets(bs);
+        setSessions(us);
+      } catch (e: unknown) {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, bucketSort]);
+
+  const loading = overview === null;
+
+  return (
+    <div className="max-w-7xl mx-auto p-4 md:p-6 space-y-4">
+      {/* ── Header ── */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-3">
+          <Link
+            href={`/projects/${projectId}`}
+            className="w-9 h-9 rounded-xl flex items-center justify-center transition-colors"
+            style={{ color: "var(--t-text-muted)", border: "1px solid var(--t-panel-border)" }}
+            title="Back to project"
+          >
+            <ArrowLeft weight="duotone" size={16} />
+          </Link>
+          <div>
+            <h1 className="text-[18px] font-semibold flex items-center gap-2" style={mono}>
+              <Brain weight="duotone" size={20} style={{ color: "var(--t-glow)" }} />
+              Intelligence
+            </h1>
+            <p className="text-[11px]" style={{ color: "var(--t-text-faint)" }}>
+              What your users were trying to do — and what happened
+            </p>
+          </div>
+        </div>
+
+        <Link
+          href={`/projects/${projectId}/intelligence/config`}
+          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-medium transition-colors"
+          style={{
+            color: "var(--t-text-muted)",
+            border: "1px solid var(--t-panel-border)",
+          }}
+        >
+          <Gear weight="duotone" size={14} />
+          Intent rules
+        </Link>
+      </div>
+
+      {error && (
+        <div
+          className="rounded-xl p-4 text-[12px]"
+          style={{
+            backgroundColor: "rgba(239,68,68,0.08)",
+            border: "1px solid rgba(239,68,68,0.3)",
+            color: "#ef4444",
+          }}
+        >
+          <Warning weight="duotone" className="inline mr-1" size={14} />
+          {error}
+        </div>
+      )}
+
+      {/* ── KPI row ── */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <KpiCard
+          label="Classified"
+          value={loading ? "—" : fmtN(overview!.totals.sessions_classified)}
+          icon={Stack}
+          loading={loading}
+        />
+        <KpiCard
+          label="Unique Buckets"
+          value={loading ? "—" : fmtN(overview!.totals.unique_buckets)}
+          icon={ChartBar}
+          loading={loading}
+        />
+        <KpiCard
+          label="Avg Value"
+          value={loading ? "—" : fmtScore(overview!.totals.avg_value_score)}
+          icon={Gauge}
+          loading={loading}
+        />
+        <KpiCard
+          label="Avg Friction"
+          value={loading ? "—" : fmtScore(overview!.totals.avg_friction_score)}
+          icon={Warning}
+          loading={loading}
+          accent="#f59e0b"
+        />
+        <KpiCard
+          label="LLM Covered"
+          value={
+            loading
+              ? "—"
+              : `${overview!.llm_covered_bucket_count}/${overview!.bucket_count}`
+          }
+          icon={Sparkle}
+          loading={loading}
+          accent="var(--t-glow)"
+        />
+      </div>
+
+      {/* ── Two column main body ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Buckets table */}
+        <div className="lg:col-span-8 rounded-2xl p-5" style={panel}>
+          <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+            <h3
+              className="text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: "var(--t-text-muted)" }}
+            >
+              Behavior buckets
+            </h3>
+            <div className="flex gap-1">
+              {(["value", "size", "friction", "recent"] as const).map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setBucketSort(s)}
+                  className="text-[10px] px-2 py-1 rounded transition-colors capitalize"
+                  style={{
+                    color:
+                      bucketSort === s ? "var(--t-glow)" : "var(--t-text-faint)",
+                    backgroundColor:
+                      bucketSort === s ? "var(--t-well-bg)" : "transparent",
+                  }}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {loading && (
+            <div className="space-y-2">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <Sk key={i} className="h-14" />
+              ))}
+            </div>
+          )}
+
+          {!loading && buckets && buckets.length === 0 && (
+            <div className="text-center py-10 text-[12px]" style={{ color: "var(--t-text-faint)" }}>
+              No buckets yet. Once the worker processes recent sessions they will appear here.
+            </div>
+          )}
+
+          {!loading && buckets && buckets.length > 0 && (
+            <div className="space-y-1.5">
+              {buckets.map((b) => (
+                <Link
+                  key={b.bucket_fingerprint}
+                  href={`/projects/${projectId}/intelligence/buckets/${b.bucket_fingerprint}`}
+                  className="block rounded-lg p-3 transition-colors"
+                  style={{
+                    backgroundColor: "var(--t-well-bg)",
+                    border: "1px solid var(--t-panel-border)",
+                  }}
+                  onMouseEnter={(e) =>
+                    (e.currentTarget.style.borderColor = "var(--t-glow)")
+                  }
+                  onMouseLeave={(e) =>
+                    (e.currentTarget.style.borderColor = "var(--t-panel-border)")
+                  }
+                >
+                  <div className="flex items-start gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                        <IntentBadge label={b.intent_label} kind="configured-or-generic" />
+                        <OutcomeBadge outcome={b.outcome} />
+                        <span
+                          className="text-[9px] uppercase"
+                          style={{ color: "var(--t-text-faint)" }}
+                        >
+                          {b.device_class} · {b.network_quality}
+                        </span>
+                      </div>
+                      <p
+                        className="text-[11px] leading-snug line-clamp-2"
+                        style={{ color: "var(--t-text)" }}
+                      >
+                        {b.llm_narrative || `${b.bucket_label} — no narrative yet`}
+                      </p>
+                      {b.llm_recommended_fix && (
+                        <p
+                          className="text-[10px] mt-1 leading-snug line-clamp-1 flex items-start gap-1"
+                          style={{ color: "var(--t-glow)" }}
+                        >
+                          <Lightning weight="fill" size={9} className="mt-0.5 shrink-0" />
+                          <span className="truncate">{b.llm_recommended_fix}</span>
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <div
+                        className="text-[13px] font-semibold"
+                        style={{ color: "var(--t-text)" }}
+                      >
+                        {fmtN(b.sample_size)}
+                      </div>
+                      <div
+                        className="text-[9px]"
+                        style={{ color: "var(--t-text-faint)" }}
+                      >
+                        sessions
+                      </div>
+                      <div className="flex gap-2 mt-1 text-[9px]">
+                        <span style={{ color: "#22c55e" }}>
+                          V {fmtScore(b.avg_value_score)}
+                        </span>
+                        <span style={{ color: "#f59e0b" }}>
+                          F {fmtScore(b.avg_friction_score)}
+                        </span>
+                      </div>
+                    </div>
+                    <CaretRight
+                      weight="duotone"
+                      size={14}
+                      className="shrink-0 mt-1"
+                      style={{ color: "var(--t-text-faint)" }}
+                    />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Sidebar: intent matrix + friction tags */}
+        <div className="lg:col-span-4 space-y-4">
+          {/* Intent / outcome matrix */}
+          <div className="rounded-2xl p-5" style={panel}>
+            <h3
+              className="text-[11px] font-semibold uppercase tracking-wider mb-3"
+              style={{ color: "var(--t-text-muted)" }}
+            >
+              Intent × Outcome
+            </h3>
+            {loading ? (
+              <Sk className="h-32" />
+            ) : overview!.by_intent_outcome.length === 0 ? (
+              <div className="text-[11px] py-4 text-center" style={{ color: "var(--t-text-faint)" }}>
+                no data
+              </div>
+            ) : (
+              <div className="space-y-1">
+                {overview!.by_intent_outcome.slice(0, 12).map((row, i) => (
+                  <div
+                    key={i}
+                    className="flex items-center gap-2 py-1"
+                  >
+                    <span
+                      className="text-[10px] flex-1 truncate"
+                      style={{ color: "var(--t-text)" }}
+                    >
+                      {row.intent_label}
+                    </span>
+                    <OutcomeBadge outcome={row.outcome} />
+                    <span
+                      className="text-[11px] font-semibold w-10 text-right tabular-nums"
+                      style={{ color: "var(--t-text)" }}
+                    >
+                      {fmtN(row.count)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Top friction tags */}
+          <div className="rounded-2xl p-5" style={panel}>
+            <h3
+              className="text-[11px] font-semibold uppercase tracking-wider mb-3"
+              style={{ color: "var(--t-text-muted)" }}
+            >
+              Top friction
+            </h3>
+            {loading ? (
+              <Sk className="h-32" />
+            ) : overview!.top_friction_tags.length === 0 ? (
+              <div className="text-[11px] py-4 text-center" style={{ color: "var(--t-text-faint)" }}>
+                no friction — clean sessions
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {overview!.top_friction_tags.slice(0, 10).map((t) => (
+                  <div key={t.tag} className="flex items-center gap-2">
+                    <span
+                      className="text-[10px] flex-1 font-mono truncate"
+                      style={{ color: "var(--t-text)" }}
+                    >
+                      {t.tag}
+                    </span>
+                    <span
+                      className="text-[11px] font-semibold tabular-nums"
+                      style={{ color: "#f59e0b" }}
+                    >
+                      {fmtN(t.count)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ── Highest-friction sessions ── */}
+      <div className="rounded-2xl p-5" style={panel}>
+        <div className="flex items-center justify-between mb-3">
+          <h3
+            className="text-[11px] font-semibold uppercase tracking-wider"
+            style={{ color: "var(--t-text-muted)" }}
+          >
+            High-friction sessions
+          </h3>
+          <Link
+            href={`/projects/${projectId}/intelligence/understandings?sort=friction`}
+            className="text-[10px]"
+            style={{ color: "var(--t-glow)" }}
+          >
+            view all →
+          </Link>
+        </div>
+
+        {loading && (
+          <div className="space-y-2">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Sk key={i} className="h-10" />
+            ))}
+          </div>
+        )}
+
+        {!loading && sessions && sessions.length === 0 && (
+          <div className="text-center py-6 text-[11px]" style={{ color: "var(--t-text-faint)" }}>
+            No sessions classified yet.
+          </div>
+        )}
+
+        {!loading && sessions && sessions.length > 0 && (
+          <div className="space-y-1">
+            {sessions.map((u) => (
+              <Link
+                key={u.session_id}
+                href={`/sessions/${u.session_id}`}
+                className="block rounded-lg px-3 py-2 transition-colors"
+                style={{ backgroundColor: "transparent" }}
+                onMouseEnter={(e) =>
+                  (e.currentTarget.style.backgroundColor = "var(--t-well-bg)")
+                }
+                onMouseLeave={(e) =>
+                  (e.currentTarget.style.backgroundColor = "transparent")
+                }
+              >
+                <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                  <IntentBadge label={u.intent_label} kind={u.intent_kind} />
+                  <OutcomeBadge outcome={u.outcome} />
+                  {u.friction_tags.slice(0, 3).map((t) => (
+                    <span
+                      key={t}
+                      className="text-[9px] px-1 py-0.5 rounded font-mono"
+                      style={{
+                        color: "#f59e0b",
+                        backgroundColor: "rgba(245,158,11,0.08)",
+                      }}
+                    >
+                      {t}
+                    </span>
+                  ))}
+                  <span
+                    className="ml-auto text-[10px] tabular-nums"
+                    style={{ color: "#f59e0b" }}
+                  >
+                    friction {fmtScore(u.friction_score)}
+                  </span>
+                </div>
+                <p
+                  className="text-[11px] leading-snug line-clamp-1"
+                  style={{ color: "var(--t-text-muted)" }}
+                >
+                  {u.narrative}
+                </p>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────
+// KPI card
+// ─────────────────────────────────────────────
+function KpiCard({
+  label,
+  value,
+  icon: Icon,
+  loading,
+  accent,
+}: {
+  label: string;
+  value: string;
+  icon: React.ComponentType<{ weight?: "fill" | "duotone" | "regular"; size?: number; style?: React.CSSProperties }>;
+  loading: boolean;
+  accent?: string;
+}) {
+  const color = accent || "var(--t-glow)";
+  return (
+    <div className="rounded-xl p-3" style={panel}>
+      <div className="flex items-center gap-1.5 mb-1">
+        <Icon weight="duotone" size={12} style={{ color }} />
+        <span
+          className="text-[9px] font-medium uppercase tracking-wider"
+          style={{ color: "var(--t-text-muted)" }}
+        >
+          {label}
+        </span>
+      </div>
+      {loading ? (
+        <Sk className="h-6 w-16" />
+      ) : (
+        <div className="text-[18px] font-semibold tabular-nums" style={{ color: "var(--t-text)" }}>
+          {value}
+        </div>
+      )}
+    </div>
+  );
+}
