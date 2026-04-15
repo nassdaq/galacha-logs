@@ -31,6 +31,10 @@ use super::persist::{
 use super::trace::{extract_trace, TraceConfig};
 
 /// Orchestrate the full pipeline for a single session.
+///
+/// Memory discipline matters here — big sessions can parse into hundreds
+/// of megabytes of `Vec<Value>`, so we drop the raw events as soon as
+/// the trace is extracted.
 pub async fn run_for_session(
     pool: &PgPool,
     storage: &Arc<Storage>,
@@ -38,43 +42,26 @@ pub async fn run_for_session(
     project_id: Uuid,
     session_id: Uuid,
 ) -> Result<(), AppError> {
-    // 1. Load project intent config (empty default if none set)
     let intent_config = load_intent_config(pool, project_id).await?;
 
-    // 2. Read all storage chunks for this session directory
-    let session_dir = format!("{}/{}", project_id, session_id);
-    let chunks = storage.read_all_chunks(&session_dir).await?;
-
-    if chunks.is_empty() {
-        tracing::warn!(%session_id, "no storage chunks for session — marking as failed");
-        mark_status(pool, session_id, "failed").await?;
-        return Ok(());
-    }
-
-    // 3. Decompress + parse each chunk, then flatten
-    let mut events: Vec<Value> = Vec::new();
-    for (idx, chunk) in chunks.iter().enumerate() {
-        match decompress_chunk(chunk) {
-            Ok(json_bytes) => match serde_json::from_slice::<Vec<Value>>(&json_bytes) {
-                Ok(batch) => events.extend(batch),
-                Err(e) => tracing::warn!(%session_id, chunk_idx = idx, "chunk parse failed: {e:?}"),
-            },
-            Err(e) => tracing::warn!(%session_id, chunk_idx = idx, "chunk decompress failed: {e:?}"),
-        }
-    }
-
+    let events = load_session_events(storage, project_id, session_id).await?;
     if events.is_empty() {
         tracing::warn!(%session_id, "no events parsed for session — marking as failed");
         mark_status(pool, session_id, "failed").await?;
         return Ok(());
     }
 
-    // 4. Trace → features → classify
-    let trace = extract_trace(&events, &TraceConfig::default());
+    // Scope events to a block so they're dropped immediately after the
+    // trace is built. Keeps the hot path peak memory to ~1 session worth,
+    // not 1 session + 1 persistence + 1 LLM call.
+    let trace = {
+        let t = extract_trace(&events, &TraceConfig::default());
+        drop(events);
+        t
+    };
     let features = extract_features(&trace);
     let understanding = classify(&features, &intent_config);
 
-    // 5. Persist
     persist_features(pool, session_id, project_id, &features).await?;
     persist_understanding(pool, session_id, project_id, &understanding).await?;
     upsert_bucket(
@@ -117,6 +104,11 @@ fn decompress_chunk(chunk: &[u8]) -> Result<Vec<u8>, AppError> {
 
 /// Load + decompress + parse all events for one session. Used by both the
 /// normal pipeline and the backfill/regenerate paths.
+///
+/// Streams chunks out of the returned Vec so each compressed chunk is
+/// dropped as soon as its events are extended into the output. Peak
+/// memory is events ≈ 1× + chunk ≈ 1 at any point, not chunks ≈ N + events
+/// ≈ 1 as the old `.iter()` version was.
 async fn load_session_events(
     storage: &Arc<Storage>,
     project_id: Uuid,
@@ -127,14 +119,29 @@ async fn load_session_events(
     if chunks.is_empty() {
         return Ok(Vec::new());
     }
-    let mut events: Vec<Value> = Vec::new();
-    for (idx, chunk) in chunks.iter().enumerate() {
-        match decompress_chunk(chunk) {
-            Ok(json_bytes) => match serde_json::from_slice::<Vec<Value>>(&json_bytes) {
-                Ok(batch) => events.extend(batch),
-                Err(e) => tracing::warn!(%session_id, chunk_idx = idx, "chunk parse failed: {e:?}"),
-            },
-            Err(e) => tracing::warn!(%session_id, chunk_idx = idx, "chunk decompress failed: {e:?}"),
+    let expected = chunks.iter().map(|c| c.len() / 40).sum::<usize>();
+    let mut events: Vec<Value> = Vec::with_capacity(expected);
+
+    for (idx, chunk) in chunks.into_iter().enumerate() {
+        match decompress_chunk(&chunk) {
+            Ok(json_bytes) => {
+                // Drop the compressed chunk as soon as we've decompressed.
+                drop(chunk);
+                match serde_json::from_slice::<Vec<Value>>(&json_bytes) {
+                    Ok(batch) => events.extend(batch),
+                    Err(e) => tracing::warn!(
+                        %session_id,
+                        chunk_idx = idx,
+                        "chunk parse failed: {e:?}"
+                    ),
+                }
+                // json_bytes drops here when it leaves this match arm.
+            }
+            Err(e) => tracing::warn!(
+                %session_id,
+                chunk_idx = idx,
+                "chunk decompress failed: {e:?}"
+            ),
         }
     }
     Ok(events)

@@ -23,10 +23,18 @@ use super::pipeline::{
 
 const TICK_SECS: u64 = 60;
 const MIN_AGE_SECS: i64 = 300; // 5 min: session has to be at least this old
-const BATCH_SIZE: i64 = 50;
-/// Buckets to fill in per tick when the LLM is enabled but existing buckets
-/// lack a narrative (e.g. data collected before the key was configured).
-const BACKFILL_BUCKETS_PER_TICK: i64 = 8;
+
+// Sessions processed per tick. Kept small on purpose: each session
+// allocates up to a few hundred MB of serde_json::Value while the trace
+// is extracted, and glibc malloc is reluctant to return those pages to
+// the OS once freed. A small batch keeps worst-case RSS bounded.
+const BATCH_SIZE: i64 = 10;
+
+/// Buckets backfilled per tick when the LLM is enabled but existing
+/// buckets lack a narrative (e.g. data collected before the key was
+/// configured). Each backfill reloads one session's worth of chunks, so
+/// we stay conservative.
+const BACKFILL_BUCKETS_PER_TICK: i64 = 3;
 
 /// Spawn the worker loop. Runs for the lifetime of the process.
 pub fn spawn(pool: PgPool, storage: Arc<Storage>, llm: LlmBackend) {
