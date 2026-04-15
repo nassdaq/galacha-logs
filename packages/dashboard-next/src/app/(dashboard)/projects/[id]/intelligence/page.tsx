@@ -21,6 +21,7 @@ import {
   Lightning,
   Sparkle,
   Gear,
+  FilePdf,
 } from "@phosphor-icons/react";
 
 const mono: React.CSSProperties = { fontFamily: "Montserrat, sans-serif" };
@@ -164,17 +165,38 @@ export default function IntelligencePage() {
           </div>
         </div>
 
-        <Link
-          href={`/projects/${projectId}/intelligence/config`}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-medium transition-colors"
-          style={{
-            color: "var(--t-text-muted)",
-            border: "1px solid var(--t-panel-border)",
-          }}
-        >
-          <Gear weight="duotone" size={14} />
-          Intent rules
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              window.open(
+                `/projects/${projectId}/intelligence/report?days=30`,
+                "_blank",
+                "noopener,noreferrer",
+              );
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-medium transition-colors"
+            style={{
+              color: "#fff",
+              background:
+                "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
+            }}
+            title="Open the printable PM report and save as PDF"
+          >
+            <FilePdf weight="duotone" size={14} />
+            Export PDF
+          </button>
+          <Link
+            href={`/projects/${projectId}/intelligence/config`}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-medium transition-colors"
+            style={{
+              color: "var(--t-text-muted)",
+              border: "1px solid var(--t-panel-border)",
+            }}
+          >
+            <Gear weight="duotone" size={14} />
+            Intent rules
+          </Link>
+        </div>
       </div>
 
       {error && (
