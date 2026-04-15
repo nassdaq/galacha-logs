@@ -20,6 +20,7 @@ pub mod video;
 
 use config::Config;
 use geoip::GeoIpLookup;
+use intelligence::LlmBackend;
 use middleware::rate_limit::RateLimiter;
 use storage::Storage;
 
@@ -30,6 +31,7 @@ pub struct AppState {
     pub storage: Arc<Storage>,
     pub rate_limiter: RateLimiter,
     pub geoip: Arc<GeoIpLookup>,
+    pub llm: LlmBackend,
 }
 
 /// Delete sessions older than 5 min that have no userAgent AND no platform in metadata (zombies).
@@ -126,12 +128,19 @@ async fn main() {
             "content-encoding".parse().unwrap(),
         ]);
 
+    let llm_backend = intelligence::LlmBackend::from_env();
+    tracing::info!(
+        llm_enabled = llm_backend.enabled(),
+        "intelligence LLM backend initialised"
+    );
+
     let state = AppState {
         pool,
         config: config.clone(),
         storage,
         rate_limiter,
         geoip,
+        llm: llm_backend.clone(),
     };
 
     // Background: clean zombie sessions every 10 min + evict stale rate limiter keys
@@ -154,12 +163,7 @@ async fn main() {
 
     // Background: intelligence pipeline worker — reads pending sessions,
     // runs trace → features → classify → persist, updates session_buckets.
-    let llm_backend = intelligence::LlmBackend::from_env();
-    tracing::info!(
-        llm_enabled = llm_backend.enabled(),
-        "intelligence LLM backend initialised"
-    );
-    intelligence::worker::spawn(state.pool.clone(), state.storage.clone(), llm_backend);
+    intelligence::worker::spawn(state.pool.clone(), state.storage.clone(), state.llm.clone());
 
     let app = routes::create_router()
         .with_state(state)
