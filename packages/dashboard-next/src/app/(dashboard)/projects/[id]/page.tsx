@@ -28,6 +28,7 @@ import {
   ChartBar,
   MagnifyingGlass,
   Trash,
+  Brain,
 } from "@phosphor-icons/react";
 
 const PAGE_SIZE = 15;
@@ -571,6 +572,47 @@ export default function ProjectDetailPage() {
                 </p>
               </div>
               <CaretRight weight="duotone" size={16} className="relative text-white/50 group-hover:text-white transition-all group-hover:translate-x-0.5" />
+            </Link>
+          )}
+
+          {/* Intelligence CTA — brains layer */}
+          {!loading && (
+            <Link
+              href={`/projects/${projectId}/intelligence`}
+              className="group relative rounded-xl p-3 flex items-center gap-3 no-underline overflow-hidden transition-all duration-300 shrink-0"
+              style={{
+                backgroundColor: "var(--t-panel-bg)",
+                border: "1px solid var(--t-panel-border)",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = "var(--t-glow)";
+                e.currentTarget.style.transform = "translateY(-1px)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = "var(--t-panel-border)";
+                e.currentTarget.style.transform = "translateY(0)";
+              }}
+            >
+              <div
+                className="relative w-9 h-9 rounded-lg flex items-center justify-center"
+                style={{ backgroundColor: "rgba(167,139,250,0.1)" }}
+              >
+                <Brain weight="duotone" size={18} style={{ color: "var(--t-glow)" }} />
+              </div>
+              <div className="relative flex-1">
+                <p className="text-[13px] font-semibold" style={{ color: "var(--t-text)" }}>
+                  Intelligence
+                </p>
+                <p className="text-[10px]" style={{ color: "var(--t-text-faint)" }}>
+                  Intent, outcome & AI narratives
+                </p>
+              </div>
+              <CaretRight
+                weight="duotone"
+                size={16}
+                className="relative transition-all group-hover:translate-x-0.5"
+                style={{ color: "var(--t-text-faint)" }}
+              />
             </Link>
           )}
 
