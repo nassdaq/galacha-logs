@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import type { SessionDetail } from "@/lib/types";
 import { Pulse, DeviceMobile, Clock } from "@phosphor-icons/react";
@@ -119,6 +120,21 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load events"))
       .finally(() => setEventsLoading(false));
   }, [sessionId, sessionDetail]);
+
+  // ── Auto-play on arrival from Super Galacha chat citation ──
+  // The floating chat appends ?autoplay=1 when a session reference is
+  // clicked. We flip `playing` once frames are ready. One-shot.
+  const searchParams = useSearchParams();
+  const autoplayRequestedRef = useRef(
+    searchParams?.get("autoplay") === "1" || searchParams?.get("autoplay") === "true",
+  );
+  useEffect(() => {
+    if (!autoplayRequestedRef.current) return;
+    if (eventsLoading || events.length === 0) return;
+    autoplayRequestedRef.current = false;
+    setCurrentTime(0);
+    setPlaying(true);
+  }, [eventsLoading, events.length]);
 
 
   // ── Derived session data ──

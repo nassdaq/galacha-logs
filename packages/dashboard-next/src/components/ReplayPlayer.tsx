@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import type { SessionDetail } from "@/lib/types";
 import { isRrwebEvent } from "@/lib/types";
@@ -233,6 +234,15 @@ export default function ReplayPlayer({
 }: Props) {
   const hasPreloadedDetail = !!preloadedDetail;
   const hasPreloadedEvents = !!(preloadedRrwebEvents && preloadedRrwebEvents.length > 0);
+
+  // Auto-play on load when arrived from a chat reference
+  // (Super Galacha → /sessions/:id?autoplay=1). One-shot: used exactly once
+  // when the replayer is first constructed.
+  const searchParams = useSearchParams();
+  const autoplayRequestedRef = useRef(
+    searchParams?.get("autoplay") === "1" || searchParams?.get("autoplay") === "true",
+  );
+
   const [sessionDetail, setSessionDetail] = useState<SessionDetail | null>(preloadedDetail ?? null);
   const [loading, setLoading] = useState(!hasPreloadedDetail);
   const [error, setError] = useState("");
@@ -520,6 +530,15 @@ export default function ReplayPlayer({
           replayer.pause(time);
           rawTimeRef.current = time;
           setCurrentTime(time);
+        }
+      } else if (autoplayRequestedRef.current) {
+        // Arrived from a chat citation — start playing immediately.
+        // One-shot: flip the flag so a mid-session re-init doesn't re-trigger.
+        autoplayRequestedRef.current = false;
+        try {
+          replayer.play(0);
+        } catch {
+          // ignore — replayer just initialised, play should work
         }
       }
     }).catch((err) => {

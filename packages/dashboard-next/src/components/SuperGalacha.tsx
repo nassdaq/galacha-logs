@@ -463,7 +463,9 @@ function MessageBubble({
     if (r.kind === "bucket") {
       router.push(`/projects/${projectId}/intelligence/buckets/${r.id}`);
     } else {
-      router.push(`/sessions/${r.id}`);
+      // Landing on a session from a chat citation should drop the user
+      // straight into the replay — no extra click.
+      router.push(`/sessions/${r.id}?autoplay=1&from=chat`);
     }
   }
 
