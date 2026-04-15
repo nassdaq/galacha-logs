@@ -1,5 +1,13 @@
 use std::sync::Arc;
 
+// Use jemalloc as the global allocator on non-MSVC targets. The server runs
+// on Linux, and jemalloc returns freed pages to the OS — keeping long-running
+// RSS close to the live set, even after bursty allocations from the
+// intelligence pipeline.
+#[cfg(not(target_env = "msvc"))]
+#[global_allocator]
+static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 use axum::extract::DefaultBodyLimit;
 use axum::http::Method;
 use sqlx::postgres::PgPoolOptions;

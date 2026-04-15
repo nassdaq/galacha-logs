@@ -43,3 +43,10 @@ rust-s3 = { version = "0.35", default-features = false, features = ["tokio-rustl
 # Video generation (JPEG decoding + compositing + ffmpeg subprocess)
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 tempfile = "3"
+
+# jemalloc releases freed pages back to the OS, unlike glibc's default
+# malloc which holds onto high-water-mark. For the intelligence pipeline
+# (which briefly allocates hundreds of MB per session during trace extraction)
+# this keeps long-running RSS close to the true live set.
+[target.'cfg(not(target_env = "msvc"))'.dependencies]
+tikv-jemallocator = { version = "0.6", features = ["unprefixed_malloc_on_supported_platforms"] }
