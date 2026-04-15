@@ -113,6 +113,7 @@ export default function IntelligencePage() {
   const [sessions, setSessions] = useState<UnderstandingRow[] | null>(null);
   const [bucketSort, setBucketSort] = useState<"size" | "value" | "friction" | "recent">("value");
   const [error, setError] = useState<string | null>(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   useEffect(() => {
     if (!projectId) return;
@@ -167,23 +168,37 @@ export default function IntelligencePage() {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => {
-              window.open(
-                `/projects/${projectId}/intelligence/report?days=30`,
-                "_blank",
-                "noopener,noreferrer",
-              );
+            onClick={async () => {
+              if (!projectId || downloadingPdf) return;
+              setDownloadingPdf(true);
+              try {
+                const blob = await api.downloadIntelligenceReport(projectId, 30);
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                const stamp = new Date().toISOString().slice(0, 10);
+                a.href = url;
+                a.download = `galacha-intelligence-${stamp}.pdf`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+              } catch (e: unknown) {
+                setError(e instanceof Error ? e.message : String(e));
+              } finally {
+                setDownloadingPdf(false);
+              }
             }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-medium transition-colors"
+            disabled={downloadingPdf}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-medium transition-colors disabled:opacity-60"
             style={{
               color: "#fff",
               background:
                 "linear-gradient(135deg, var(--t-gradient-from), var(--t-gradient-to))",
             }}
-            title="Open the printable PM report and save as PDF"
+            title="Generate and download the full intelligence PDF"
           >
             <FilePdf weight="duotone" size={14} />
-            Export PDF
+            {downloadingPdf ? "Generating…" : "Download PDF"}
           </button>
           <Link
             href={`/projects/${projectId}/intelligence/config`}

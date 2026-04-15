@@ -510,6 +510,25 @@ class ApiClient {
   // Super Galacha chat (AI assistant)
   // ═══════════════════════════════════════════════════════════════════════════════
 
+  /**
+   * Download the server-generated intelligence PDF for a project.
+   * Resolves with a Blob the caller can save to disk via createObjectURL.
+   */
+  async downloadIntelligenceReport(projectId: string, days = 30): Promise<Blob> {
+    const token = getToken();
+    const res = await fetch(
+      `${API_BASE}/projects/${projectId}/intelligence/report.pdf?days=${days}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    );
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || body.message || `Report download failed: ${res.status}`);
+    }
+    return res.blob();
+  }
+
   async chatSuperGalacha(
     projectId: string,
     body: {
