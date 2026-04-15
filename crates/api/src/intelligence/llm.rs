@@ -100,6 +100,63 @@ impl HttpLlmClient {
         self.provider
     }
 
+    /// Generic chat completion — used by the Super Galacha chat feature.
+    /// Plain text output (no JSON mode). Caller builds the full message list.
+    pub async fn chat_text(
+        &self,
+        messages: Vec<ChatTurn>,
+        max_tokens: u32,
+    ) -> Result<ChatTextResult, AppError> {
+        let json_msgs: Vec<serde_json::Value> = messages
+            .iter()
+            .map(|m| serde_json::json!({"role": m.role, "content": m.content}))
+            .collect();
+
+        let body = serde_json::json!({
+            "model": self.model,
+            "messages": json_msgs,
+            "max_tokens": max_tokens,
+            "temperature": 0.3,
+        });
+
+        let resp = self
+            .http
+            .post(&self.base_url)
+            .bearer_auth(&self.api_key)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| AppError::Internal(format!("llm http error: {e}")))?;
+
+        let status = resp.status();
+        let text = resp
+            .text()
+            .await
+            .map_err(|e| AppError::Internal(format!("llm body error: {e}")))?;
+
+        if !status.is_success() {
+            return Err(AppError::Internal(format!("llm {status}: {text}")));
+        }
+
+        let parsed: ChatResponse = serde_json::from_str(&text)
+            .map_err(|e| AppError::Internal(format!("llm parse error: {e}, body: {text}")))?;
+
+        let content = parsed
+            .choices
+            .first()
+            .ok_or_else(|| AppError::Internal("llm: empty choices".to_string()))?
+            .message
+            .content
+            .clone();
+
+        Ok(ChatTextResult {
+            content,
+            tokens_in: parsed.usage.as_ref().map(|u| u.prompt_tokens),
+            tokens_out: parsed.usage.as_ref().map(|u| u.completion_tokens),
+            model: self.model.clone(),
+        })
+    }
+
     async fn generate(&self, input: &LlmBucketInput<'_>) -> Result<LlmBucketOutput, AppError> {
         let system = SYSTEM_PROMPT;
         let user = render_user_prompt(input);
@@ -304,6 +361,21 @@ pub struct LlmBucketOutput {
     pub tokens_in: Option<i32>,
     #[serde(default)]
     pub tokens_out: Option<i32>,
+}
+
+/// Simple message pair for chat_text.
+#[derive(Debug, Clone)]
+pub struct ChatTurn {
+    pub role: &'static str, // "system" | "user" | "assistant"
+    pub content: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct ChatTextResult {
+    pub content: String,
+    pub tokens_in: Option<i32>,
+    pub tokens_out: Option<i32>,
+    pub model: String,
 }
 
 #[derive(Deserialize)]

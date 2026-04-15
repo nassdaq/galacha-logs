@@ -115,6 +115,140 @@ fn decompress_chunk(chunk: &[u8]) -> Result<Vec<u8>, AppError> {
     Ok(out)
 }
 
+/// Load + decompress + parse all events for one session. Used by both the
+/// normal pipeline and the backfill/regenerate paths.
+async fn load_session_events(
+    storage: &Arc<Storage>,
+    project_id: Uuid,
+    session_id: Uuid,
+) -> Result<Vec<Value>, AppError> {
+    let session_dir = format!("{}/{}", project_id, session_id);
+    let chunks = storage.read_all_chunks(&session_dir).await?;
+    if chunks.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut events: Vec<Value> = Vec::new();
+    for (idx, chunk) in chunks.iter().enumerate() {
+        match decompress_chunk(chunk) {
+            Ok(json_bytes) => match serde_json::from_slice::<Vec<Value>>(&json_bytes) {
+                Ok(batch) => events.extend(batch),
+                Err(e) => tracing::warn!(%session_id, chunk_idx = idx, "chunk parse failed: {e:?}"),
+            },
+            Err(e) => tracing::warn!(%session_id, chunk_idx = idx, "chunk decompress failed: {e:?}"),
+        }
+    }
+    Ok(events)
+}
+
+/// Rerun trace → features → classify for one session, *without* persisting
+/// to session_features/session_understandings, and force-generate the LLM
+/// narrative for its bucket. Used by:
+///
+///   1. Worker backfill — buckets that existed before the LLM key was set
+///      and therefore never got a narrative cached.
+///   2. Manual regenerate button — user hits a "Generate AI analysis"
+///      button on the bucket detail page.
+pub async fn regenerate_bucket_narrative(
+    pool: &PgPool,
+    storage: &Arc<Storage>,
+    llm: &LlmBackend,
+    project_id: Uuid,
+    session_id: Uuid,
+) -> Result<(), AppError> {
+    if !llm.enabled() {
+        return Err(AppError::BadRequest(
+            "LLM backend is not configured — set DEEPSEEK_API_KEY or OPENAI_API_KEY".to_string(),
+        ));
+    }
+
+    let intent_config = load_intent_config(pool, project_id).await?;
+    let events = load_session_events(storage, project_id, session_id).await?;
+    if events.is_empty() {
+        return Err(AppError::NotFound(
+            "no stored events for representative session".to_string(),
+        ));
+    }
+
+    let trace = extract_trace(&events, &TraceConfig::default());
+    let features = extract_features(&trace);
+    let understanding = classify(&features, &intent_config);
+
+    // Clear any stale narrative on this bucket so maybe_generate… regenerates.
+    sqlx::query(
+        "UPDATE session_buckets
+         SET llm_narrative = NULL,
+             llm_hypothesis = NULL,
+             llm_recommended_fix = NULL,
+             llm_model = NULL,
+             llm_generated_at = NULL,
+             llm_tokens_in = NULL,
+             llm_tokens_out = NULL
+         WHERE project_id = $1 AND bucket_fingerprint = $2",
+    )
+    .bind(project_id)
+    .bind(&understanding.bucket_fingerprint)
+    .execute(pool)
+    .await?;
+
+    maybe_generate_bucket_llm(pool, llm, project_id, &trace, &features, &understanding).await;
+
+    Ok(())
+}
+
+/// Find buckets that have sessions but no LLM narrative, and generate
+/// narratives for up to `limit` of them using each bucket's representative
+/// session. Safe to call repeatedly — skips buckets already covered.
+///
+/// Runs opportunistically from the worker loop so existing data fills in
+/// without user intervention once the LLM key is configured.
+pub async fn backfill_missing_narratives(
+    pool: &PgPool,
+    storage: &Arc<Storage>,
+    llm: &LlmBackend,
+    limit: i64,
+) -> Result<usize, AppError> {
+    if !llm.enabled() {
+        return Ok(0);
+    }
+
+    let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        r#"
+        SELECT b.project_id, b.representative_session_id
+        FROM session_buckets b
+        WHERE b.llm_narrative IS NULL
+          AND b.representative_session_id IS NOT NULL
+          AND b.sample_size > 0
+        ORDER BY b.sample_size DESC, b.last_seen_at DESC
+        LIMIT $1
+        "#,
+    )
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+
+    if rows.is_empty() {
+        return Ok(0);
+    }
+
+    let mut done = 0usize;
+    for (project_id, session_id) in rows {
+        match regenerate_bucket_narrative(pool, storage, llm, project_id, session_id).await {
+            Ok(()) => done += 1,
+            Err(e) => tracing::warn!(
+                %project_id,
+                %session_id,
+                "llm backfill failed: {e:?}"
+            ),
+        }
+    }
+
+    if done > 0 {
+        tracing::info!("llm backfill generated narratives for {done} bucket(s)");
+    }
+
+    Ok(done)
+}
+
 /// Scan for sessions that need processing and pick up to `limit` of them.
 pub async fn pick_pending_sessions(
     pool: &PgPool,

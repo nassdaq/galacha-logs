@@ -17,11 +17,16 @@ use crate::storage::Storage;
 
 use super::llm::LlmBackend;
 use super::persist::mark_status;
-use super::pipeline::{pick_pending_sessions, run_for_session};
+use super::pipeline::{
+    backfill_missing_narratives, pick_pending_sessions, run_for_session,
+};
 
 const TICK_SECS: u64 = 60;
 const MIN_AGE_SECS: i64 = 300; // 5 min: session has to be at least this old
 const BATCH_SIZE: i64 = 50;
+/// Buckets to fill in per tick when the LLM is enabled but existing buckets
+/// lack a narrative (e.g. data collected before the key was configured).
+const BACKFILL_BUCKETS_PER_TICK: i64 = 8;
 
 /// Spawn the worker loop. Runs for the lifetime of the process.
 pub fn spawn(pool: PgPool, storage: Arc<Storage>, llm: LlmBackend) {
@@ -58,6 +63,17 @@ pub fn spawn(pool: PgPool, storage: Arc<Storage>, llm: LlmBackend) {
                 }
                 Err(e) => {
                     tracing::error!("intelligence worker: pick_pending failed: {e:?}");
+                }
+            }
+
+            // LLM backfill — buckets that exist without a narrative
+            // (e.g. created before the key was configured) get retroactive
+            // coverage. Bounded per tick, skipped entirely when LLM disabled.
+            if llm.enabled() {
+                if let Err(e) =
+                    backfill_missing_narratives(&pool, &storage, &llm, BACKFILL_BUCKETS_PER_TICK).await
+                {
+                    tracing::warn!("intelligence worker: backfill failed: {e:?}");
                 }
             }
         }

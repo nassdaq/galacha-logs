@@ -5,6 +5,7 @@
 //! Output is small enough (~3-5KB for a 10-min session) to feed a feature
 //! extractor, rule classifier, or small LLM without re-downloading R2 chunks.
 
+pub mod chat;
 pub mod classify;
 pub mod features;
 pub mod llm;
@@ -14,6 +15,7 @@ pub mod redact;
 pub mod trace;
 pub mod worker;
 
+pub use chat::{handle_chat, ChatContext, ChatMessage, ChatRequest, ChatResponseBody};
 pub use classify::{
     classify, IntentConfig, IntentKind, IntentRule, JourneyStage, Outcome, SessionUnderstanding,
 };
