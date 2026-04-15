@@ -156,6 +156,12 @@ Rules:
 - If the context is empty or the user asks for data the context doesn't contain, say so briefly and suggest what page they should open to bring in the right data.
 - Markdown is OK (bold, lists, inline code). No HTML.
 
+**Citations — very important:**
+When you refer to a specific bucket or session from the context, cite it inline using these exact markers so the UI can turn them into clickable links:
+- buckets: `[[bucket:<fingerprint>]]` — use the full fingerprint from the context (e.g. `[[bucket:3ac54b77da]]`).
+- sessions: `[[session:<uuid>]]` — use the full session id from the context.
+Place a marker next to the first mention of that item in your reply. If the same item reappears, you don't need to repeat the marker. Never use this format for items that are not in the context.
+
 CONTEXT:
 {context_blob}
 "#
@@ -182,32 +188,45 @@ async fn hydrate_context(
     blob.push_str(&format!("- id: {project_id}\n\n"));
 
     let page = ctx.page.as_deref().unwrap_or("overview");
-    let mut summary_bits: Vec<String> = vec![format!("page={page}")];
+    let mut sources: Vec<String> = Vec::new();
 
     match page {
         "bucket" if ctx.bucket_fingerprint.is_some() => {
             let fp = ctx.bucket_fingerprint.as_deref().unwrap();
-            summary_bits.push(format!("bucket={fp}"));
+            sources.push("Bucket details".to_string());
+            sources.push("AI narrative".to_string());
+            sources.push("Sample sessions".to_string());
             push_bucket_context(pool, project_id, fp, &mut blob).await;
         }
         "session" if ctx.session_id.is_some() => {
             let sid = ctx.session_id.unwrap();
-            summary_bits.push(format!("session={sid}"));
+            sources.push("Session understanding".to_string());
+            sources.push("Feature vector".to_string());
+            sources.push("URL trail".to_string());
             push_session_context(pool, project_id, sid, &mut blob).await;
         }
         "analytics" => {
+            sources.push("30-day totals".to_string());
+            sources.push("Top countries".to_string());
+            sources.push("Device mix".to_string());
+            sources.push("Top pages".to_string());
+            sources.push("Intelligence overview".to_string());
             push_analytics_context(pool, project_id, &mut blob).await;
         }
         "intelligence" | "overview" => {
+            sources.push("Project totals".to_string());
+            sources.push("Top 10 buckets".to_string());
+            sources.push("Top friction tags".to_string());
             push_intelligence_context(pool, project_id, &mut blob).await;
         }
         _ => {
-            // Generic: include both a short intelligence summary and a short analytics block.
+            sources.push("Project totals".to_string());
+            sources.push("Top buckets".to_string());
             push_intelligence_context(pool, project_id, &mut blob).await;
         }
     }
 
-    (blob, summary_bits.join(" "))
+    (blob, sources.join(" · "))
 }
 
 // ── Intelligence overview: totals, top buckets, top friction tags ──
