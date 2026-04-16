@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { getUser } from "@/lib/auth";
 import type { Project } from "@/lib/types";
 import ProjectForm from "@/components/ProjectForm";
+import ReportPicker from "@/components/ReportPicker";
 import {
   FolderOpen,
   CaretRight,
@@ -121,7 +122,10 @@ export default function ProjectsPage() {
             Manage your recording projects
           </p>
         </div>
-        <ProjectForm onCreated={loadProjects} />
+        <div className="flex items-center gap-2">
+          <ReportPicker projects={projects} />
+          <ProjectForm onCreated={loadProjects} />
+        </div>
       </div>
 
       {loading ? (
