@@ -56,6 +56,8 @@ interface Props {
   preloadedDetail?: SessionDetail | null;
   preloadedRrwebEvents?: unknown[];
   preloadedMetadataEvents?: MetadataEvent[];
+  /** When true, replay starts playing automatically on first load. */
+  autoplay?: boolean;
 }
 
 function formatMs(ms: number): string {
@@ -230,6 +232,7 @@ export default function ReplayPlayer({
   preloadedDetail,
   preloadedRrwebEvents,
   preloadedMetadataEvents,
+  autoplay = false,
 }: Props) {
   const hasPreloadedDetail = !!preloadedDetail;
   const hasPreloadedEvents = !!(preloadedRrwebEvents && preloadedRrwebEvents.length > 0);
@@ -266,6 +269,7 @@ export default function ReplayPlayer({
   const restoreRef = useRef<{ time: number; wasPlaying: boolean } | null>(null);
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
+  const autoplayFiredRef = useRef(false);
 
   // Skip-inactive refs (avoid re-renders in hot path)
   const userSpeedRef = useRef(1); // the speed the user chose
@@ -522,17 +526,9 @@ export default function ReplayPlayer({
           rawTimeRef.current = time;
           setCurrentTime(time);
         }
-      } else if (
-        typeof window !== "undefined" &&
-        new URLSearchParams(window.location.search).get("autoplay") === "1"
-      ) {
-        // Arrived from a chat citation or intelligence page — play immediately.
-        // Clean up the URL so a page refresh doesn't re-trigger.
+      } else if (autoplay && !autoplayFiredRef.current) {
+        autoplayFiredRef.current = true;
         try {
-          const url = new URL(window.location.href);
-          url.searchParams.delete("autoplay");
-          url.searchParams.delete("from");
-          window.history.replaceState({}, "", url.toString());
           replayer.play(0);
         } catch {
           // ignore

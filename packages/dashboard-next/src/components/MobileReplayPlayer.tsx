@@ -19,6 +19,8 @@ interface MobileReplayPlayerProps {
   sessionId: string;
   /** Pre-loaded from server component — skips client-side fetch */
   preloadedDetail?: SessionDetail | null;
+  /** When true, replay starts playing automatically on first load. */
+  autoplay?: boolean;
 }
 
 const SPEEDS = [0.5, 1, 2, 4];
@@ -58,7 +60,7 @@ function getTimeTicks(totalMs: number): number[] {
 
 type SidebarTab = "activity" | "network" | "errors" | "touches" | "metrics";
 
-export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayPlayerProps) {
+export function MobileReplayPlayer({ sessionId, preloadedDetail, autoplay = false }: MobileReplayPlayerProps) {
   // ── Data loading state ──
   const [sessionDetail, setSessionDetail] = useState<SessionDetail | null>(preloadedDetail ?? null);
   const [loading, setLoading] = useState(!preloadedDetail);
@@ -121,24 +123,14 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
   }, [sessionId, sessionDetail]);
 
   // ── Auto-play on arrival from Super Galacha chat or intelligence page ──
-  // Reads ?autoplay=1 from the URL once frames are ready, then cleans the param.
   const autoplayFiredRef = useRef(false);
   useEffect(() => {
-    if (autoplayFiredRef.current) return;
+    if (!autoplay || autoplayFiredRef.current) return;
     if (eventsLoading || events.length === 0) return;
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("autoplay") !== "1") return;
     autoplayFiredRef.current = true;
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("autoplay");
-      url.searchParams.delete("from");
-      window.history.replaceState({}, "", url.toString());
-    } catch { /* ignore */ }
     setCurrentTime(0);
     setPlaying(true);
-  }, [eventsLoading, events.length]);
+  }, [autoplay, eventsLoading, events.length]);
 
 
   // ── Derived session data ──
