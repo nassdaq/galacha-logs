@@ -372,11 +372,28 @@ fn resolve_outcome(
     }
 
     // 4. Behavioral fallback (no config, no matched rule).
+    //
+    // The goal: infer success from BEHAVIOUR, not from URL patterns.
+    // A session that submitted a form, got 2xx APIs back, had no
+    // errors, and stayed engaged is *probably* successful — even if
+    // we don't know what "success" means in this customer's domain.
+    //
+    // The old rule marked all form_flow/form_interaction as
+    // InProgress unless a completion_url was configured. That
+    // massively undercounted success and made the product feel like
+    // "everyone is struggling" — the exact false positive the user
+    // flagged.
+
+    let clean = !f.ended_with_server_error
+        && !f.ended_with_client_error
+        && !f.ended_with_js_error
+        && !f.ended_with_rage;
+
     // Bounce: 1 page, almost no active time, almost no clicks.
     if f.pageview_count <= 1 && active_ms < 10_000 && f.click_count < 2 {
         return Outcome::Bounce;
     }
-    // Idle tab: never engaged but session was open for ages — treat as bounce.
+    // Idle tab: never engaged but session was open for ages.
     if active_ms < 5_000
         && f.click_count < 2
         && f.input_count == 0
@@ -387,14 +404,40 @@ fn resolve_outcome(
     if f.ended_with_client_error {
         return Outcome::TechnicalFailure;
     }
-    // Form flow without configured completion = unknown success → in_progress.
-    if f.has_multi_step_flow {
-        return Outcome::InProgress;
-    }
-    // Pure browsing with no errors and meaningful engagement = success.
-    if f.pageview_count >= 2 && f.click_count >= 3 && active_ms >= 15_000 {
+
+    // ── Success signals (strongest first) ──
+
+    // Form flow with API success: user submitted a multi-step form,
+    // the backend returned 2xx, no crashes. Very likely completed.
+    if f.has_multi_step_flow && f.api_2xx > 0 && clean {
         return Outcome::Success;
     }
+
+    // Form interaction with API success + meaningful engagement:
+    // user typed in inputs, APIs worked, stayed active >15s.
+    if f.has_form_interaction && f.api_2xx > 0 && active_ms >= 15_000 && clean {
+        return Outcome::Success;
+    }
+
+    // Multi-page browse with engagement (original rule).
+    if f.pageview_count >= 2 && f.click_count >= 3 && active_ms >= 15_000 && clean {
+        return Outcome::Success;
+    }
+
+    // SPA engagement: only 1 pageview but lots of interaction.
+    // Many React/Next.js apps are SPAs — the user clicks through
+    // screens without triggering rrweb type=4 nav events, so
+    // pageview_count stays 1. Detect via click + active time.
+    if f.click_count >= 5 && active_ms >= 20_000 && clean {
+        return Outcome::Success;
+    }
+
+    // ── Remaining form flows without clear success → in_progress ──
+    if f.has_multi_step_flow || f.has_form_interaction {
+        // Form submitted but no 2xx, or errors present → not confirmed
+        return Outcome::InProgress;
+    }
+
     Outcome::InProgress
 }
 

@@ -601,6 +601,38 @@ async fn regenerate_bucket(
 }
 
 // ══════════════════════════════════════════════════════════════════════
+// Reclassify — reprocess all sessions with current rules
+// ══════════════════════════════════════════════════════════════════════
+
+async fn reclassify_all(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(project_id): Path<Uuid>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    project::find_by_id(&state.pool, project_id, auth.user_id).await?;
+
+    // Reset understanding_status → worker picks them up again on next tick.
+    let result = sqlx::query(
+        "UPDATE sessions SET understanding_status = NULL, understanding_at = NULL
+         WHERE project_id = $1 AND understanding_status IS NOT NULL",
+    )
+    .bind(project_id)
+    .execute(&state.pool)
+    .await?;
+
+    // Clear bucket aggregates so they rebuild from fresh classifications.
+    sqlx::query("DELETE FROM session_buckets WHERE project_id = $1")
+        .bind(project_id)
+        .execute(&state.pool)
+        .await?;
+
+    Ok(Json(serde_json::json!({
+        "reset": result.rows_affected(),
+        "message": "Sessions queued for reclassification. Worker will process them over the next few minutes."
+    })))
+}
+
+// ══════════════════════════════════════════════════════════════════════
 // PDF report download
 // ══════════════════════════════════════════════════════════════════════
 
@@ -686,6 +718,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/projects/{project_id}/intelligence/report.pdf",
             get(download_report),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/intelligence/reclassify",
+            post(reclassify_all),
         )
         .route(
             "/api/v1/projects/{project_id}/intelligence/sessions/{session_id}",
