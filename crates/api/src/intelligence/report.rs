@@ -727,16 +727,24 @@ fn render_summary(layer: &PdfLayerReference, f: &Fonts, data: &ReportData) {
     if data.intent_outcome.is_empty() {
         text_at(layer, &f.oblique, MARGIN_L, block_y - 8.0, 10.0, "No data.", C_MUTED);
     } else {
-        // Header row
+        // Column layout:
+        //   INTENT  (col1 → col2)    68 mm
+        //   OUTCOME (col2 → bar_x)   48 mm
+        //   BAR     (bar_x → count_x) 30 mm  ← never reaches count
+        //   COUNT   (count_x → right) 28 mm  ← right-aligned
         let mut row_y = block_y - 10.0;
         let col1 = MARGIN_L;
-        let col2 = MARGIN_L + 78.0;
-        let col3 = MARGIN_L + CONTENT_W;
-        text_at(layer, &f.bold, col1, row_y, 9.0, "INTENT", C_MUTED);
-        text_at(layer, &f.bold, col2, row_y, 9.0, "OUTCOME", C_MUTED);
-        text_right(layer, &f.bold, col3, row_y, 9.0, "SESSIONS", C_MUTED);
+        let col2 = MARGIN_L + 68.0;
+        let bar_x = MARGIN_L + 116.0;
+        let bar_max = 30.0;
+        let count_right = MARGIN_L + CONTENT_W;
+
+        // Headers
+        text_at(layer, &f.bold, col1, row_y, 8.5, "INTENT", C_MUTED);
+        text_at(layer, &f.bold, col2, row_y, 8.5, "OUTCOME", C_MUTED);
+        text_right(layer, &f.bold, count_right, row_y, 8.5, "SESSIONS", C_MUTED);
         row_y -= 3.5;
-        hline(layer, col1, row_y, col3, 0.3, C_HAIR);
+        hline(layer, col1, row_y, count_right, 0.3, C_HAIR);
         row_y -= 5.5;
 
         let max_count = data
@@ -746,7 +754,6 @@ fn render_summary(layer: &PdfLayerReference, f: &Fonts, data: &ReportData) {
             .max()
             .unwrap_or(1) as f64;
         for (i, r) in data.intent_outcome.iter().take(14).enumerate() {
-            // Subtle zebra
             if i % 2 == 0 {
                 rect_filled(
                     layer,
@@ -762,8 +769,8 @@ fn render_summary(layer: &PdfLayerReference, f: &Fonts, data: &ReportData) {
                 &f.regular,
                 col1,
                 row_y,
-                10.0,
-                &clamp(&r.intent, 28),
+                9.5,
+                &clamp(&r.intent, 24),
                 C_INK,
             );
             text_at(
@@ -771,22 +778,24 @@ fn render_summary(layer: &PdfLayerReference, f: &Fonts, data: &ReportData) {
                 &f.regular,
                 col2,
                 row_y,
-                10.0,
-                &clamp(&r.outcome.replace('_', " "), 18),
+                9.5,
+                &clamp(&r.outcome.replace('_', " "), 16),
                 outcome_color(&r.outcome),
             );
+            // Mini bar — bounded so it never touches the count column
+            let bar_w = (r.count as f64 / max_count) * bar_max;
+            rect_filled(layer, bar_x, row_y - 1.5, bar_max, 2.0, (0.95, 0.95, 0.97));
+            rect_filled(layer, bar_x, row_y - 1.5, bar_w, 2.0, C_GLOW);
+            // Count — right-aligned with a gap after bar end
             text_right(
                 layer,
                 &f.bold,
-                col3,
+                count_right,
                 row_y,
-                10.0,
+                9.5,
                 &fmt_n(r.count),
                 C_INK,
             );
-            // Mini bar to the right of label
-            let bar_w = (r.count as f64 / max_count) * 50.0;
-            rect_filled(layer, col2 + 56.0, row_y - 1.5, bar_w, 2.0, C_GLOW);
             row_y -= 7.0;
         }
     }
