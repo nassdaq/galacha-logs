@@ -558,6 +558,12 @@ class ApiClient {
     );
   }
 
+  async reclassifyAll(projectId: string): Promise<{ reset: number; message: string }> {
+    return this.request(`/projects/${projectId}/intelligence/reclassify`, {
+      method: "POST",
+    });
+  }
+
   async getIntentConfig(projectId: string): Promise<IntentConfigRow> {
     return this.request(`/projects/${projectId}/intelligence/config`);
   }

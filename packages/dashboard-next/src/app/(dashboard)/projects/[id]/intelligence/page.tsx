@@ -22,6 +22,7 @@ import {
   Sparkle,
   Gear,
   FilePdf,
+  ArrowClockwise,
 } from "@phosphor-icons/react";
 
 const mono: React.CSSProperties = { fontFamily: "Montserrat, sans-serif" };
@@ -114,6 +115,8 @@ export default function IntelligencePage() {
   const [bucketSort, setBucketSort] = useState<"size" | "value" | "friction" | "recent">("value");
   const [error, setError] = useState<string | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [reclassifying, setReclassifying] = useState(false);
+  const [reclassifyMsg, setReclassifyMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!projectId) return;
@@ -167,6 +170,37 @@ export default function IntelligencePage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={async () => {
+              if (!projectId || reclassifying) return;
+              setReclassifying(true);
+              setReclassifyMsg(null);
+              try {
+                const res = await api.reclassifyAll(projectId);
+                setReclassifyMsg(`${res.reset} sessions queued for reclassification`);
+                // Refresh data after a short delay
+                setTimeout(() => window.location.reload(), 3000);
+              } catch (e: unknown) {
+                setError(e instanceof Error ? e.message : String(e));
+              } finally {
+                setReclassifying(false);
+              }
+            }}
+            disabled={reclassifying}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-medium transition-colors disabled:opacity-60"
+            style={{
+              color: "var(--t-text-muted)",
+              border: "1px solid var(--t-panel-border)",
+            }}
+            title="Reprocess all sessions with updated classification rules"
+          >
+            <ArrowClockwise
+              weight="duotone"
+              size={14}
+              className={reclassifying ? "animate-spin" : ""}
+            />
+            {reclassifying ? "Reclassifying…" : reclassifyMsg || "Reclassify"}
+          </button>
           <button
             onClick={async () => {
               if (!projectId || downloadingPdf) return;
