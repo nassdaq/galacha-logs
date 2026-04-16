@@ -62,7 +62,7 @@ struct ReportData {
     period_days: i32,
     generated_at: DateTime<Utc>,
 
-    // Totals
+    // Intelligence totals
     sessions_classified: i64,
     unique_buckets: i64,
     avg_value: f32,
@@ -71,7 +71,7 @@ struct ReportData {
     llm_covered_buckets: i64,
 
     // Time series (last N days)
-    sessions_per_day: Vec<(String, i64)>, // ("Apr 09", 42)
+    sessions_per_day: Vec<(String, i64)>,
 
     // Buckets
     top_buckets: Vec<BucketRow>,
@@ -81,6 +81,21 @@ struct ReportData {
     top_friction: Vec<(String, i64)>,
     device_mix: Vec<(String, i64)>,
     top_countries: Vec<(String, i64)>,
+
+    // ── Analytics snapshot ──
+    total_sessions: i64,
+    total_events: i64,
+    unique_visitors: i64,
+    avg_duration_ms: i64,
+    bounce_rate: f32,
+    error_rate: f32,
+    browser_mix: Vec<(String, i64)>,
+    os_mix: Vec<(String, i64)>,
+    top_pages: Vec<(String, i64)>,
+    top_referrers: Vec<(String, i64)>,
+    avg_lcp_ms: Option<f32>,
+    avg_cls: Option<f32>,
+    avg_ttfb_ms: Option<f32>,
 }
 
 #[derive(Debug, Clone)]
@@ -338,6 +353,164 @@ async fn hydrate(
             .collect();
     }
 
+    // ── Analytics snapshot ──────────────────────────────────────────
+    // Reuses the same filters as routes/analytics.rs so numbers match
+    // what the dashboard shows.
+
+    // Totals
+    if let Ok(Some((sessions, events, visitors, avg_dur, bounce, err_rate))) =
+        sqlx::query_as::<_, (i64, i64, i64, Option<i64>, f64, f64)>(
+            r#"WITH base AS (
+                 SELECT *,
+                        EXTRACT(EPOCH FROM (COALESCE(end_time, start_time) - start_time)) AS dur_s
+                 FROM sessions
+                 WHERE project_id = $1
+                   AND created_at >= NOW() - ($2::int || ' days')::interval
+                   AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)
+               )
+               SELECT COUNT(*)::bigint,
+                      COALESCE(SUM(total_events), 0)::bigint,
+                      COUNT(DISTINCT visitor_id)::bigint,
+                      AVG(dur_s * 1000)::bigint,
+                      COALESCE(
+                        (COUNT(*) FILTER (WHERE dur_s < 10 AND total_events < 3))::float8
+                         / NULLIF(COUNT(*), 0)::float8, 0
+                      ),
+                      COALESCE(
+                        (COUNT(*) FILTER (WHERE error_count > 0))::float8
+                         / NULLIF(COUNT(*), 0)::float8, 0
+                      )
+               FROM base"#,
+        )
+        .bind(project_id)
+        .bind(days)
+        .fetch_optional(pool)
+        .await
+    {
+        data.total_sessions = sessions;
+        data.total_events = events;
+        data.unique_visitors = visitors;
+        data.avg_duration_ms = avg_dur.unwrap_or(0);
+        data.bounce_rate = bounce as f32;
+        data.error_rate = err_rate as f32;
+    }
+
+    // Browser breakdown
+    if let Ok(rows) = sqlx::query_as::<_, (String, i64)>(
+        r#"SELECT CASE
+                    WHEN metadata->>'userAgent' ILIKE '%Edg/%' THEN 'Edge'
+                    WHEN metadata->>'userAgent' ILIKE '%OPR/%' OR metadata->>'userAgent' ILIKE '%Opera%' THEN 'Opera'
+                    WHEN metadata->>'userAgent' ILIKE '%Firefox/%' THEN 'Firefox'
+                    WHEN metadata->>'userAgent' ILIKE '%CriOS%' OR metadata->>'userAgent' ILIKE '%Chrome/%' THEN 'Chrome'
+                    WHEN metadata->>'userAgent' ILIKE '%Safari/%' AND metadata->>'userAgent' NOT ILIKE '%Chrome%' THEN 'Safari'
+                    ELSE 'Other'
+                  END AS browser,
+                  COUNT(*)::bigint
+           FROM sessions
+           WHERE project_id = $1
+             AND created_at >= NOW() - ($2::int || ' days')::interval
+             AND metadata->>'userAgent' IS NOT NULL
+           GROUP BY browser
+           ORDER BY COUNT(*) DESC
+           LIMIT 6"#,
+    )
+    .bind(project_id)
+    .bind(days)
+    .fetch_all(pool)
+    .await
+    {
+        data.browser_mix = rows;
+    }
+
+    // OS breakdown
+    if let Ok(rows) = sqlx::query_as::<_, (String, i64)>(
+        r#"SELECT CASE
+                    WHEN metadata->>'userAgent' ILIKE '%Android%' THEN 'Android'
+                    WHEN metadata->>'userAgent' ILIKE '%iPhone%' OR metadata->>'userAgent' ILIKE '%iPad%' THEN 'iOS'
+                    WHEN metadata->>'userAgent' ILIKE '%Windows%' THEN 'Windows'
+                    WHEN metadata->>'userAgent' ILIKE '%Mac OS%' THEN 'macOS'
+                    WHEN metadata->>'userAgent' ILIKE '%Linux%' AND metadata->>'userAgent' NOT ILIKE '%Android%' THEN 'Linux'
+                    ELSE 'Other'
+                  END AS os,
+                  COUNT(*)::bigint
+           FROM sessions
+           WHERE project_id = $1
+             AND created_at >= NOW() - ($2::int || ' days')::interval
+             AND metadata->>'userAgent' IS NOT NULL
+           GROUP BY os
+           ORDER BY COUNT(*) DESC
+           LIMIT 6"#,
+    )
+    .bind(project_id)
+    .bind(days)
+    .fetch_all(pool)
+    .await
+    {
+        data.os_mix = rows;
+    }
+
+    // Top pages
+    if let Ok(rows) = sqlx::query_as::<_, (Option<String>, i64)>(
+        r#"SELECT metadata->>'url' AS url, COUNT(*)::bigint
+           FROM sessions
+           WHERE project_id = $1
+             AND created_at >= NOW() - ($2::int || ' days')::interval
+             AND metadata->>'url' IS NOT NULL
+           GROUP BY metadata->>'url'
+           ORDER BY COUNT(*) DESC
+           LIMIT 8"#,
+    )
+    .bind(project_id)
+    .bind(days)
+    .fetch_all(pool)
+    .await
+    {
+        data.top_pages = rows
+            .into_iter()
+            .map(|(u, n)| (u.unwrap_or_default(), n))
+            .collect();
+    }
+
+    // Top referrers (collapsed to host)
+    if let Ok(rows) = sqlx::query_as::<_, (String, i64)>(
+        r#"SELECT CASE
+                    WHEN metadata->>'referrer' IS NULL OR metadata->>'referrer' = '' THEN 'Direct'
+                    ELSE SPLIT_PART(REPLACE(REPLACE(metadata->>'referrer', 'https://', ''), 'http://', ''), '/', 1)
+                  END AS name,
+                  COUNT(*)::bigint
+           FROM sessions
+           WHERE project_id = $1
+             AND created_at >= NOW() - ($2::int || ' days')::interval
+             AND metadata->>'userAgent' IS NOT NULL
+           GROUP BY name
+           ORDER BY COUNT(*) DESC
+           LIMIT 8"#,
+    )
+    .bind(project_id)
+    .bind(days)
+    .fetch_all(pool)
+    .await
+    {
+        data.top_referrers = rows;
+    }
+
+    // Core Web Vitals averages
+    if let Ok(Some((lcp, cls, ttfb))) = sqlx::query_as::<_, (Option<f32>, Option<f32>, Option<f32>)>(
+        r#"SELECT AVG(lcp)::real, AVG(cls)::real, AVG(ttfb)::real
+           FROM performance_metrics
+           WHERE project_id = $1
+             AND created_at >= NOW() - ($2::int || ' days')::interval"#,
+    )
+    .bind(project_id)
+    .bind(days)
+    .fetch_optional(pool)
+    .await
+    {
+        data.avg_lcp_ms = lcp;
+        data.avg_cls = cls;
+        data.avg_ttfb_ms = ttfb;
+    }
+
     Ok(data)
 }
 
@@ -382,7 +555,16 @@ fn render_pdf(data: &ReportData) -> Result<Vec<u8>, AppError> {
         page_no += 1;
     }
 
-    // Pages 3+ — Top buckets (4 per page)
+    // Page 3 — Analytics snapshot
+    {
+        let (p, l) = doc.add_page(mm(PAGE_W), mm(PAGE_H), "analytics");
+        let layer = doc.get_page(p).get_layer(l);
+        render_analytics(&layer, &fonts, data);
+        footer(&layer, &fonts, data, page_no);
+        page_no += 1;
+    }
+
+    // Pages 4+ — Top buckets (3 per page)
     let buckets_per_page = 3usize;
     let mut idx = 0usize;
     while idx < data.top_buckets.len() {
@@ -575,14 +757,22 @@ fn render_summary(layer: &PdfLayerReference, f: &Fonts, data: &ReportData) {
                     (0.97, 0.97, 0.98),
                 );
             }
-            text_at(layer, &f.regular, col1, row_y, 10.0, &r.intent, C_INK);
+            text_at(
+                layer,
+                &f.regular,
+                col1,
+                row_y,
+                10.0,
+                &clamp(&r.intent, 28),
+                C_INK,
+            );
             text_at(
                 layer,
                 &f.regular,
                 col2,
                 row_y,
                 10.0,
-                &r.outcome.replace('_', " "),
+                &clamp(&r.outcome.replace('_', " "), 18),
                 outcome_color(&r.outcome),
             );
             text_right(
@@ -653,25 +843,39 @@ fn render_bucket_card(
     // Outer card
     box_at(layer, x, y_top - h, w, h, None, Some((C_HAIR, 0.5)));
 
-    // Left rank number
+    // ── Row 1: rank + intent + chip  |  sessions (right) ──
+    //
+    // The full width is split 60/40. Intent is clamped so it can never
+    // bleed into the right-side count. Chip is drawn at a fixed x
+    // position after the intent text.
+    let inner_l = x + 5.0;
+    let inner_r = x + w - 5.0;
+    let right_col_w = 48.0; // reserved for "N sessions" count
+
+    // Rank
     text_at(
         layer,
         &f.bold,
-        x + 5.0,
+        inner_l,
         y_top - 8.0,
         12.0,
         &format!("#{:02}", rank),
         C_FAINT,
     );
 
-    // Intent
-    text_at(layer, &f.bold, x + 17.0, y_top - 8.0, 13.0, &b.intent, C_INK);
+    // Intent (bold 13pt) — clamped to 22 chars to keep the row tidy.
+    let intent_display = clamp(&b.intent, 22);
+    text_at(layer, &f.bold, inner_l + 12.0, y_top - 8.0, 13.0, &intent_display, C_INK);
 
-    // Outcome chip
+    // Outcome chip immediately after the intent, with a safety clamp
+    // so it never crosses into the right count column.
     let outcome_label = b.outcome.replace('_', " ").to_uppercase();
-    let chip_x = x + 17.0 + measure(&b.intent, 13.0) + 5.0;
-    let chip_w = measure(&outcome_label, 8.0) + 6.0;
+    let intent_w = measure(&intent_display, 13.0);
+    let chip_w = (measure(&outcome_label, 8.0) + 6.0).min(36.0);
     let chip_color = outcome_color(&b.outcome);
+    let chip_x_raw = inner_l + 12.0 + intent_w + 4.0;
+    let chip_x_max = inner_r - right_col_w - chip_w - 6.0;
+    let chip_x = chip_x_raw.min(chip_x_max);
     box_at(
         layer,
         chip_x,
@@ -691,44 +895,59 @@ fn render_bucket_card(
         chip_color,
     );
 
-    // Device · network
-    let meta_text = format!("{} · {}", b.device_class, b.network_quality);
-    text_right(
-        layer,
-        &f.regular,
-        x + w - 5.0,
-        y_top - 8.0,
-        9.0,
-        &meta_text,
-        C_MUTED,
-    );
-
-    // Sample size big number
+    // Sample size — right-aligned, bold
     text_right(
         layer,
         &f.bold,
-        x + w - 5.0,
-        y_top - 18.0,
-        14.0,
+        inner_r,
+        y_top - 8.0,
+        12.0,
         &format!("{} sessions", fmt_n(b.sample_size)),
         C_INK,
     );
 
-    // Hairline separator
-    hline(layer, x + 5.0, y_top - 16.0, x + w - 5.0, 0.3, C_HAIR);
+    // ── Row 2: device · network (left)  |  V / F scores (right) ──
+    let meta_text = format!("{} · {}", b.device_class, b.network_quality);
+    text_at(
+        layer,
+        &f.regular,
+        inner_l + 12.0,
+        y_top - 15.0,
+        8.5,
+        &clamp(&meta_text, 30),
+        C_MUTED,
+    );
+    let scores = format!(
+        "V {}   F {}",
+        fmt_pct(b.avg_value),
+        fmt_pct(b.avg_friction)
+    );
+    text_right(
+        layer,
+        &f.regular,
+        inner_r,
+        y_top - 15.0,
+        8.5,
+        &scores,
+        C_MUTED,
+    );
 
-    // Narrative
-    let mut ny = y_top - 22.0;
+    // Hairline separator
+    hline(layer, inner_l, y_top - 19.0, inner_r, 0.3, C_HAIR);
+
+    // ── Narrative / Likely cause / Recommended action ──
+    let mut ny = y_top - 25.0;
+
     if let Some(n) = &b.llm_narrative {
-        for line in wrap_text(n, 100).into_iter().take(3) {
-            text_at(layer, &f.regular, x + 5.0, ny, 9.5, &line, C_INK);
+        for line in wrap_text(n, 92).into_iter().take(3) {
+            text_at(layer, &f.regular, inner_l, ny, 9.5, &line, C_INK);
             ny -= 4.4;
         }
     } else {
         text_at(
             layer,
             &f.oblique,
-            x + 5.0,
+            inner_l,
             ny,
             9.0,
             "(no AI narrative cached for this bucket yet)",
@@ -737,56 +956,251 @@ fn render_bucket_card(
         ny -= 4.4;
     }
 
-    // Hypothesis
     if let Some(h) = &b.llm_hypothesis {
         if !h.is_empty() {
-            ny -= 1.0;
-            text_at(layer, &f.bold, x + 5.0, ny, 8.0, "LIKELY CAUSE", C_MUTED);
+            ny -= 1.5;
+            text_at(layer, &f.bold, inner_l, ny, 7.5, "LIKELY CAUSE", C_MUTED);
             ny -= 4.0;
-            for line in wrap_text(h, 105).into_iter().take(2) {
-                text_at(layer, &f.regular, x + 5.0, ny, 9.0, &line, C_MUTED);
-                ny -= 4.0;
+            for line in wrap_text(h, 98).into_iter().take(2) {
+                text_at(layer, &f.regular, inner_l, ny, 8.8, &line, C_MUTED);
+                ny -= 3.8;
             }
         }
     }
 
-    // Recommended fix
     if let Some(fix) = &b.llm_recommended_fix {
         if !fix.is_empty() {
-            ny -= 1.0;
-            text_at(layer, &f.bold, x + 5.0, ny, 8.0, "RECOMMENDED ACTION", C_GLOW);
+            ny -= 1.5;
+            text_at(layer, &f.bold, inner_l, ny, 7.5, "RECOMMENDED ACTION", C_GLOW);
             ny -= 4.0;
-            for line in wrap_text(fix, 105).into_iter().take(2) {
-                text_at(layer, &f.regular, x + 5.0, ny, 9.0, &line, C_INK);
-                ny -= 4.0;
+            for line in wrap_text(fix, 98).into_iter().take(2) {
+                text_at(layer, &f.regular, inner_l, ny, 8.8, &line, C_INK);
+                ny -= 3.8;
             }
         }
     }
 
-    // Footer of card: scores + fingerprint
+    // Footer of card — fingerprint only (scores moved up to row 2)
     let foot_y = y_top - h + 4.0;
-    text_at(
-        layer,
-        &f.regular,
-        x + 5.0,
-        foot_y,
-        8.0,
-        &format!(
-            "Value {}   ·   Friction {}",
-            fmt_pct(b.avg_value),
-            fmt_pct(b.avg_friction)
-        ),
-        C_MUTED,
-    );
     text_right(
         layer,
         &f.regular,
-        x + w - 5.0,
+        inner_r,
         foot_y,
-        7.5,
+        7.0,
         &b.fingerprint,
         C_FAINT,
     );
+}
+
+/// Truncate a string to `max` characters with an ellipsis, counting
+/// chars (not bytes) so multi-byte glyphs survive.
+fn clamp(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        s.to_string()
+    } else {
+        let mut out: String = s.chars().take(max.saturating_sub(1)).collect();
+        out.push('…');
+        out
+    }
+}
+
+fn render_analytics(layer: &PdfLayerReference, f: &Fonts, data: &ReportData) {
+    // Title
+    section_title(layer, &f.bold, MARGIN_L, TOP, "Analytics snapshot");
+    text_at(
+        layer,
+        &f.regular,
+        MARGIN_L,
+        TOP - 6.0,
+        9.5,
+        "Traffic health + engagement + Web Vitals for the same period.",
+        C_MUTED,
+    );
+
+    // ── KPI strip: Visitors · Events · Avg Duration · Bounce rate ──
+    let strip_y = TOP - 18.0;
+    let strip_h = 26.0;
+    let cards = 4;
+    let gap = 4.0;
+    let card_w = (CONTENT_W - gap * (cards as f64 - 1.0)) / cards as f64;
+
+    let kpis = [
+        ("Unique visitors", fmt_n(data.unique_visitors), C_GLOW),
+        ("Events", fmt_n(data.total_events), (0.23, 0.51, 0.96)),
+        ("Avg duration", fmt_duration_ms(data.avg_duration_ms), C_OK),
+        ("Bounce rate", fmt_pct(data.bounce_rate), C_WARN),
+    ];
+    for (i, (label, value, accent)) in kpis.iter().enumerate() {
+        let x = MARGIN_L + (card_w + gap) * i as f64;
+        box_at(layer, x, strip_y - strip_h, card_w, strip_h, None, Some((C_HAIR, 0.4)));
+        rect_filled(layer, x + 4.0, strip_y - 5.5, 2.0, 2.0, *accent);
+        text_at(layer, &f.regular, x + 8.0, strip_y - 5.5, 8.0, label, C_MUTED);
+        text_at(layer, &f.bold, x + 4.0, strip_y - 17.0, 20.0, value, C_INK);
+    }
+
+    // ── Core Web Vitals (optional, if we have any) ──
+    let vitals_y = strip_y - strip_h - 10.0;
+    let has_vitals = data.avg_lcp_ms.is_some() || data.avg_cls.is_some() || data.avg_ttfb_ms.is_some();
+    if has_vitals {
+        section_title(layer, &f.bold, MARGIN_L, vitals_y, "Core Web Vitals (averages)");
+        let mut vx = MARGIN_L;
+        let vw = (CONTENT_W - gap * 2.0) / 3.0;
+        let mut v_entries: Vec<(&str, String, (f64, f64, f64))> = Vec::new();
+        if let Some(v) = data.avg_lcp_ms {
+            let col = if v < 2500.0 { C_OK } else if v < 4000.0 { C_WARN } else { C_BAD };
+            v_entries.push(("LCP", format!("{:.0} ms", v), col));
+        }
+        if let Some(v) = data.avg_ttfb_ms {
+            let col = if v < 800.0 { C_OK } else if v < 1800.0 { C_WARN } else { C_BAD };
+            v_entries.push(("TTFB", format!("{:.0} ms", v), col));
+        }
+        if let Some(v) = data.avg_cls {
+            let col = if v < 0.1 { C_OK } else if v < 0.25 { C_WARN } else { C_BAD };
+            v_entries.push(("CLS", format!("{:.2}", v), col));
+        }
+        let vy = vitals_y - 6.0;
+        for (label, value, col) in v_entries.iter() {
+            box_at(layer, vx, vy - 18.0, vw, 18.0, None, Some((C_HAIR, 0.4)));
+            text_at(layer, &f.regular, vx + 4.0, vy - 5.5, 8.0, label, C_MUTED);
+            text_at(layer, &f.bold, vx + 4.0, vy - 13.5, 14.0, value, *col);
+            vx += vw + gap;
+        }
+    }
+
+    // ── Two-column block: Browser mix (left) + OS mix (right) ──
+    let block_top = if has_vitals { vitals_y - 32.0 } else { vitals_y - 2.0 };
+    let col_w = (CONTENT_W - 8.0) / 2.0;
+
+    // Browser
+    section_title(layer, &f.bold, MARGIN_L, block_top, "Browser mix");
+    render_bar_list(
+        layer,
+        f,
+        MARGIN_L,
+        block_top - 6.0,
+        col_w,
+        &data.browser_mix,
+        C_GLOW,
+        6,
+    );
+
+    // OS
+    let os_x = MARGIN_L + col_w + 8.0;
+    section_title(layer, &f.bold, os_x, block_top, "Operating system");
+    render_bar_list(
+        layer,
+        f,
+        os_x,
+        block_top - 6.0,
+        col_w,
+        &data.os_mix,
+        (0.23, 0.51, 0.96),
+        6,
+    );
+
+    // ── Two-column block: Top pages (left) + Top referrers (right) ──
+    let pages_top = block_top - 66.0;
+
+    section_title(layer, &f.bold, MARGIN_L, pages_top, "Top pages");
+    render_bar_list(
+        layer,
+        f,
+        MARGIN_L,
+        pages_top - 6.0,
+        col_w,
+        &data
+            .top_pages
+            .iter()
+            .map(|(u, c)| (clamp(&shorten_url(u), 34), *c))
+            .collect::<Vec<_>>(),
+        C_OK,
+        8,
+    );
+
+    section_title(layer, &f.bold, os_x, pages_top, "Top referrers");
+    render_bar_list(
+        layer,
+        f,
+        os_x,
+        pages_top - 6.0,
+        col_w,
+        &data.top_referrers,
+        C_WARN,
+        8,
+    );
+}
+
+/// Reusable horizontal bar list with right-aligned count.
+fn render_bar_list(
+    layer: &PdfLayerReference,
+    f: &Fonts,
+    x: f64,
+    y_top: f64,
+    w: f64,
+    rows: &[(String, i64)],
+    color: (f64, f64, f64),
+    max_rows: usize,
+) {
+    if rows.is_empty() {
+        text_at(
+            layer,
+            &f.oblique,
+            x,
+            y_top - 4.0,
+            9.0,
+            "No data.",
+            C_FAINT,
+        );
+        return;
+    }
+    let max_count = rows.iter().map(|(_, c)| *c).max().unwrap_or(1) as f64;
+    let mut y = y_top - 4.0;
+    let label_w = w * 0.40;
+    let bar_w_max = w * 0.40;
+    let count_w = w * 0.20;
+    for (label, count) in rows.iter().take(max_rows) {
+        text_at(layer, &f.regular, x, y, 9.0, &clamp(label, 22), C_INK);
+        let bx = x + label_w;
+        let bw = (*count as f64 / max_count) * bar_w_max;
+        rect_filled(layer, bx, y - 2.0, bar_w_max, 2.5, (0.95, 0.95, 0.97));
+        rect_filled(layer, bx, y - 2.0, bw, 2.5, color);
+        text_right(
+            layer,
+            &f.bold,
+            x + label_w + bar_w_max + count_w,
+            y,
+            9.0,
+            &fmt_n(*count),
+            C_INK,
+        );
+        y -= 6.5;
+    }
+}
+
+fn shorten_url(u: &str) -> String {
+    // Strip scheme + host if present → keep path for readability.
+    if let Some(idx) = u.find("://") {
+        let rest = &u[idx + 3..];
+        if let Some(slash) = rest.find('/') {
+            return rest[slash..].to_string();
+        }
+        return rest.to_string();
+    }
+    u.to_string()
+}
+
+fn fmt_duration_ms(ms: i64) -> String {
+    if ms <= 0 {
+        return "—".to_string();
+    }
+    let s = ms / 1000;
+    let m = s / 60;
+    if m > 0 {
+        format!("{}m {}s", m, s % 60)
+    } else {
+        format!("{}s", s)
+    }
 }
 
 fn render_friction_and_recs(layer: &PdfLayerReference, f: &Fonts, data: &ReportData) {
