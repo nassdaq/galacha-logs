@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
-import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import type { SessionDetail } from "@/lib/types";
 import { Pulse, DeviceMobile, Clock } from "@phosphor-icons/react";
@@ -121,17 +120,22 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
       .finally(() => setEventsLoading(false));
   }, [sessionId, sessionDetail]);
 
-  // ── Auto-play on arrival from Super Galacha chat citation ──
-  // The floating chat appends ?autoplay=1 when a session reference is
-  // clicked. We flip `playing` once frames are ready. One-shot.
-  const searchParams = useSearchParams();
-  const autoplayRequestedRef = useRef(
-    searchParams?.get("autoplay") === "1" || searchParams?.get("autoplay") === "true",
-  );
+  // ── Auto-play on arrival from Super Galacha chat or intelligence page ──
+  // Reads ?autoplay=1 from the URL once frames are ready, then cleans the param.
+  const autoplayFiredRef = useRef(false);
   useEffect(() => {
-    if (!autoplayRequestedRef.current) return;
+    if (autoplayFiredRef.current) return;
     if (eventsLoading || events.length === 0) return;
-    autoplayRequestedRef.current = false;
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("autoplay") !== "1") return;
+    autoplayFiredRef.current = true;
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("autoplay");
+      url.searchParams.delete("from");
+      window.history.replaceState({}, "", url.toString());
+    } catch { /* ignore */ }
     setCurrentTime(0);
     setPlaying(true);
   }, [eventsLoading, events.length]);
@@ -160,7 +164,14 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail }: MobileReplayP
       else if (t === "touch") { touches.push(ev as never); if (ev.action === "press") activity.push({ timestamp: ev.timestamp as number, label: `Tap (${Math.round(ev.x as number)}, ${Math.round(ev.y as number)})`, color: "#3b82f6", type: "touch" }); }
       else if (t === "js_error") { errs.push(ev as never); activity.push({ timestamp: ev.timestamp as number, label: ev.message as string, color: "#ef4444", type: "error" }); }
       else if (t === "screen_view") { navs.push(ev as never); activity.push({ timestamp: ev.timestamp as number, label: ev.screenName as string, color: "#22c55e", type: "screen" }); }
-      else if (t === "network_request") { nets.push(ev as never); activity.push({ timestamp: ev.timestamp as number, label: `${ev.method} ${((ev.url as string) || "").replace(/https?:\/\/[^/]+/, "")}`, color: (ev.status as number) >= 400 ? "#ef4444" : "#f59e0b", type: "network" }); }
+      else if (t === "network_request") {
+        const url = (ev.url as string) || "";
+        const isSelf = ["api.galacha.me", "galacha.me/api/", "localhost:3001/api/v1/events"].some((h) => url.includes(h));
+        if (!isSelf) {
+          nets.push(ev as never);
+          activity.push({ timestamp: ev.timestamp as number, label: `${ev.method} ${url.replace(/https?:\/\/[^/]+/, "")}`, color: (ev.status as number) >= 400 ? "#ef4444" : "#f59e0b", type: "network" });
+        }
+      }
       else if (t === "device_metrics") { metrics.push(ev as never); }
       else if (t === "custom") { activity.push({ timestamp: ev.timestamp as number, label: ev.name as string, color: "#a855f7", type: "custom" }); }
       else if (t === "identify") { activity.push({ timestamp: ev.timestamp as number, label: `${ev.userId}`, color: "#14b8a6", type: "user" }); }

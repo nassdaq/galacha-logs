@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useRef, useCallback } from "react";
-import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import type { SessionDetail } from "@/lib/types";
 import { isRrwebEvent } from "@/lib/types";
@@ -234,14 +233,6 @@ export default function ReplayPlayer({
 }: Props) {
   const hasPreloadedDetail = !!preloadedDetail;
   const hasPreloadedEvents = !!(preloadedRrwebEvents && preloadedRrwebEvents.length > 0);
-
-  // Auto-play on load when arrived from a chat reference
-  // (Super Galacha → /sessions/:id?autoplay=1). One-shot: used exactly once
-  // when the replayer is first constructed.
-  const searchParams = useSearchParams();
-  const autoplayRequestedRef = useRef(
-    searchParams?.get("autoplay") === "1" || searchParams?.get("autoplay") === "true",
-  );
 
   const [sessionDetail, setSessionDetail] = useState<SessionDetail | null>(preloadedDetail ?? null);
   const [loading, setLoading] = useState(!hasPreloadedDetail);
@@ -531,14 +522,20 @@ export default function ReplayPlayer({
           rawTimeRef.current = time;
           setCurrentTime(time);
         }
-      } else if (autoplayRequestedRef.current) {
-        // Arrived from a chat citation — start playing immediately.
-        // One-shot: flip the flag so a mid-session re-init doesn't re-trigger.
-        autoplayRequestedRef.current = false;
+      } else if (
+        typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("autoplay") === "1"
+      ) {
+        // Arrived from a chat citation or intelligence page — play immediately.
+        // Clean up the URL so a page refresh doesn't re-trigger.
         try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete("autoplay");
+          url.searchParams.delete("from");
+          window.history.replaceState({}, "", url.toString());
           replayer.play(0);
         } catch {
-          // ignore — replayer just initialised, play should work
+          // ignore
         }
       }
     }).catch((err) => {
@@ -820,23 +817,34 @@ export default function ReplayPlayer({
   const baseTs = rrwebEvents.length > 0 ? (rrwebEvents[0] as { timestamp: number }).timestamp : 0;
   const progress = totalTime > 0 ? (currentTime / totalTime) * 100 : 0;
 
+  // Filter out Galacha's own SDK traffic — the user doesn't need to see
+  // their analytics tool calling itself. Matches the same hosts that
+  // intelligence/trace.rs strips on the backend.
+  const SELF_HOSTS = ["api.galacha.me", "galacha.me/api/", "localhost:3001/api/v1/events"];
+  const isUserEvent = (e: MetadataEvent): boolean => {
+    if (e.type !== "network_request") return true;
+    const url = String((e as Record<string, unknown>).url || "");
+    return !SELF_HOSTS.some((h) => url.includes(h));
+  };
+  const userEvents = metadataEvents.filter(isUserEvent);
+
   // Live feed: errors + network + console logs
-  const liveFeedEvents = metadataEvents
+  const liveFeedEvents = userEvents
     .filter((e) => e.type === "js_error" || e.type === "network_request" || e.type === "console_log")
     .sort((a, b) => a.timestamp - b.timestamp);
 
-  const errorCount = metadataEvents.filter((e) => e.type === "js_error").length;
-  const networkCount = metadataEvents.filter((e) => e.type === "network_request").length;
-  const failedCount = metadataEvents.filter((e) => e.type === "network_request" && (e.status as number) >= 400).length;
-  const consoleCount = metadataEvents.filter((e) => e.type === "console_log").length;
+  const errorCount = userEvents.filter((e) => e.type === "js_error").length;
+  const networkCount = userEvents.filter((e) => e.type === "network_request").length;
+  const failedCount = userEvents.filter((e) => e.type === "network_request" && (e.status as number) >= 400).length;
+  const consoleCount = userEvents.filter((e) => e.type === "console_log").length;
 
   // Timeline markers
-  const errorMarkers = metadataEvents
+  const errorMarkers = userEvents
     .filter((e) => e.type === "js_error")
     .map((e) => ({ pct: ((e.timestamp - baseTs) / totalTime) * 100, evt: e }))
     .filter((m) => m.pct >= 0 && m.pct <= 100);
 
-  const failedNetMarkers = metadataEvents
+  const failedNetMarkers = userEvents
     .filter((e) => e.type === "network_request" && (e.status as number) >= 400)
     .map((e) => ({ pct: ((e.timestamp - baseTs) / totalTime) * 100, evt: e }))
     .filter((m) => m.pct >= 0 && m.pct <= 100);
@@ -852,11 +860,11 @@ export default function ReplayPlayer({
   const clickEvents = metadataEvents.filter((e): e is ClickEvent => e.type === "mouse_click_detail");
   const clickCount = clickEvents.length;
 
-  // Network events
-  const networkEvents = metadataEvents.filter((e) => e.type === "network_request");
+  // Network events (self-traffic already stripped via userEvents)
+  const networkEvents = userEvents.filter((e) => e.type === "network_request");
 
   // Console events
-  const consoleEvents = metadataEvents.filter((e) => e.type === "console_log");
+  const consoleEvents = userEvents.filter((e) => e.type === "console_log");
 
   // Device info - pull from sessionMeta or from session detail metadata
   const sessionGeo = sessionDetail?.session as { country?: string; city?: string; country_code?: string } | undefined;
