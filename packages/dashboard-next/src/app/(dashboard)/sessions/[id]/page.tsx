@@ -53,10 +53,14 @@ function isMobileSession(detail: SessionDetail | null): boolean {
 
 export default async function SessionPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const { id: sessionId } = await params;
+  const sp = await searchParams;
+  const autoplay = sp?.autoplay === "1" || sp?.autoplay === "true";
 
   const cookieStore = await cookies();
   const token = cookieStore.get("galacha_token")?.value;
@@ -72,6 +76,7 @@ export default async function SessionPage({
       <MobileReplayPlayer
         sessionId={sessionId}
         preloadedDetail={detail}
+        autoplay={autoplay}
       />
     );
   }
@@ -80,6 +85,7 @@ export default async function SessionPage({
     <ReplayPlayer
       sessionId={sessionId}
       preloadedDetail={detail}
+      autoplay={autoplay}
     />
   );
 }
