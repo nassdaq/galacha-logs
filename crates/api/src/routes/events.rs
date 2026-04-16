@@ -419,7 +419,9 @@ async fn collect_events(
 
             // Store individual errors for querying
             for error in &js_errors {
-                let message = error.get("message").and_then(|v| v.as_str()).unwrap_or("Unknown error");
+                let message = error.get("message").and_then(|v| v.as_str())
+                    .filter(|m| !m.is_empty())
+                    .unwrap_or("Script error");
                 let source = error.get("source").and_then(|v| v.as_str());
                 let lineno = error.get("lineno").and_then(|v| v.as_i64()).map(|v| v as i32);
                 let colno = error.get("colno").and_then(|v| v.as_i64()).map(|v| v as i32);
