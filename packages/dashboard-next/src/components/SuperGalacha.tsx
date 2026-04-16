@@ -482,7 +482,7 @@ function MessageBubble({
           <Robot weight="duotone" size={12} style={{ color: "#fff" }} />
         </div>
       )}
-      <div className={`flex flex-col gap-1.5 ${isUser ? "items-end" : "items-start"} max-w-[85%]`}>
+      <div className={`${isUser ? "items-end" : "items-start"} max-w-[85%]`}>
         <div
           className="rounded-xl px-3 py-2 text-[12px] leading-relaxed whitespace-pre-wrap break-words"
           style={
@@ -500,38 +500,42 @@ function MessageBubble({
           }
         >
           {renderMarkdownLite(msg.content, (r) => openRef(r))}
-        </div>
-        {/* References strip — links under the bubble for quick nav */}
-        {!isUser && refs.length > 0 && (
-          <div className="flex flex-wrap gap-1 pl-1">
-            <span
-              className="text-[9px] uppercase tracking-wider mr-0.5 self-center"
-              style={{ color: "var(--t-text-faint)" }}
+
+          {/* Sources — inside the bubble, separated by a hairline */}
+          {!isUser && refs.length > 0 && (
+            <div
+              className="flex flex-wrap gap-1 mt-2 pt-2"
+              style={{ borderTop: "1px solid var(--t-panel-border)" }}
             >
-              sources
-            </span>
-            {refs.map((r) => (
-              <button
-                key={`${r.kind}-${r.id}`}
-                onClick={() => openRef(r)}
-                className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded transition-colors"
-                style={{
-                  color: "var(--t-glow)",
-                  border: "1px solid rgba(167,139,250,0.3)",
-                  backgroundColor: "rgba(167,139,250,0.08)",
-                }}
-                title={`Open ${r.kind} ${r.id}`}
+              <span
+                className="text-[9px] uppercase tracking-wider mr-0.5 self-center"
+                style={{ color: "var(--t-text-faint)" }}
               >
-                {r.kind === "bucket" ? (
-                  <Stack weight="duotone" size={9} />
-                ) : (
-                  <Play weight="duotone" size={9} />
-                )}
-                {r.kind === "bucket" ? "bucket" : "session"} · {r.short}
-              </button>
-            ))}
-          </div>
-        )}
+                sources
+              </span>
+              {refs.map((r) => (
+                <button
+                  key={`${r.kind}-${r.id}`}
+                  onClick={() => openRef(r)}
+                  className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded transition-colors"
+                  style={{
+                    color: "var(--t-glow)",
+                    border: "1px solid rgba(167,139,250,0.3)",
+                    backgroundColor: "rgba(167,139,250,0.08)",
+                  }}
+                  title={`Open ${r.kind} ${r.id}`}
+                >
+                  {r.kind === "bucket" ? (
+                    <Stack weight="duotone" size={9} />
+                  ) : (
+                    <Play weight="duotone" size={9} />
+                  )}
+                  {r.kind === "bucket" ? "bucket" : "session"} · {r.short}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
