@@ -124,19 +124,37 @@ fn build_transition_graph(paths: &[Vec<String>]) -> GraphData {
             *exit_counts.entry(last.clone()).or_default() += 1;
         }
 
-        // Pairwise transitions + page visit counts
-        for (i, page) in path.iter().enumerate() {
-            *page_counts.entry(page.clone()).or_default() += 1;
+        // FORWARD-ONLY transitions: for each session, only count the
+        // first visit to each page. If the user goes /dashboard → /login
+        // → /dashboard, we count /dashboard→/login but NOT the return.
+        // This prevents backward edges from polluting the flow graph.
+        let mut visited_in_session: HashSet<String> = HashSet::new();
 
-            if i + 1 < path.len() {
-                let next = &path[i + 1];
-                let edge = edges
-                    .entry(page.clone())
-                    .or_default()
-                    .entry(next.clone())
-                    .or_default();
-                edge.count += 1;
+        // Deduplicate consecutive identical pages (SPA re-renders).
+        let deduped: Vec<&String> = path
+            .iter()
+            .enumerate()
+            .filter(|(i, p)| *i == 0 || path.get(i.wrapping_sub(1)) != Some(*p))
+            .map(|(_, p)| p)
+            .collect();
+
+        for (i, page) in deduped.iter().enumerate() {
+            *page_counts.entry((*page).clone()).or_default() += 1;
+
+            if i + 1 < deduped.len() {
+                let next = deduped[i + 1];
+                // Only count this edge if `next` hasn't been visited yet
+                // in THIS session — that's a forward transition.
+                if !visited_in_session.contains(next.as_str()) {
+                    let edge = edges
+                        .entry((*page).clone())
+                        .or_default()
+                        .entry(next.clone())
+                        .or_default();
+                    edge.count += 1;
+                }
             }
+            visited_in_session.insert((*page).clone());
         }
     }
 
@@ -179,8 +197,7 @@ fn detect_flows(graph: &GraphData, paths: &[Vec<String>]) -> Vec<DiscoveredFlow>
     let mut flows: Vec<DiscoveredFlow> = Vec::new();
 
     // Find entry points: pages that appear FIRST in many sessions.
-    // Threshold: at least 2% of total sessions OR 10 sessions.
-    let entry_threshold = (graph.total_sessions as f64 * 0.02).max(10.0) as u64;
+    let entry_threshold = (graph.total_sessions as f64 * 0.02).max(8.0) as u64;
     let mut entries: Vec<(&String, &u64)> = graph
         .entry_counts
         .iter()
@@ -189,82 +206,94 @@ fn detect_flows(graph: &GraphData, paths: &[Vec<String>]) -> Vec<DiscoveredFlow>
     entries.sort_by(|a, b| b.1.cmp(a.1));
 
     // For each entry point, walk the highest-traffic path forward.
-    let mut seen_paths: HashSet<String> = HashSet::new();
-    for (entry, entry_vol) in entries.iter().take(15) {
-        let (steps, terminals, chokes, dropoffs) =
-            walk_flow(graph, entry, 12);
+    let mut seen_first_steps: HashSet<String> = HashSet::new();
+    for (entry, entry_vol) in entries.iter().take(10) {
+        let walk = walk_flow(graph, entry, **entry_vol);
 
-        if steps.len() < 2 {
+        // Must have at least 2 real steps to be a meaningful flow.
+        if walk.steps.len() < 2 {
             continue;
         }
 
-        // Deduplicate: if this path's key is already seen, skip.
-        let path_key = steps.join(" → ");
-        if seen_paths.contains(&path_key) {
+        // Deduplicate: if first 3 steps match another flow, skip.
+        let dedup_key: String = walk.steps.iter().take(3).cloned().collect();
+        if seen_first_steps.contains(&dedup_key) {
             continue;
         }
-        seen_paths.insert(path_key);
+        seen_first_steps.insert(dedup_key);
 
-        // Name the flow from its primary pages.
-        let name = generate_flow_name(&steps);
+        let name = generate_flow_name(&walk.steps);
 
-        // Conversion rate: what % of sessions entering this flow reach a terminal.
-        let terminal_set: HashSet<&str> = terminals.iter().map(|s| s.as_str()).collect();
-        let conv_sessions = paths
-            .iter()
-            .filter(|p| {
-                !p.is_empty()
-                    && p[0] == **entry
-                    && p.iter().any(|page| terminal_set.contains(page.as_str()))
-            })
-            .count() as f32;
-        let conversion_rate = if **entry_vol > 0 {
-            conv_sessions / **entry_vol as f32
-        } else {
-            0.0
-        };
-
-        // Average steps for sessions starting at this entry.
+        // Conversion: % of sessions starting at entry that reach the
+        // flow's deepest step (the "goal"). We use the last step as the
+        // goal — that's where the walk naturally stopped because traffic
+        // volume dropped below threshold.
+        let goal = walk.steps.last().unwrap();
         let entry_sessions: Vec<&Vec<String>> = paths
             .iter()
             .filter(|p| !p.is_empty() && p[0] == **entry)
             .collect();
-        let avg_steps = if entry_sessions.is_empty() {
-            steps.len()
+
+        let conv_sessions = entry_sessions
+            .iter()
+            .filter(|p| p.iter().any(|page| page == goal))
+            .count() as f32;
+        let conversion_rate = if !entry_sessions.is_empty() {
+            conv_sessions / entry_sessions.len() as f32
         } else {
-            entry_sessions.iter().map(|p| p.len()).sum::<usize>() / entry_sessions.len()
+            0.0
+        };
+
+        // Average steps: only count sessions with >1 page (exclude bounces).
+        let multi_page: Vec<&&Vec<String>> = entry_sessions
+            .iter()
+            .filter(|p| p.len() >= 2)
+            .collect();
+        let avg_steps = if multi_page.is_empty() {
+            walk.steps.len()
+        } else {
+            multi_page.iter().map(|p| p.len()).sum::<usize>() / multi_page.len()
         };
 
         flows.push(DiscoveredFlow {
             name,
             entry: entry.to_string(),
-            steps,
-            terminals,
-            chokes,
+            steps: walk.steps,
+            terminals: walk.terminals,
+            chokes: walk.chokes,
             volume: **entry_vol,
             conversion_rate,
             avg_steps,
-            dropoff_rates: dropoffs,
+            dropoff_rates: walk.dropoffs,
         });
     }
 
-    // Sort by volume descending.
     flows.sort_by(|a, b| b.volume.cmp(&a.volume));
-    flows.truncate(10);
+    flows.truncate(8);
     flows
 }
 
+struct WalkResult {
+    steps: Vec<String>,
+    terminals: Vec<String>,
+    chokes: Vec<String>,
+    dropoffs: Vec<(String, f32)>,
+}
+
 /// Walk the transition graph from an entry, following the highest-weight
-/// edge at each step. Stops when no more edges or max_depth reached.
+/// edge at each step. Key improvements over the naive version:
 ///
-/// Returns: (steps, terminals, chokes, per_step_dropoff).
-fn walk_flow(
-    graph: &GraphData,
-    entry: &str,
-    max_depth: usize,
-) -> (Vec<String>, Vec<String>, Vec<String>, Vec<(String, f32)>) {
+/// 1. **Early stop**: stop when the next edge carries <15% of entry volume.
+///    This prevents the walk from gobbling the entire site map.
+/// 2. **Max 6 steps**: keeps flows focused and readable.
+/// 3. **Relative choke detection**: a step is a choke only if its dropoff
+///    rate is >1.5× the flow's average, so normal exit rates don't flag.
+fn walk_flow(graph: &GraphData, entry: &str, entry_volume: u64) -> WalkResult {
+    let max_depth = 6;
+    // Stop following edges below this fraction of entry traffic.
+    let min_edge_volume = (entry_volume as f64 * 0.15).max(3.0) as u64;
+
     let mut steps: Vec<String> = vec![entry.to_string()];
-    let mut chokes: Vec<String> = Vec::new();
     let mut terminals: Vec<String> = Vec::new();
     let mut dropoffs: Vec<(String, f32)> = Vec::new();
     let mut visited: HashSet<String> = HashSet::new();
@@ -276,47 +305,70 @@ fn walk_flow(
         let outgoing = match graph.edges.get(&current) {
             Some(e) if !e.is_empty() => e,
             _ => {
-                // Dead end — this is a terminal page.
                 terminals.push(current.clone());
                 break;
             }
         };
 
-        // Calculate dropoff at current page.
+        // Dropoff at current page.
         let page_visits = graph.page_counts.get(&current).copied().unwrap_or(1);
         let exits_here = graph.exit_counts.get(&current).copied().unwrap_or(0);
-        let dropoff_rate = exits_here as f32 / page_visits as f32;
+        let dropoff_rate = exits_here as f32 / page_visits.max(1) as f32;
         dropoffs.push((current.clone(), dropoff_rate));
 
-        // Choke point: >25% of visitors to this page exit here.
-        if dropoff_rate > 0.25 && page_visits >= 5 {
-            chokes.push(current.clone());
-        }
+        // Follow the highest-weight outgoing edge that:
+        //   a) hasn't been visited
+        //   b) has enough volume (>= min_edge_volume)
+        let mut candidates: Vec<(&String, &TransitionEdge)> = outgoing
+            .iter()
+            .filter(|(k, e)| !visited.contains(*k) && e.count >= min_edge_volume)
+            .collect();
+        candidates.sort_by(|a, b| b.1.count.cmp(&a.1.count));
 
-        // Follow the highest-weight outgoing edge that hasn't been visited.
-        let mut next_candidates: Vec<(&String, &TransitionEdge)> =
-            outgoing.iter().filter(|(k, _)| !visited.contains(*k)).collect();
-        next_candidates.sort_by(|a, b| b.1.count.cmp(&a.1.count));
-
-        if let Some((next_page, _)) = next_candidates.first() {
+        if let Some((next_page, _)) = candidates.first() {
             visited.insert(next_page.to_string());
             steps.push(next_page.to_string());
             current = next_page.to_string();
         } else {
-            // All outgoing edges lead to already-visited pages — loop detected.
+            // No viable next step — this is the terminal.
             terminals.push(current.clone());
             break;
         }
     }
 
-    // If we ran out of depth, mark the last page as terminal.
     if terminals.is_empty() {
         if let Some(last) = steps.last() {
             terminals.push(last.clone());
         }
     }
 
-    (steps, terminals, chokes, dropoffs)
+    // Choke detection: find steps with dropoff significantly ABOVE the
+    // flow's average. This avoids marking every page as a choke when the
+    // site has a naturally high exit rate.
+    let avg_dropoff = if dropoffs.is_empty() {
+        0.0
+    } else {
+        dropoffs.iter().map(|(_, r)| *r).sum::<f32>() / dropoffs.len() as f32
+    };
+    let choke_threshold = (avg_dropoff * 1.5).max(0.30);
+
+    let chokes: Vec<String> = dropoffs
+        .iter()
+        .filter(|(page, rate)| {
+            *rate > choke_threshold
+                && graph.page_counts.get(page).copied().unwrap_or(0) >= 5
+                // Don't mark the entry itself as a choke (bounce is normal for entry pages).
+                && *page != entry
+        })
+        .map(|(page, _)| page.clone())
+        .collect();
+
+    WalkResult {
+        steps,
+        terminals,
+        chokes,
+        dropoffs,
+    }
 }
 
 /// Generate a human-readable name from the flow's primary pages.
