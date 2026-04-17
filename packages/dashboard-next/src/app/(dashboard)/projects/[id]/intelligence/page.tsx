@@ -235,6 +235,17 @@ export default function IntelligencePage() {
             {downloadingPdf ? "Generating…" : "Download PDF"}
           </button>
           <Link
+            href={`/projects/${projectId}/intelligence/flows`}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-medium transition-colors"
+            style={{
+              color: "var(--t-text-muted)",
+              border: "1px solid var(--t-panel-border)",
+            }}
+          >
+            <Brain weight="duotone" size={14} />
+            Discovered flows
+          </Link>
+          <Link
             href={`/projects/${projectId}/intelligence/config`}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-medium transition-colors"
             style={{

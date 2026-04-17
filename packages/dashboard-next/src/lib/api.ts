@@ -558,6 +558,35 @@ class ApiClient {
     );
   }
 
+  // ═══════════════════════════════════════════════════════════════════════════════
+  // Discovered flows (auto-detected site structure)
+  // ═══════════════════════════════════════════════════════════════════════════════
+
+  async listDiscoveredFlows(projectId: string): Promise<Array<{
+    id: string;
+    name: string;
+    entry_templates: string[];
+    steps: string[];
+    terminal_templates: string[];
+    choke_templates: string[];
+    volume_weekly: number;
+    conversion_rate: number;
+    avg_steps: number;
+    dropoff_rates: Array<{ step: string; rate: number }>;
+    status: string;
+    discovered_at: string;
+    approved_at: string | null;
+  }>> {
+    return this.request(`/projects/${projectId}/intelligence/flows`);
+  }
+
+  async updateFlowStatus(projectId: string, flowId: string, action: "approve" | "dismiss"): Promise<{ status: string; message?: string }> {
+    return this.request(`/projects/${projectId}/intelligence/flows/${flowId}`, {
+      method: "POST",
+      body: JSON.stringify({ action }),
+    });
+  }
+
   async reclassifyAll(projectId: string): Promise<{ reset: number; message: string }> {
     return this.request(`/projects/${projectId}/intelligence/reclassify`, {
       method: "POST",
