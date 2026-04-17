@@ -401,7 +401,7 @@ function FlowCard({
             color: "var(--t-text-muted)",
           }}
         >
-          <Lightning weight="fill" size={11} style={{ color: "#ef4444" }} className="mt-0.5 shrink-0" />
+          <Lightning weight="fill" size={11} className="mt-0.5 shrink-0" style={{ color: "#ef4444" }} />
           <span>
             <strong style={{ color: "#ef4444" }}>Choke point{flow.choke_templates.length > 1 ? "s" : ""}:</strong>{" "}
             {flow.choke_templates.map(shortenUrl).join(", ")} — users drop off here at high rates
