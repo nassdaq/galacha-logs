@@ -7,6 +7,7 @@
 
 pub mod chat;
 pub mod classify;
+pub mod discovery;
 pub mod features;
 pub mod llm;
 pub mod persist;

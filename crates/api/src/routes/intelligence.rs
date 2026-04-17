@@ -633,6 +633,119 @@ async fn reclassify_all(
 }
 
 // ══════════════════════════════════════════════════════════════════════
+// Discovered flows — auto-detected from session traffic
+// ══════════════════════════════════════════════════════════════════════
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct DiscoveredIntentRow {
+    pub id: Uuid,
+    pub name: String,
+    pub entry_templates: Vec<String>,
+    pub steps: Vec<String>,
+    pub terminal_templates: Vec<String>,
+    pub choke_templates: Vec<String>,
+    pub volume_weekly: i64,
+    pub conversion_rate: f32,
+    pub avg_steps: i32,
+    pub dropoff_rates: JsonValue,
+    pub status: String,
+    pub discovered_at: chrono::DateTime<chrono::Utc>,
+    pub approved_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+async fn list_discovered_flows(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(project_id): Path<Uuid>,
+) -> Result<Json<Vec<DiscoveredIntentRow>>, AppError> {
+    project::find_by_id(&state.pool, project_id, auth.user_id).await?;
+
+    let rows = sqlx::query_as::<_, DiscoveredIntentRow>(
+        r#"SELECT id, name, entry_templates, steps, terminal_templates,
+                  choke_templates, volume_weekly, conversion_rate, avg_steps,
+                  dropoff_rates, status, discovered_at, approved_at
+           FROM discovered_intents
+           WHERE project_id = $1
+           ORDER BY volume_weekly DESC"#,
+    )
+    .bind(project_id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(rows))
+}
+
+#[derive(Deserialize)]
+pub struct FlowAction {
+    pub action: String, // "approve" | "dismiss"
+}
+
+async fn update_flow_status(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((project_id, flow_id)): Path<(Uuid, Uuid)>,
+    Json(body): Json<FlowAction>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    project::find_by_id(&state.pool, project_id, auth.user_id).await?;
+
+    match body.action.as_str() {
+        "approve" => {
+            // Set status to approved and copy into project_intent_configs as a real rule.
+            let flow = sqlx::query_as::<_, (String, Vec<String>, Vec<String>)>(
+                r#"UPDATE discovered_intents
+                   SET status = 'approved', approved_at = NOW()
+                   WHERE id = $1 AND project_id = $2
+                   RETURNING name, entry_templates, terminal_templates"#,
+            )
+            .bind(flow_id)
+            .bind(project_id)
+            .fetch_optional(&state.pool)
+            .await?
+            .ok_or_else(|| AppError::NotFound("flow not found".to_string()))?;
+
+            // Add to project_intent_configs as a real IntentRule.
+            let new_rule = serde_json::json!({
+                "name": flow.0,
+                "url_patterns": flow.1,
+                "completion_url_patterns": flow.2,
+                "weight": 0.5
+            });
+
+            sqlx::query(
+                r#"INSERT INTO project_intent_configs (project_id, rules, updated_at)
+                   VALUES ($1, jsonb_build_array($2::jsonb), NOW())
+                   ON CONFLICT (project_id) DO UPDATE SET
+                     rules = project_intent_configs.rules || $2::jsonb,
+                     updated_at = NOW()"#,
+            )
+            .bind(project_id)
+            .bind(&new_rule)
+            .execute(&state.pool)
+            .await?;
+
+            Ok(Json(serde_json::json!({
+                "status": "approved",
+                "message": format!("Flow '{}' approved and added to intent rules", flow.0)
+            })))
+        }
+        "dismiss" => {
+            sqlx::query(
+                "UPDATE discovered_intents SET status = 'dismissed' WHERE id = $1 AND project_id = $2",
+            )
+            .bind(flow_id)
+            .bind(project_id)
+            .execute(&state.pool)
+            .await?;
+
+            Ok(Json(serde_json::json!({ "status": "dismissed" })))
+        }
+        _ => Err(AppError::BadRequest(
+            "action must be 'approve' or 'dismiss'".to_string(),
+        )),
+    }
+}
+
+// ══════════════════════════════════════════════════════════════════════
 // PDF report download
 // ══════════════════════════════════════════════════════════════════════
 
@@ -722,6 +835,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/projects/{project_id}/intelligence/reclassify",
             post(reclassify_all),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/intelligence/flows",
+            get(list_discovered_flows),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/intelligence/flows/{flow_id}",
+            post(update_flow_status),
         )
         .route(
             "/api/v1/projects/{project_id}/intelligence/sessions/{session_id}",

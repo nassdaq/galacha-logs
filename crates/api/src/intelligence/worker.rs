@@ -15,6 +15,7 @@ use sqlx::PgPool;
 
 use crate::storage::Storage;
 
+use super::discovery;
 use super::llm::LlmBackend;
 use super::persist::mark_status;
 use super::pipeline::{
@@ -36,6 +37,10 @@ const BATCH_SIZE: i64 = 10;
 /// we stay conservative.
 const BACKFILL_BUCKETS_PER_TICK: i64 = 3;
 
+/// How often (in ticks) to run the flow discovery job.
+/// 360 ticks × 60s = 6 hours.
+const DISCOVERY_INTERVAL_TICKS: u64 = 360;
+
 /// Spawn the worker loop. Runs for the lifetime of the process.
 pub fn spawn(pool: PgPool, storage: Arc<Storage>, llm: LlmBackend) {
     tokio::spawn(async move {
@@ -44,8 +49,11 @@ pub fn spawn(pool: PgPool, storage: Arc<Storage>, llm: LlmBackend) {
             "intelligence worker started (tick={TICK_SECS}s, batch={BATCH_SIZE})"
         );
 
+        let mut tick_count: u64 = 0;
+
         loop {
             tokio::time::sleep(Duration::from_secs(TICK_SECS)).await;
+            tick_count += 1;
 
             match pick_pending_sessions(&pool, BATCH_SIZE, MIN_AGE_SECS).await {
                 Ok(sessions) if sessions.is_empty() => {
@@ -74,14 +82,23 @@ pub fn spawn(pool: PgPool, storage: Arc<Storage>, llm: LlmBackend) {
                 }
             }
 
-            // LLM backfill — buckets that exist without a narrative
-            // (e.g. created before the key was configured) get retroactive
-            // coverage. Bounded per tick, skipped entirely when LLM disabled.
+            // LLM backfill — buckets that exist without a narrative.
             if llm.enabled() {
                 if let Err(e) =
                     backfill_missing_narratives(&pool, &storage, &llm, BACKFILL_BUCKETS_PER_TICK).await
                 {
                     tracing::warn!("intelligence worker: backfill failed: {e:?}");
+                }
+            }
+
+            // Flow discovery — mine session url_path arrays to auto-detect
+            // site flows. Runs every DISCOVERY_INTERVAL_TICKS (6 hours) or
+            // on the very first tick (so new deploys get immediate results).
+            if tick_count == 1 || tick_count % DISCOVERY_INTERVAL_TICKS == 0 {
+                match discovery::run_discovery(&pool).await {
+                    Ok(n) if n > 0 => tracing::info!("flow discovery: found {n} flows"),
+                    Err(e) => tracing::warn!("flow discovery failed: {e:?}"),
+                    _ => {}
                 }
             }
         }
