@@ -1,9 +1,10 @@
 //! Database persistence for the intelligence pipeline.
 //!
-//! Three writes per session:
+//! Four writes per session:
 //!   1. `session_features`         — upsert, one row per session
 //!   2. `session_understandings`   — upsert, one row per session
 //!   3. `session_buckets`          — upsert, running aggregate per bucket_fingerprint
+//!   4. `page_visits`              — one row per page visited in the session
 
 use serde_json::Value as JsonValue;
 use sqlx::PgPool;
@@ -312,6 +313,123 @@ pub async fn upsert_bucket(
     .execute(pool)
     .await?;
 
+    Ok(())
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// Page visits
+// ══════════════════════════════════════════════════════════════════════
+
+pub async fn persist_page_visits(
+    pool: &PgPool,
+    session_id: Uuid,
+    project_id: Uuid,
+    visits: &[super::pages::PageVisit],
+) -> Result<(), AppError> {
+    if visits.is_empty() {
+        return Ok(());
+    }
+
+    // Single transaction: DELETE + batch INSERT via UNNEST. One round-trip
+    // to the DB instead of N+1 queries per session — was burning compute.
+    let mut tx = pool.begin().await?;
+
+    sqlx::query("DELETE FROM page_visits WHERE session_id = $1")
+        .bind(session_id)
+        .execute(&mut *tx)
+        .await?;
+
+    let templates: Vec<&str> = visits.iter().map(|v| v.template.as_str()).collect();
+    let raw_urls: Vec<&str> = visits.iter().map(|v| v.raw_url.as_str()).collect();
+    let positions: Vec<i32> = visits.iter().map(|v| v.position as i32).collect();
+    let is_entry: Vec<bool> = visits.iter().map(|v| v.is_entry).collect();
+    let is_exit: Vec<bool> = visits.iter().map(|v| v.is_exit).collect();
+    let dwell: Vec<i64> = visits.iter().map(|v| v.dwell_ms).collect();
+    let clicks: Vec<i32> = visits.iter().map(|v| v.click_count).collect();
+    let inputs: Vec<i32> = visits.iter().map(|v| v.input_count).collect();
+    let submits: Vec<bool> = visits.iter().map(|v| v.form_submit).collect();
+    let scrolls: Vec<i32> = visits.iter().map(|v| v.scroll_count).collect();
+    let api_total: Vec<i32> = visits.iter().map(|v| v.api_total).collect();
+    let api_2xx: Vec<i32> = visits.iter().map(|v| v.api_2xx).collect();
+    let api_4xx: Vec<i32> = visits.iter().map(|v| v.api_4xx).collect();
+    let api_5xx: Vec<i32> = visits.iter().map(|v| v.api_5xx).collect();
+    let api_slow: Vec<i32> = visits.iter().map(|v| v.api_slow).collect();
+    let js_err: Vec<i32> = visits.iter().map(|v| v.js_error_count).collect();
+    let rage: Vec<i32> = visits.iter().map(|v| v.rage_click_count).collect();
+    let console_err: Vec<i32> = visits.iter().map(|v| v.console_error_count).collect();
+    // Array columns serialised as JSON for UNNEST + cast back to text[].
+    let input_fields: Vec<JsonValue> = visits
+        .iter()
+        .map(|v| serde_json::to_value(&v.input_fields).unwrap_or(serde_json::json!([])))
+        .collect();
+    let click_targets: Vec<JsonValue> = visits
+        .iter()
+        .map(|v| serde_json::to_value(&v.click_targets).unwrap_or(serde_json::json!([])))
+        .collect();
+    let api_endpoints: Vec<JsonValue> = visits
+        .iter()
+        .map(|v| serde_json::to_value(&v.api_endpoints).unwrap_or(serde_json::json!([])))
+        .collect();
+
+    sqlx::query(
+        r#"INSERT INTO page_visits (
+            session_id, project_id, template, raw_url, position,
+            is_entry, is_exit, dwell_ms,
+            click_count, input_count, form_submit, scroll_count,
+            api_total, api_2xx, api_4xx, api_5xx, api_slow,
+            js_error_count, rage_click_count, console_error_count,
+            input_fields, click_targets, api_endpoints
+        )
+        SELECT
+            $1, $2, t.template, t.raw_url, t.position,
+            t.is_entry, t.is_exit, t.dwell_ms,
+            t.click_count, t.input_count, t.form_submit, t.scroll_count,
+            t.api_total, t.api_2xx, t.api_4xx, t.api_5xx, t.api_slow,
+            t.js_error_count, t.rage_click_count, t.console_error_count,
+            COALESCE(ARRAY(SELECT jsonb_array_elements_text(t.input_fields_j)), '{}'::text[]),
+            COALESCE(ARRAY(SELECT jsonb_array_elements_text(t.click_targets_j)), '{}'::text[]),
+            COALESCE(ARRAY(SELECT jsonb_array_elements_text(t.api_endpoints_j)), '{}'::text[])
+        FROM UNNEST(
+            $3::text[], $4::text[], $5::int[], $6::bool[], $7::bool[], $8::bigint[],
+            $9::int[], $10::int[], $11::bool[], $12::int[],
+            $13::int[], $14::int[], $15::int[], $16::int[], $17::int[],
+            $18::int[], $19::int[], $20::int[],
+            $21::jsonb[], $22::jsonb[], $23::jsonb[]
+        ) AS t(
+            template, raw_url, position, is_entry, is_exit, dwell_ms,
+            click_count, input_count, form_submit, scroll_count,
+            api_total, api_2xx, api_4xx, api_5xx, api_slow,
+            js_error_count, rage_click_count, console_error_count,
+            input_fields_j, click_targets_j, api_endpoints_j
+        )"#,
+    )
+    .bind(session_id)
+    .bind(project_id)
+    .bind(&templates)
+    .bind(&raw_urls)
+    .bind(&positions)
+    .bind(&is_entry)
+    .bind(&is_exit)
+    .bind(&dwell)
+    .bind(&clicks)
+    .bind(&inputs)
+    .bind(&submits)
+    .bind(&scrolls)
+    .bind(&api_total)
+    .bind(&api_2xx)
+    .bind(&api_4xx)
+    .bind(&api_5xx)
+    .bind(&api_slow)
+    .bind(&js_err)
+    .bind(&rage)
+    .bind(&console_err)
+    .bind(&input_fields)
+    .bind(&click_targets)
+    .bind(&api_endpoints)
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
     Ok(())
 }
 

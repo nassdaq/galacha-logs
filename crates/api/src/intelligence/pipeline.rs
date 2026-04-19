@@ -25,8 +25,10 @@ use crate::storage::{Storage, StorageBackend};
 use super::classify::classify;
 use super::features::extract_features;
 use super::llm::{maybe_generate_bucket_llm, LlmBackend};
+use super::pages::extract_page_visits;
 use super::persist::{
-    load_intent_config, mark_status, persist_features, persist_understanding, upsert_bucket,
+    load_intent_config, mark_status, persist_features, persist_page_visits, persist_understanding,
+    upsert_bucket,
 };
 use super::trace::{extract_trace, TraceConfig};
 
@@ -62,8 +64,12 @@ pub async fn run_for_session(
     let features = extract_features(&trace);
     let understanding = classify(&features, &intent_config);
 
+    // Per-page feature extraction — segments the trace between Nav events.
+    let page_visits = extract_page_visits(&trace);
+
     persist_features(pool, session_id, project_id, &features).await?;
     persist_understanding(pool, session_id, project_id, &understanding).await?;
+    persist_page_visits(pool, session_id, project_id, &page_visits).await?;
     upsert_bucket(
         pool,
         project_id,

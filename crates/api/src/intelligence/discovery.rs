@@ -8,11 +8,14 @@
 //! Zero customer config required — the system learns the site's
 //! structure from real traffic.
 
+use serde_json::Value as JsonValue;
 use sqlx::PgPool;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::error::AppError;
+
+use super::pages::{classify_page_intent, classify_page_type};
 
 // ══════════════════════════════════════════════════════════════════════
 // Public entry point
@@ -71,19 +74,324 @@ async fn discover_project(pool: &PgPool, project_id: Uuid) -> Result<usize, AppE
         return Ok(0);
     }
 
-    // 2. Build the transition graph in memory.
+    // 2. Build + aggregate page profiles from page_visits.
+    aggregate_page_profiles(pool, project_id).await?;
+
+    // 3. Load the computed page profiles for flow detection.
+    let profiles = load_page_profiles(pool, project_id).await?;
+
+    // 4. Build the transition graph in memory.
     let graph = build_transition_graph(&paths);
 
-    // 3. Persist the transition graph.
+    // 5. Persist the transition graph.
     persist_transitions(pool, project_id, &graph).await?;
 
-    // 4. Detect flows from the graph.
-    let flows = detect_flows(&graph, &paths);
+    // 6. Detect flows using session paths + page profiles.
+    let flows = detect_flows(&graph, &paths, &profiles);
 
-    // 5. Persist discovered flows (upsert, preserve approved/dismissed status).
+    // 7. Persist discovered flows (upsert, preserve approved/dismissed status).
     let count = persist_flows(pool, project_id, &flows).await?;
 
     Ok(count)
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// Page profile aggregation
+// ══════════════════════════════════════════════════════════════════════
+
+#[derive(Debug, Clone)]
+struct PageProfile {
+    template: String,
+    total_visits: i64,
+    entry_count: i64,
+    exit_count: i64,
+    exit_success_count: i64,
+    exit_failure_count: i64,
+    avg_dwell_ms: i64,
+    avg_inputs: f32,
+    form_submit_rate: f32,
+    error_rate: f32,
+    common_input_fields: Vec<String>,
+    page_type: String,
+}
+
+async fn aggregate_page_profiles(pool: &PgPool, project_id: Uuid) -> Result<(), AppError> {
+    // Clear old profiles for this project, then rebuild from page_visits.
+    sqlx::query("DELETE FROM page_profiles WHERE project_id = $1")
+        .bind(project_id)
+        .execute(pool)
+        .await?;
+
+    // Single-pass aggregation. The previous version had 3 correlated
+    // subqueries that re-scanned page_visits for every template — N²
+    // behaviour that blew the DB compute quota.
+    //
+    // New approach: ONE pre-aggregation CTE that unnests all arrays
+    // and counts term frequency per (template, term) in one pass. Then
+    // the main aggregate joins by template name, getting top-N terms
+    // via array_agg with LIMIT inside a lateral subquery (still O(N)).
+    sqlx::query(
+        r#"
+        WITH term_freq AS (
+            SELECT template, 'input' AS kind, term, COUNT(*) AS c
+            FROM page_visits, unnest(input_fields) AS term
+            WHERE project_id = $1 AND input_fields <> '{}'
+            GROUP BY template, term
+            UNION ALL
+            SELECT template, 'api', term, COUNT(*)
+            FROM page_visits, unnest(api_endpoints) AS term
+            WHERE project_id = $1 AND api_endpoints <> '{}'
+            GROUP BY template, term
+            UNION ALL
+            SELECT template, 'click', term, COUNT(*)
+            FROM page_visits, unnest(click_targets) AS term
+            WHERE project_id = $1 AND click_targets <> '{}'
+            GROUP BY template, term
+        ),
+        ranked AS (
+            SELECT template, kind, term,
+                   ROW_NUMBER() OVER (PARTITION BY template, kind ORDER BY c DESC) AS rn
+            FROM term_freq
+        ),
+        top_terms AS (
+            SELECT
+                template,
+                ARRAY_AGG(term) FILTER (WHERE kind = 'input' AND rn <= 10) AS input_fields,
+                ARRAY_AGG(term) FILTER (WHERE kind = 'api'   AND rn <= 10) AS api_endpoints,
+                ARRAY_AGG(term) FILTER (WHERE kind = 'click' AND rn <= 10) AS click_targets
+            FROM ranked
+            WHERE rn <= 10
+            GROUP BY template
+        )
+        INSERT INTO page_profiles (
+            project_id, template, total_visits, unique_sessions,
+            entry_count, exit_count, exit_success_count, exit_failure_count,
+            avg_dwell_ms, avg_clicks, avg_inputs, form_submit_rate,
+            error_rate, rage_rate, api_error_rate,
+            common_input_fields, common_api_endpoints, common_click_targets,
+            page_type, mined_at
+        )
+        SELECT
+            $1,
+            pv.template,
+            COUNT(*)::bigint,
+            COUNT(DISTINCT pv.session_id)::bigint,
+            COUNT(*) FILTER (WHERE pv.is_entry)::bigint,
+            COUNT(*) FILTER (WHERE pv.is_exit)::bigint,
+            COUNT(*) FILTER (WHERE pv.is_exit AND su.outcome = 'success')::bigint,
+            COUNT(*) FILTER (WHERE pv.is_exit AND su.outcome NOT IN ('success', 'bounce'))::bigint,
+            AVG(pv.dwell_ms)::bigint,
+            AVG(pv.click_count)::real,
+            AVG(pv.input_count)::real,
+            AVG(CASE WHEN pv.form_submit THEN 1 ELSE 0 END)::real,
+            AVG(CASE WHEN pv.js_error_count > 0 OR pv.api_5xx > 0 THEN 1 ELSE 0 END)::real,
+            AVG(CASE WHEN pv.rage_click_count > 0 THEN 1 ELSE 0 END)::real,
+            AVG(CASE WHEN pv.api_4xx > 0 OR pv.api_5xx > 0 THEN 1 ELSE 0 END)::real,
+            COALESCE(tt.input_fields, '{}'),
+            COALESCE(tt.api_endpoints, '{}'),
+            COALESCE(tt.click_targets, '{}'),
+            'unknown',
+            NOW()
+        FROM page_visits pv
+        LEFT JOIN session_understandings su ON su.session_id = pv.session_id
+        LEFT JOIN top_terms tt ON tt.template = pv.template
+        WHERE pv.project_id = $1
+        GROUP BY pv.template, tt.input_fields, tt.api_endpoints, tt.click_targets
+        "#,
+    )
+    .bind(project_id)
+    .execute(pool)
+    .await?;
+
+    // Now classify page types in Rust (richer logic than SQL CASE).
+    let rows: Vec<(String, i64, i64, i64, i64, i64, i64, f32, f32, f32, Vec<String>)> =
+        sqlx::query_as(
+            r#"SELECT template, total_visits, entry_count, exit_count,
+                      exit_success_count, exit_failure_count, avg_dwell_ms,
+                      avg_inputs, form_submit_rate, error_rate, common_input_fields
+               FROM page_profiles
+               WHERE project_id = $1"#,
+        )
+        .bind(project_id)
+        .fetch_all(pool)
+        .await?;
+
+    if rows.is_empty() {
+        return Ok(());
+    }
+
+    // Pull additional aggregates needed for friction/intent computation
+    // — clicks + targets, in one query.
+    let extra: Vec<(String, f32, f32, f32, Vec<String>)> = sqlx::query_as(
+        r#"SELECT template, avg_clicks, rage_rate, api_error_rate, common_click_targets
+           FROM page_profiles WHERE project_id = $1"#,
+    )
+    .bind(project_id)
+    .fetch_all(pool)
+    .await?;
+    let mut extra_map: HashMap<String, (f32, f32, f32, Vec<String>)> = HashMap::new();
+    for (t, c, r, a, ct) in extra {
+        extra_map.insert(t, (c, r, a, ct));
+    }
+
+    // Classify each page in Rust + compute intent + success_rate + friction.
+    let mut templates: Vec<String> = Vec::with_capacity(rows.len());
+    let mut page_types: Vec<&'static str> = Vec::with_capacity(rows.len());
+    let mut intents: Vec<&'static str> = Vec::with_capacity(rows.len());
+    let mut success_rates: Vec<f32> = Vec::with_capacity(rows.len());
+    let mut friction_scores: Vec<f32> = Vec::with_capacity(rows.len());
+    let mut impact_scores: Vec<f32> = Vec::with_capacity(rows.len());
+    let mut friction_signals: Vec<JsonValue> = Vec::with_capacity(rows.len());
+
+    for (template, visits, entries, exits, exit_succ, exit_fail, dwell, inputs, submit, errors, fields) in
+        &rows
+    {
+        let entry_rate = *entries as f32 / (*visits).max(1) as f32;
+        let exit_success_rate = *exit_succ as f32 / (*exits).max(1) as f32;
+        let exit_failure_rate = *exit_fail as f32 / (*exits).max(1) as f32;
+
+        let page_type = classify_page_type(
+            entry_rate,
+            exit_success_rate,
+            exit_failure_rate,
+            *dwell,
+            *inputs,
+            *submit,
+            *errors,
+            fields,
+            template,
+        );
+
+        let (avg_clicks, rage_rate, api_error_rate, click_targets) = extra_map
+            .get(template)
+            .cloned()
+            .unwrap_or((0.0, 0.0, 0.0, Vec::new()));
+
+        let intent = classify_page_intent(
+            template,
+            page_type,
+            *dwell,
+            *inputs,
+            avg_clicks,
+            *submit,
+            fields,
+            &click_targets,
+        );
+
+        // Per-page success rate: sessions that reached this page AND
+        // their session ended in success (anywhere — not necessarily here).
+        let success_rate = exit_success_rate;
+
+        // Per-page friction score: weighted sum of bad signals on this page.
+        let mut friction = 0.0_f32;
+        friction += rage_rate * 0.40;
+        friction += api_error_rate * 0.30;
+        friction += errors * 0.20;
+        if exit_failure_rate > 0.5 {
+            friction += 0.20;
+        }
+        friction = friction.min(1.0);
+
+        // Friction signal tags — what specifically goes wrong here.
+        let mut signals: Vec<String> = Vec::new();
+        if rage_rate > 0.05 {
+            signals.push(format!("rage_clicks_{:.0}pct", rage_rate * 100.0));
+        }
+        if api_error_rate > 0.10 {
+            signals.push(format!("api_errors_{:.0}pct", api_error_rate * 100.0));
+        }
+        if *errors > 0.15 {
+            signals.push(format!("page_errors_{:.0}pct", errors * 100.0));
+        }
+        if exit_failure_rate > 0.50 {
+            signals.push(format!("exit_failure_{:.0}pct", exit_failure_rate * 100.0));
+        }
+        // Slow page = high dwell with no inputs/clicks (waiting/stuck).
+        if *dwell > 30_000 && *inputs < 0.5 && avg_clicks < 1.5 {
+            signals.push("slow_or_stuck".to_string());
+        }
+        let signals_json = serde_json::to_value(&signals).unwrap_or(serde_json::json!([]));
+
+        // Impact = how much pain this page causes overall.
+        // Heavy traffic + heavy friction = high priority to fix.
+        let impact = (*visits as f32).log10().max(0.0) * friction;
+
+        templates.push(template.clone());
+        page_types.push(page_type);
+        intents.push(intent);
+        success_rates.push(success_rate);
+        friction_scores.push(friction);
+        impact_scores.push(impact);
+        friction_signals.push(signals_json);
+    }
+
+    // Batch-update all derived fields in one query.
+    sqlx::query(
+        r#"UPDATE page_profiles AS p
+           SET page_type        = u.page_type,
+               inferred_intent  = u.intent,
+               success_rate     = u.success_rate,
+               friction_score   = u.friction_score,
+               impact_score     = u.impact_score,
+               friction_signals = u.friction_signals
+           FROM UNNEST(
+               $2::text[], $3::text[], $4::text[],
+               $5::real[], $6::real[], $7::real[], $8::jsonb[]
+           ) AS u(template, page_type, intent, success_rate, friction_score, impact_score, friction_signals)
+           WHERE p.project_id = $1 AND p.template = u.template"#,
+    )
+    .bind(project_id)
+    .bind(&templates)
+    .bind(&page_types)
+    .bind(&intents)
+    .bind(&success_rates)
+    .bind(&friction_scores)
+    .bind(&impact_scores)
+    .bind(&friction_signals)
+    .execute(pool)
+    .await?;
+
+    Ok(())
+}
+
+async fn load_page_profiles(
+    pool: &PgPool,
+    project_id: Uuid,
+) -> Result<HashMap<String, PageProfile>, AppError> {
+    let rows: Vec<(String, i64, i64, i64, i64, i64, i64, f32, f32, f32, Vec<String>, String)> =
+        sqlx::query_as(
+            r#"SELECT template, total_visits, entry_count, exit_count,
+                      exit_success_count, exit_failure_count, avg_dwell_ms,
+                      avg_inputs, form_submit_rate, error_rate,
+                      common_input_fields, page_type
+               FROM page_profiles
+               WHERE project_id = $1"#,
+        )
+        .bind(project_id)
+        .fetch_all(pool)
+        .await?;
+
+    let mut map = HashMap::new();
+    for r in rows {
+        map.insert(
+            r.0.clone(),
+            PageProfile {
+                template: r.0,
+                total_visits: r.1,
+                entry_count: r.2,
+                exit_count: r.3,
+                exit_success_count: r.4,
+                exit_failure_count: r.5,
+                avg_dwell_ms: r.6,
+                avg_inputs: r.7,
+                form_submit_rate: r.8,
+                error_rate: r.9,
+                common_input_fields: r.10,
+                page_type: r.11,
+            },
+        );
+    }
+    Ok(map)
 }
 
 // ══════════════════════════════════════════════════════════════════════
@@ -193,10 +501,17 @@ struct DiscoveredFlow {
     dropoff_rates: Vec<(String, f32)>,
 }
 
-/// Detect flows by clustering REAL session paths — not by walking an
-/// abstract graph. Groups actual user journeys, so auth redirects and
-/// backward navigation are stripped by `clean_path` before clustering.
-fn detect_flows(_graph: &GraphData, paths: &[Vec<String>]) -> Vec<DiscoveredFlow> {
+/// Detect flows by clustering REAL session paths, informed by what each
+/// page actually IS (auth, form, completion, etc.) from `page_profiles`.
+///
+/// Entry points = pages typed as "auth" or "landing".
+/// Terminals = pages typed as "completion" or "workspace".
+/// Choke = pages typed as "error_prone" or "verification" with high dropoff.
+fn detect_flows(
+    _graph: &GraphData,
+    paths: &[Vec<String>],
+    profiles: &HashMap<String, PageProfile>,
+) -> Vec<DiscoveredFlow> {
     // 1. Clean paths: dedup consecutive pages + strip bounce-backs (A→B→A).
     let cleaned: Vec<Vec<String>> = paths
         .iter()
@@ -260,7 +575,19 @@ fn detect_flows(_graph: &GraphData, paths: &[Vec<String>]) -> Vec<DiscoveredFlow
             continue;
         }
 
-        let terminal = steps.last().cloned().unwrap_or_default();
+        // Terminal: prefer the deepest step that is typed as "completion"
+        // or "workspace" in page_profiles. Fall back to the last step.
+        let terminal = steps
+            .iter()
+            .rev()
+            .find(|s| {
+                profiles
+                    .get(s.as_str())
+                    .map(|p| p.page_type == "completion" || p.page_type == "workspace")
+                    .unwrap_or(false)
+            })
+            .cloned()
+            .unwrap_or_else(|| steps.last().cloned().unwrap_or_default());
 
         // Conversion: % of entry sessions reaching the terminal.
         let conv = sessions
@@ -295,7 +622,8 @@ fn detect_flows(_graph: &GraphData, paths: &[Vec<String>]) -> Vec<DiscoveredFlow
             dropoffs.push((steps[i].clone(), drop_rate));
         }
 
-        // Choke: steps where dropoff exceeds the flow's average by ≥1.4×.
+        // Choke detection: combines statistical (dropoff > avg) with
+        // semantic (page typed as error_prone or verification gate).
         let avg_drop = if dropoffs.len() <= 1 {
             0.5
         } else {
@@ -305,10 +633,27 @@ fn detect_flows(_graph: &GraphData, paths: &[Vec<String>]) -> Vec<DiscoveredFlow
                 .collect();
             inner.iter().sum::<f32>() / inner.len() as f32
         };
-        let choke_thresh = (avg_drop * 1.4).max(0.40);
+        let stat_thresh = (avg_drop * 1.4).max(0.40);
         let chokes: Vec<String> = dropoffs
             .iter()
-            .filter(|(page, rate)| *rate > choke_thresh && *page != *entry)
+            .filter(|(page, rate)| {
+                if *page == *entry {
+                    return false;
+                }
+                // Statistical choke: dropoff > threshold.
+                if *rate > stat_thresh {
+                    return true;
+                }
+                // Semantic choke: page is typed as error_prone or verification.
+                if let Some(prof) = profiles.get(page.as_str()) {
+                    if (prof.page_type == "error_prone" || prof.page_type == "verification")
+                        && *rate > 0.30
+                    {
+                        return true;
+                    }
+                }
+                false
+            })
             .map(|(page, _)| page.clone())
             .collect();
 

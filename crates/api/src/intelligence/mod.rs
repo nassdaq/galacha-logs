@@ -10,6 +10,7 @@ pub mod classify;
 pub mod discovery;
 pub mod features;
 pub mod llm;
+pub mod pages;
 pub mod persist;
 pub mod pipeline;
 pub mod redact;

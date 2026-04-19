@@ -243,7 +243,7 @@ export default function IntelligencePage() {
             }}
           >
             <Brain weight="duotone" size={14} />
-            Discovered flows
+            Page intelligence
           </Link>
           <Link
             href={`/projects/${projectId}/intelligence/config`}

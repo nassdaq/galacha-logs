@@ -633,6 +633,86 @@ async fn reclassify_all(
 }
 
 // ══════════════════════════════════════════════════════════════════════
+// Page intelligence — per-page intent + outcome + friction
+// ══════════════════════════════════════════════════════════════════════
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct PageIntelligenceRow {
+    pub template: String,
+    pub page_type: String,
+    pub inferred_intent: String,
+    pub total_visits: i64,
+    pub unique_sessions: i64,
+    pub entry_count: i64,
+    pub exit_count: i64,
+    pub exit_success_count: i64,
+    pub exit_failure_count: i64,
+    pub avg_dwell_ms: i64,
+    pub avg_clicks: f32,
+    pub avg_inputs: f32,
+    pub form_submit_rate: f32,
+    pub error_rate: f32,
+    pub rage_rate: f32,
+    pub api_error_rate: f32,
+    pub success_rate: f32,
+    pub friction_score: f32,
+    pub impact_score: f32,
+    pub friction_signals: JsonValue,
+    pub common_input_fields: Vec<String>,
+    pub common_api_endpoints: Vec<String>,
+    pub common_click_targets: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PageListParams {
+    pub sort: Option<String>, // impact | friction | visits | success
+    #[serde(default = "default_page_limit")]
+    pub limit: i64,
+}
+fn default_page_limit() -> i64 {
+    50
+}
+
+async fn list_pages(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(project_id): Path<Uuid>,
+    Query(params): Query<PageListParams>,
+) -> Result<Json<Vec<PageIntelligenceRow>>, AppError> {
+    project::find_by_id(&state.pool, project_id, auth.user_id).await?;
+
+    let order = match params.sort.as_deref() {
+        Some("friction") => "friction_score DESC, total_visits DESC",
+        Some("visits") => "total_visits DESC",
+        Some("success") => "success_rate DESC, total_visits DESC",
+        _ => "impact_score DESC, total_visits DESC",
+    };
+    let limit = params.limit.clamp(1, 200);
+
+    let sql = format!(
+        r#"SELECT template, page_type, inferred_intent,
+                  total_visits, unique_sessions, entry_count, exit_count,
+                  exit_success_count, exit_failure_count,
+                  avg_dwell_ms, avg_clicks, avg_inputs, form_submit_rate,
+                  error_rate, rage_rate, api_error_rate,
+                  success_rate, friction_score, impact_score, friction_signals,
+                  common_input_fields, common_api_endpoints, common_click_targets
+           FROM page_profiles
+           WHERE project_id = $1
+           ORDER BY {order}
+           LIMIT $2"#
+    );
+
+    let rows = sqlx::query_as::<_, PageIntelligenceRow>(&sql)
+        .bind(project_id)
+        .bind(limit)
+        .fetch_all(&state.pool)
+        .await?;
+
+    Ok(Json(rows))
+}
+
+// ══════════════════════════════════════════════════════════════════════
 // Discovered flows — auto-detected from session traffic
 // ══════════════════════════════════════════════════════════════════════
 
@@ -839,6 +919,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/projects/{project_id}/intelligence/flows",
             get(list_discovered_flows),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/intelligence/pages",
+            get(list_pages),
         )
         .route(
             "/api/v1/projects/{project_id}/intelligence/flows/{flow_id}",

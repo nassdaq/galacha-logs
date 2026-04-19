@@ -562,6 +562,47 @@ class ApiClient {
   // Discovered flows (auto-detected site structure)
   // ═══════════════════════════════════════════════════════════════════════════════
 
+  // ═══════════════════════════════════════════════════════════════════════════════
+  // Page intelligence (per-page intent + outcome + friction)
+  // ═══════════════════════════════════════════════════════════════════════════════
+
+  async listPageIntelligence(
+    projectId: string,
+    opts: { sort?: "impact" | "friction" | "visits" | "success"; limit?: number } = {},
+  ): Promise<Array<{
+    template: string;
+    page_type: string;
+    inferred_intent: string;
+    total_visits: number;
+    unique_sessions: number;
+    entry_count: number;
+    exit_count: number;
+    exit_success_count: number;
+    exit_failure_count: number;
+    avg_dwell_ms: number;
+    avg_clicks: number;
+    avg_inputs: number;
+    form_submit_rate: number;
+    error_rate: number;
+    rage_rate: number;
+    api_error_rate: number;
+    success_rate: number;
+    friction_score: number;
+    impact_score: number;
+    friction_signals: string[];
+    common_input_fields: string[];
+    common_api_endpoints: string[];
+    common_click_targets: string[];
+  }>> {
+    const params = new URLSearchParams();
+    if (opts.sort) params.set("sort", opts.sort);
+    if (opts.limit) params.set("limit", String(opts.limit));
+    const qs = params.toString();
+    return this.request(
+      `/projects/${projectId}/intelligence/pages${qs ? `?${qs}` : ""}`,
+    );
+  }
+
   async listDiscoveredFlows(projectId: string): Promise<Array<{
     id: string;
     name: string;
