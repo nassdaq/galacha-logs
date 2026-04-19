@@ -243,12 +243,21 @@ async fn aggregate_page_profiles(pool: &PgPool, project_id: Uuid) -> Result<(), 
     let mut impact_scores: Vec<f32> = Vec::with_capacity(rows.len());
     let mut friction_signals: Vec<JsonValue> = Vec::with_capacity(rows.len());
 
+    // Minimum sample sizes — anything below is too noisy to flag.
+    const MIN_VISITS_FOR_RATES: i64 = 20;
+    const MIN_EXITS_FOR_DROPOFF: i64 = 10;
+
     for (template, visits, entries, exits, exit_succ, exit_fail, dwell, inputs, submit, errors, fields) in
         &rows
     {
         let entry_rate = *entries as f32 / (*visits).max(1) as f32;
         let exit_success_rate = *exit_succ as f32 / (*exits).max(1) as f32;
         let exit_failure_rate = *exit_fail as f32 / (*exits).max(1) as f32;
+        // The KEY metric: of all visitors to this page, what % leave here?
+        // This is what actually matters — not "of those who exited, what % failed"
+        // (which is meaningless when only 2 people exited).
+        let dropoff_rate = *exits as f32 / (*visits).max(1) as f32;
+        let failed_dropoff_rate = *exit_fail as f32 / (*visits).max(1) as f32;
 
         let page_type = classify_page_type(
             entry_rate,
@@ -278,42 +287,53 @@ async fn aggregate_page_profiles(pool: &PgPool, project_id: Uuid) -> Result<(), 
             &click_targets,
         );
 
-        // Per-page success rate: sessions that reached this page AND
-        // their session ended in success (anywhere — not necessarily here).
+        // Per-page success rate: of sessions that reached this page,
+        // what fraction ended in a successful outcome (anywhere in
+        // the session — not necessarily on this page itself).
         let success_rate = exit_success_rate;
 
-        // Per-page friction score: weighted sum of bad signals on this page.
-        let mut friction = 0.0_f32;
-        friction += rage_rate * 0.40;
-        friction += api_error_rate * 0.30;
-        friction += errors * 0.20;
-        if exit_failure_rate > 0.5 {
-            friction += 0.20;
-        }
-        friction = friction.min(1.0);
-
-        // Friction signal tags — what specifically goes wrong here.
+        // Friction signals — only fire with sufficient sample size,
+        // and only count the dropoff rate among visitors (not among exits).
         let mut signals: Vec<String> = Vec::new();
-        if rage_rate > 0.05 {
+        let enough_visits = *visits >= MIN_VISITS_FOR_RATES;
+
+        if enough_visits && rage_rate > 0.05 {
             signals.push(format!("rage_clicks_{:.0}pct", rage_rate * 100.0));
         }
-        if api_error_rate > 0.10 {
+        if enough_visits && api_error_rate > 0.10 {
             signals.push(format!("api_errors_{:.0}pct", api_error_rate * 100.0));
         }
-        if *errors > 0.15 {
-            signals.push(format!("page_errors_{:.0}pct", errors * 100.0));
+        if enough_visits && *errors > 0.15 {
+            signals.push(format!("js_errors_{:.0}pct", errors * 100.0));
         }
-        if exit_failure_rate > 0.50 {
-            signals.push(format!("exit_failure_{:.0}pct", exit_failure_rate * 100.0));
+        // Dropoff: people LEAVE here at high rate, not "of those who left, X% failed".
+        // Requires meaningful sample of exits AND most exits being failures.
+        if *exits >= MIN_EXITS_FOR_DROPOFF
+            && dropoff_rate > 0.30
+            && failed_dropoff_rate > 0.20
+        {
+            signals.push(format!("dropoff_{:.0}pct", dropoff_rate * 100.0));
         }
-        // Slow page = high dwell with no inputs/clicks (waiting/stuck).
-        if *dwell > 30_000 && *inputs < 0.5 && avg_clicks < 1.5 {
+        // Slow / stuck: long dwell with little interaction.
+        if *dwell > 30_000 && *inputs < 0.5 && avg_clicks < 1.5 && enough_visits {
             signals.push("slow_or_stuck".to_string());
         }
         let signals_json = serde_json::to_value(&signals).unwrap_or(serde_json::json!([]));
 
-        // Impact = how much pain this page causes overall.
-        // Heavy traffic + heavy friction = high priority to fix.
+        // Friction score: weighted by REAL signals only.
+        let mut friction = 0.0_f32;
+        if enough_visits {
+            friction += rage_rate * 0.40;
+            friction += api_error_rate * 0.30;
+            friction += errors * 0.20;
+            // Dropoff contributes only when it's anomalously high among visitors.
+            if *exits >= MIN_EXITS_FOR_DROPOFF && failed_dropoff_rate > 0.30 {
+                friction += 0.20;
+            }
+        }
+        friction = friction.min(1.0);
+
+        // Impact = traffic × friction. Heavy traffic + real pain = top priority.
         let impact = (*visits as f32).log10().max(0.0) * friction;
 
         templates.push(template.clone());
