@@ -36,19 +36,11 @@ export function track(event: string, payload: TrackPayload): void {
 }
 
 /**
- * Guards so the browser doesn't send a `signup` event every time the
- * user revisits /auth/callback on a returning login.
+ * Fire a signup event. The backend dedupes per (brand, user_id, rule)
+ * via rule_chain_state, so calling this on every OAuth callback is safe —
+ * only the FIRST signup per user creates a conversion.
  */
-const SEEN_KEY = "velkor_signup_fired";
-
 export function trackSignupOnce(payload: TrackPayload): void {
-  if (typeof window === "undefined") return;
-  try {
-    if (localStorage.getItem(SEEN_KEY)) return;
-    localStorage.setItem(SEEN_KEY, "1");
-  } catch {
-    /* private mode — fire anyway, deduped server-side by idempotency key */
-  }
   track("signup", payload);
 }
 
