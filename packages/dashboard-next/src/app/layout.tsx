@@ -44,6 +44,18 @@ export default function RootLayout({
             __html: `(function(){try{var t=localStorage.getItem('galacha-theme');if(t==='dark'||(t!=='light'&&window.matchMedia('(prefers-color-scheme:dark)').matches)){document.documentElement.classList.add('dark')}}catch(e){}})()`,
           }}
         />
+        {/* Velkor Africa — affiliate tracking. Site ID is public. */}
+        <script
+          async
+          src="https://api.sarufiy.site/v1/velkor.js"
+          data-site-id="vk_pub_pozK4uqBfKj7iVw8eCmvHw"
+          data-events-endpoint="https://api.sarufiy.site/v1/events"
+        />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.velkor = window.velkor || function(){(velkor.q = velkor.q || []).push(arguments)}; window.velkor('init');`,
+          }}
+        />
       </head>
       <body className="min-h-screen antialiased" style={{ backgroundColor: "var(--t-surface-0)", color: "var(--t-text)" }}>
         <ThemeProvider>
