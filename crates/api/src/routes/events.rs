@@ -79,11 +79,13 @@ async fn collect_events(
 
     // ── Critical path: session + credit check (must block) ──
     // Uses SDK session_id directly — close window = session over.
+    let active_backend = state.storage.active_name().await;
     let (sess, is_new_session) = session::find_or_create(
         &state.pool,
         project.id,
         &batch.visitor_id,
         batch.session_id.as_deref(),
+        &active_backend,
         now,
     ).await?;
 

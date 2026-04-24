@@ -711,6 +711,122 @@ async fn search_users(
     Ok(Json(serde_json::json!({ "users": users })))
 }
 
+// ── Storage backend admin ──────────────────────────────────────────────────
+
+fn ensure_admin(state: &AppState, auth: &AuthUser) -> Result<(), AppError> {
+    let admin_user_id = Uuid::parse_str(&state.config.admin_user_id)
+        .map_err(|_| AppError::Internal("Admin user ID not configured".to_string()))?;
+    if auth.user_id != admin_user_id {
+        return Err(AppError::Unauthorized("Forbidden".to_string()));
+    }
+    Ok(())
+}
+
+#[derive(Serialize)]
+struct StorageBackendInfo {
+    active: String,
+    configured: Vec<String>,
+    minio: StorageMinioInfo,
+    sessions_per_backend: Vec<SessionsPerBackend>,
+}
+
+#[derive(Serialize)]
+struct StorageMinioInfo {
+    endpoint: Option<String>,
+    region: String,
+    bucket: Option<String>,
+    access_key_set: bool,
+    secret_key_set: bool,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct SessionsPerBackend {
+    storage_backend: String,
+    count: i64,
+}
+
+async fn get_storage_config(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<Json<StorageBackendInfo>, AppError> {
+    ensure_admin(&state, &auth)?;
+
+    let settings = crate::models::storage_setting::load(&state.pool).await?;
+    let configured = state.storage.configured().await;
+    let active = state.storage.active_name().await;
+
+    let per_backend: Vec<SessionsPerBackend> = sqlx::query_as(
+        "SELECT storage_backend, COUNT(*)::bigint AS count
+         FROM sessions
+         GROUP BY storage_backend
+         ORDER BY count DESC"
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(StorageBackendInfo {
+        active,
+        configured,
+        minio: StorageMinioInfo {
+            endpoint: settings.minio_endpoint.clone(),
+            region: settings.minio_region.clone(),
+            bucket: settings.minio_bucket.clone(),
+            access_key_set: settings.minio_access_key.as_deref().map(|s| !s.is_empty()).unwrap_or(false),
+            secret_key_set: settings.minio_secret_key.as_deref().map(|s| !s.is_empty()).unwrap_or(false),
+        },
+        sessions_per_backend: per_backend,
+    }))
+}
+
+async fn update_storage_config(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(patch): Json<crate::models::storage_setting::UpdateStorageSettings>,
+) -> Result<Json<StorageBackendInfo>, AppError> {
+    ensure_admin(&state, &auth)?;
+
+    let updated = crate::models::storage_setting::update(&state.pool, auth.user_id, patch).await?;
+
+    // Rebuild MinIO client if creds are now present.
+    if updated.minio_configured() {
+        match crate::storage::Storage::s3(
+            updated.minio_endpoint.as_ref().unwrap(),
+            &updated.minio_region,
+            updated.minio_access_key.as_ref().unwrap(),
+            updated.minio_secret_key.as_ref().unwrap(),
+            updated.minio_bucket.as_ref().unwrap(),
+        )
+        .await
+        {
+            Ok(s) => {
+                state.storage.set_minio(Some(s)).await;
+                tracing::info!(admin = %auth.user_id, "MinIO backend reloaded");
+            }
+            Err(e) => {
+                let msg = format!("{:?}", e);
+                tracing::error!(admin = %auth.user_id, error = %msg, "MinIO reload failed");
+                return Err(AppError::BadRequest(format!(
+                    "MinIO credentials saved, but client init failed: {}",
+                    msg
+                )));
+            }
+        }
+    } else {
+        state.storage.set_minio(None).await;
+    }
+
+    state.storage.set_active(updated.active_backend.clone()).await;
+
+    tracing::info!(
+        admin = %auth.user_id,
+        active = %updated.active_backend,
+        "Storage settings updated"
+    );
+
+    // Return fresh view
+    get_storage_config(State(state), auth).await
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/admin/stats", get(get_admin_stats))
@@ -719,4 +835,5 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/admin/grant-credits", post(grant_credits))
         .route("/api/v1/admin/grant-credits-all", post(grant_credits_all))
         .route("/api/v1/admin/users", get(search_users))
+        .route("/api/v1/admin/storage", get(get_storage_config).put(update_storage_config))
 }
