@@ -20,6 +20,17 @@ function GitHubIcon({ className }: { className?: string }) {
   );
 }
 
+function GoogleIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.46c-.28 1.48-1.13 2.74-2.41 3.58v2.96h3.9c2.28-2.1 3.54-5.2 3.54-8.78z"/>
+      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.92l-3.9-2.96c-1.08.72-2.46 1.16-4.03 1.16-3.1 0-5.73-2.09-6.67-4.9H1.3v3.08C3.28 21.31 7.3 24 12 24z"/>
+      <path fill="#FBBC05" d="M5.33 14.38A7.21 7.21 0 014.96 12c0-.83.14-1.63.37-2.38V6.54H1.3A11.97 11.97 0 000 12c0 1.93.46 3.76 1.3 5.46l4.03-3.08z"/>
+      <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.79l3.44-3.44C17.94 1.19 15.23 0 12 0 7.3 0 3.28 2.69 1.3 6.54l4.03 3.08C6.27 6.85 8.9 4.76 12 4.76z"/>
+    </svg>
+  );
+}
+
 function Spinner() {
   return (
     <svg className="w-5 h-5 animate-spin" viewBox="0 0 24 24" fill="none">
@@ -29,13 +40,17 @@ function Spinner() {
   );
 }
 
-export default function LoginForm() {
-  const [loading, setLoading] = useState(false);
+type Provider = "github" | "google" | null;
 
-  function handleGitHub() {
-    setLoading(true);
-    window.location.href = `${API_BASE}/auth/github`;
+export default function LoginForm() {
+  const [pending, setPending] = useState<Provider>(null);
+
+  function go(provider: Exclude<Provider, null>) {
+    setPending(provider);
+    window.location.href = `${API_BASE}/auth/${provider}`;
   }
+
+  const disabled = pending !== null;
 
   return (
     <div>
@@ -50,8 +65,8 @@ export default function LoginForm() {
       </p>
 
       <button
-        onClick={handleGitHub}
-        disabled={loading}
+        onClick={() => go("github")}
+        disabled={disabled}
         className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl text-[.82rem] font-semibold tracking-[.04em] transition-all duration-300 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
         style={{
           background: `linear-gradient(135deg,${T.deep},${T.glow})`,
@@ -59,11 +74,34 @@ export default function LoginForm() {
           border: "none",
           boxShadow: `0 4px 24px ${T.deep}40`,
         }}
-        onMouseEnter={(e) => { if (!loading) { e.currentTarget.style.transform = "translateY(-1px)"; e.currentTarget.style.boxShadow = `0 6px 30px ${T.deep}60`; } }}
+        onMouseEnter={(e) => { if (!disabled) { e.currentTarget.style.transform = "translateY(-1px)"; e.currentTarget.style.boxShadow = `0 6px 30px ${T.deep}60`; } }}
         onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = `0 4px 24px ${T.deep}40`; }}
       >
-        {loading ? <Spinner /> : <GitHubIcon className="w-5 h-5" />}
-        {loading ? "Redirecting..." : "Sign in with GitHub"}
+        {pending === "github" ? <Spinner /> : <GitHubIcon className="w-5 h-5" />}
+        {pending === "github" ? "Redirecting..." : "Sign in with GitHub"}
+      </button>
+
+      <div className="flex items-center gap-3 my-4" aria-hidden="true">
+        <div className="flex-1 h-px" style={{ background: T.faint, opacity: 0.4 }} />
+        <span className="text-[.7rem] uppercase tracking-[.12em]" style={{ color: T.faint }}>or</span>
+        <div className="flex-1 h-px" style={{ background: T.faint, opacity: 0.4 }} />
+      </div>
+
+      <button
+        onClick={() => go("google")}
+        disabled={disabled}
+        className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl text-[.82rem] font-semibold tracking-[.04em] transition-all duration-300 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
+        style={{
+          background: "#ffffff",
+          color: "#1f2937",
+          border: "1px solid rgba(255,255,255,0.12)",
+          boxShadow: "0 4px 16px rgba(0,0,0,0.25)",
+        }}
+        onMouseEnter={(e) => { if (!disabled) { e.currentTarget.style.transform = "translateY(-1px)"; e.currentTarget.style.boxShadow = "0 6px 22px rgba(0,0,0,0.35)"; } }}
+        onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "0 4px 16px rgba(0,0,0,0.25)"; }}
+      >
+        {pending === "google" ? <Spinner /> : <GoogleIcon className="w-5 h-5" />}
+        {pending === "google" ? "Redirecting..." : "Sign in with Google"}
       </button>
 
       <p className="mt-7 text-center text-[.75rem]" style={{ color: T.faint }}>
