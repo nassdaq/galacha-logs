@@ -5,3 +5,4 @@ pub mod segment;
 pub mod credit;
 pub mod member;
 pub mod notification;
+pub mod storage_setting;

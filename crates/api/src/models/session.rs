@@ -17,6 +17,8 @@ pub struct Session {
     pub total_events: i32,
     pub metadata: serde_json::Value,
     pub created_at: DateTime<Utc>,
+    #[sqlx(default)]
+    pub storage_backend: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -30,17 +32,19 @@ pub struct SessionListParams {
 /// The SDK generates a unique session_id per tab (via sessionStorage) so
 /// closing the window = session over. No more 30-minute time-window matching.
 /// Falls back to visitor_id + time window if no session_id is provided (legacy SDKs).
+///
+/// `storage_backend` is stamped only on INSERT so chunks for this session can
+/// always be read back from the backend they were written to, regardless of
+/// whether an admin later flips the active backend.
 pub async fn find_or_create(
     pool: &PgPool,
     project_id: Uuid,
     visitor_id: &str,
     sdk_session_id: Option<&str>,
+    storage_backend: &str,
     now: DateTime<Utc>,
 ) -> Result<(Session, bool), AppError> {
-    // If SDK sent a session_id, use it as a deterministic lookup key.
-    // Same session_id = same session. Different session_id = different session.
     if let Some(sid) = sdk_session_id {
-        // Try to parse as UUID — the SDK uses crypto.randomUUID()
         if let Ok(session_uuid) = Uuid::parse_str(sid) {
             let row = sqlx::query_as::<_, SessionWithFlag>(
                 r#"
@@ -50,8 +54,8 @@ pub async fn find_or_create(
                     LIMIT 1
                 ),
                 inserted AS (
-                    INSERT INTO sessions (id, project_id, visitor_id, start_time)
-                    SELECT $1, $2, $3, $4
+                    INSERT INTO sessions (id, project_id, visitor_id, start_time, storage_backend)
+                    SELECT $1, $2, $3, $4, $5
                     WHERE NOT EXISTS (SELECT 1 FROM existing)
                     RETURNING *, true AS is_new
                 )
@@ -62,6 +66,7 @@ pub async fn find_or_create(
             .bind(project_id)
             .bind(visitor_id)
             .bind(now)
+            .bind(storage_backend)
             .fetch_one(pool)
             .await?;
 
@@ -70,7 +75,6 @@ pub async fn find_or_create(
         }
     }
 
-    // Legacy fallback: visitor_id + 30-minute window
     let cutoff = now - Duration::minutes(30);
 
     let row = sqlx::query_as::<_, SessionWithFlag>(
@@ -82,8 +86,8 @@ pub async fn find_or_create(
             ORDER BY start_time DESC LIMIT 1
         ),
         inserted AS (
-            INSERT INTO sessions (project_id, visitor_id, start_time)
-            SELECT $1, $2, $4
+            INSERT INTO sessions (project_id, visitor_id, start_time, storage_backend)
+            SELECT $1, $2, $4, $5
             WHERE NOT EXISTS (SELECT 1 FROM existing)
             RETURNING *, true AS is_new
         )
@@ -94,6 +98,7 @@ pub async fn find_or_create(
     .bind(visitor_id)
     .bind(cutoff)
     .bind(now)
+    .bind(storage_backend)
     .fetch_one(pool)
     .await?;
 
@@ -113,6 +118,8 @@ struct SessionWithFlag {
     total_events: i32,
     metadata: serde_json::Value,
     created_at: DateTime<Utc>,
+    #[sqlx(default)]
+    storage_backend: String,
     is_new: bool,
 }
 
@@ -129,6 +136,7 @@ impl SessionWithFlag {
             total_events: self.total_events,
             metadata: self.metadata,
             created_at: self.created_at,
+            storage_backend: self.storage_backend,
         }
     }
 }
