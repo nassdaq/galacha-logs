@@ -179,7 +179,7 @@ export default function AdminPage() {
   ] : [];
 
   return (
-    <div className="animate-fade-in flex flex-col flex-1 min-h-0">
+    <div className="animate-fade-in flex flex-col flex-1 min-h-0 overflow-y-auto">
       {/* Header — matches DashboardHeader style */}
       <div className="flex items-center justify-between mb-4 shrink-0">
         <div className="flex items-center gap-3">
