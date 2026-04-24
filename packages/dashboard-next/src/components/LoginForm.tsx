@@ -92,13 +92,13 @@ export default function LoginForm() {
         disabled={disabled}
         className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl text-[.82rem] font-semibold tracking-[.04em] transition-all duration-300 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
         style={{
-          background: "#ffffff",
-          color: "#1f2937",
-          border: "1px solid rgba(255,255,255,0.12)",
-          boxShadow: "0 4px 16px rgba(0,0,0,0.25)",
+          background: "rgba(167,139,250,0.08)",
+          color: T.text,
+          border: "1px solid rgba(167,139,250,0.25)",
+          boxShadow: "0 2px 12px rgba(0,0,0,0.2)",
         }}
-        onMouseEnter={(e) => { if (!disabled) { e.currentTarget.style.transform = "translateY(-1px)"; e.currentTarget.style.boxShadow = "0 6px 22px rgba(0,0,0,0.35)"; } }}
-        onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "0 4px 16px rgba(0,0,0,0.25)"; }}
+        onMouseEnter={(e) => { if (!disabled) { e.currentTarget.style.transform = "translateY(-1px)"; e.currentTarget.style.background = "rgba(167,139,250,0.14)"; e.currentTarget.style.borderColor = "rgba(167,139,250,0.45)"; } }}
+        onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.background = "rgba(167,139,250,0.08)"; e.currentTarget.style.borderColor = "rgba(167,139,250,0.25)"; }}
       >
         {pending === "google" ? <Spinner /> : <GoogleIcon className="w-5 h-5" />}
         {pending === "google" ? "Redirecting..." : "Sign in with Google"}
