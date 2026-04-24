@@ -10,6 +10,8 @@ pub struct Config {
     pub cors_origins: Vec<String>,
     pub github_client_id: String,
     pub github_client_secret: String,
+    pub google_client_id: String,
+    pub google_client_secret: String,
     pub frontend_url: String,
     pub admin_user_id: String,
     pub snippe_api_key: String,
@@ -44,6 +46,8 @@ impl Config {
             github_client_secret: env::var("GITHUB_CLIENT_SECRET")
                 .or_else(|_| env::var("CLIENT_SECRET"))
                 .unwrap_or_default(),
+            google_client_id: env::var("GOOGLE_CLIENT_ID").unwrap_or_default(),
+            google_client_secret: env::var("GOOGLE_CLIENT_SECRET").unwrap_or_default(),
             frontend_url: env::var("FRONTEND_URL")
                 .unwrap_or_else(|_| "http://localhost:4321".to_string()),
             admin_user_id: env::var("ADMIN_USER_ID").unwrap_or_default(),

@@ -50,20 +50,21 @@ struct SnippeCustomer {
 // ── Signature verification ──
 
 fn verify_signature(raw_body: &[u8], timestamp: &str, signature: &str, secret: &str) -> bool {
-    // message = raw_body.timestamp
-    let mut message = Vec::with_capacity(raw_body.len() + 1 + timestamp.len());
-    message.extend_from_slice(raw_body);
-    message.push(b'.');
+    // Snippe signs "{timestamp}.{raw_body}" with HMAC-SHA256, hex-encoded.
+    let mut message = Vec::with_capacity(timestamp.len() + 1 + raw_body.len());
     message.extend_from_slice(timestamp.as_bytes());
+    message.push(b'.');
+    message.extend_from_slice(raw_body);
 
     let Ok(mut mac) = HmacSha256::new_from_slice(secret.as_bytes()) else {
         return false;
     };
     mac.update(&message);
 
-    let expected = hex::encode(mac.finalize().into_bytes());
-    // Constant-time compare
-    expected == signature
+    let Ok(sig_bytes) = hex::decode(signature) else {
+        return false;
+    };
+    mac.verify_slice(&sig_bytes).is_ok()
 }
 
 // ── Handler ──
