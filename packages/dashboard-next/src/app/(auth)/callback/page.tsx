@@ -3,7 +3,6 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { setToken, setUser } from "@/lib/auth";
-import { trackSignupOnce } from "@/lib/velkor";
 
 function CallbackHandler() {
   const router = useRouter();
@@ -22,14 +21,9 @@ function CallbackHandler() {
       return;
     }
 
-    // Store auth
     setToken(token);
     setUser({ user_id: userId, email, name, avatar_url: avatarUrl });
 
-    // Velkor affiliate — fires once per browser.
-    trackSignupOnce({ user_id: userId, email, name });
-
-    // Go to projects
     router.replace("/projects");
   }, [params, router]);
 

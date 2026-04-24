@@ -3,7 +3,6 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { setToken, setUser } from "@/lib/auth";
-import { trackSignupOnce } from "@/lib/velkor";
 
 function CallbackHandler() {
   const router = useRouter();
@@ -22,17 +21,9 @@ function CallbackHandler() {
       return;
     }
 
-    // Store auth
     setToken(token);
     setUser({ user_id: userId, email, name, avatar_url: avatarUrl });
 
-    // Affiliate attribution — fires only on first-ever sign-in from this
-    // browser; returning logins are ignored. The velkor.js script reads
-    // the first-party cookie set when they clicked the creator's link and
-    // posts the signup event to api.sarufiy.site.
-    trackSignupOnce({ user_id: userId, email, name });
-
-    // Go to projects
     router.replace("/projects");
   }, [params, router]);
 
