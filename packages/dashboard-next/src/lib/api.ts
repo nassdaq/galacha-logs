@@ -18,6 +18,28 @@ import type {
   UnderstandingRow,
 } from "./types";
 
+export interface StorageBackendInfo {
+  active: string;
+  configured: string[];
+  minio: {
+    endpoint: string | null;
+    region: string;
+    bucket: string | null;
+    access_key_set: boolean;
+    secret_key_set: boolean;
+  };
+  sessions_per_backend: Array<{ storage_backend: string; count: number }>;
+}
+
+export interface StorageUpdatePatch {
+  active_backend?: string;
+  minio_endpoint?: string;
+  minio_region?: string;
+  minio_access_key?: string;
+  minio_secret_key?: string;
+  minio_bucket?: string;
+}
+
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL ||
   "http://localhost:3001/api/v1";
@@ -317,6 +339,17 @@ class ApiClient {
   }> {
     const qs = deleteOrphans ? "?delete_orphans=true" : "";
     return this.request(`/admin/refund-orphan-credits${qs}`, { method: "POST" });
+  }
+
+  async adminGetStorage(): Promise<StorageBackendInfo> {
+    return this.request<StorageBackendInfo>("/admin/storage");
+  }
+
+  async adminUpdateStorage(patch: StorageUpdatePatch): Promise<StorageBackendInfo> {
+    return this.request<StorageBackendInfo>("/admin/storage", {
+      method: "PUT",
+      body: JSON.stringify(patch),
+    });
   }
 
   // Mobile frames

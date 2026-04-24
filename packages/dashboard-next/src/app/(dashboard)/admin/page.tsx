@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { api } from "@/lib/api";
 import type { AdminStats } from "@/lib/types";
+import StoragePanel from "@/components/StoragePanel";
 import { countryNameToFlag, codeToFlag } from "@/lib/geo";
 import {
   UsersThree, FolderOpen, Play, Lightning, HardDrives,
@@ -258,6 +259,11 @@ export default function AdminPage() {
             </div>
           );
         })}
+      </div>
+
+      {/* Storage routing — admin control */}
+      <div className="mt-4 md:mt-5">
+        <StoragePanel />
       </div>
 
       {/* Main grid — fills remaining viewport */}
