@@ -261,13 +261,8 @@ export default function AdminPage() {
         })}
       </div>
 
-      {/* Storage routing — admin control */}
-      <div className="mt-4 md:mt-5">
-        <StoragePanel />
-      </div>
-
-      {/* Main grid — fills remaining viewport */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 md:gap-5 mt-4 md:mt-5 lg:flex-1 lg:min-h-0">
+      {/* Main grid — natural height; outer div handles scroll */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 md:gap-5 mt-4 md:mt-5">
 
         {/* Left col: Chart (top half) + Projects (bottom half) */}
         <div className="lg:col-span-5 flex flex-col gap-4 md:gap-5 min-h-0">
@@ -537,6 +532,11 @@ export default function AdminPage() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Storage routing — bottom, collapsed by default */}
+      <div className="mt-4 md:mt-5 mb-6">
+        <StoragePanel />
       </div>
     </div>
   );
