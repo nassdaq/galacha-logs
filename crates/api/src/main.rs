@@ -30,13 +30,13 @@ use config::Config;
 use geoip::GeoIpLookup;
 use intelligence::LlmBackend;
 use middleware::rate_limit::RateLimiter;
-use storage::Storage;
+use storage::{Storage, StorageRouter};
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: sqlx::PgPool,
     pub config: Config,
-    pub storage: Arc<Storage>,
+    pub storage: StorageRouter,
     pub rate_limiter: RateLimiter,
     pub geoip: Arc<GeoIpLookup>,
     pub llm: LlmBackend,
@@ -44,7 +44,7 @@ pub struct AppState {
 
 /// Delete sessions older than 5 min that have no userAgent AND no platform in metadata (zombies).
 /// Sessions from mobile SDKs have `platform` but no `userAgent` — they must NOT be deleted.
-async fn cleanup_zombie_sessions(pool: &sqlx::PgPool, storage: &Arc<Storage>) -> Result<usize, Box<dyn std::error::Error + Send + Sync>> {
+async fn cleanup_zombie_sessions(pool: &sqlx::PgPool, storage: &StorageRouter) -> Result<usize, Box<dyn std::error::Error + Send + Sync>> {
     use storage::StorageBackend;
 
     let rows: Vec<(uuid::Uuid, uuid::Uuid)> = sqlx::query_as(
@@ -108,19 +108,60 @@ async fn main() {
 
     tracing::info!("Migrations complete");
 
-    // Storage: use R2 if configured, otherwise local filesystem
-    let storage = if config.use_r2() {
-        tracing::info!("Using Cloudflare R2 storage (bucket: {})", config.r2_bucket.as_ref().unwrap());
-        Arc::new(Storage::r2(
-            config.r2_account_id.as_ref().unwrap(),
-            config.r2_access_key_id.as_ref().unwrap(),
-            config.r2_secret_access_key.as_ref().unwrap(),
-            config.r2_bucket.as_ref().unwrap(),
-        ).await.expect("Failed to initialize R2 storage"))
+    // Storage: build router from env-configured backends (R2, Local) + DB-configured MinIO.
+    // Active backend is read from storage_settings (admin-toggleable at runtime).
+    let settings = models::storage_setting::load(&pool)
+        .await
+        .expect("Failed to load storage_settings");
+
+    let r2_storage: Option<Storage> = if config.use_r2() {
+        tracing::info!(bucket = %config.r2_bucket.as_ref().unwrap(), "R2 backend configured");
+        Some(
+            Storage::r2(
+                config.r2_account_id.as_ref().unwrap(),
+                config.r2_access_key_id.as_ref().unwrap(),
+                config.r2_secret_access_key.as_ref().unwrap(),
+                config.r2_bucket.as_ref().unwrap(),
+            )
+            .await
+            .expect("Failed to initialize R2 storage"),
+        )
     } else {
-        tracing::info!("Using local filesystem storage (path: {})", config.storage_path);
-        Arc::new(Storage::local(&config.storage_path))
+        None
     };
+
+    let minio_storage: Option<Storage> = if settings.minio_configured() {
+        tracing::info!(
+            endpoint = %settings.minio_endpoint.as_ref().unwrap(),
+            bucket   = %settings.minio_bucket.as_ref().unwrap(),
+            "MinIO backend configured"
+        );
+        match Storage::s3(
+            settings.minio_endpoint.as_ref().unwrap(),
+            &settings.minio_region,
+            settings.minio_access_key.as_ref().unwrap(),
+            settings.minio_secret_key.as_ref().unwrap(),
+            settings.minio_bucket.as_ref().unwrap(),
+        )
+        .await
+        {
+            Ok(s) => Some(s),
+            Err(e) => {
+                tracing::error!(error = ?e, "MinIO init failed — falling back without it");
+                None
+            }
+        }
+    } else {
+        None
+    };
+
+    // Local FS is always available as a safety net for the read-fallback chain.
+    let local_storage = Storage::local(&config.storage_path);
+
+    let active = settings.active_backend.clone();
+    tracing::info!(active = %active, "Storage router initialised");
+
+    let storage = StorageRouter::new(r2_storage, minio_storage, Some(local_storage), active);
 
     let rate_limiter = RateLimiter::new(1000, 60); // 1000 requests per 60 seconds per API key
     let geoip = Arc::new(GeoIpLookup::new(&config.geoip_db_path));
