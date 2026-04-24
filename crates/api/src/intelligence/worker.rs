@@ -8,12 +8,11 @@
 //! Runs the pipeline on up to [`BATCH_SIZE`] per tick. Failures are logged
 //! and the session is marked `failed` so we don't retry forever.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use sqlx::PgPool;
 
-use crate::storage::Storage;
+use crate::storage::StorageRouter;
 
 use super::discovery;
 use super::llm::LlmBackend;
@@ -42,7 +41,7 @@ const BACKFILL_BUCKETS_PER_TICK: i64 = 3;
 const DISCOVERY_INTERVAL_TICKS: u64 = 360;
 
 /// Spawn the worker loop. Runs for the lifetime of the process.
-pub fn spawn(pool: PgPool, storage: Arc<Storage>, llm: LlmBackend) {
+pub fn spawn(pool: PgPool, storage: StorageRouter, llm: LlmBackend) {
     tokio::spawn(async move {
         tracing::info!(
             llm_enabled = llm.enabled(),

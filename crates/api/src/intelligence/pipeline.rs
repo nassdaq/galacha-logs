@@ -16,11 +16,10 @@
 use serde_json::Value;
 use sqlx::PgPool;
 use std::io::Read;
-use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::error::AppError;
-use crate::storage::{Storage, StorageBackend};
+use crate::storage::{StorageBackend, StorageRouter};
 
 use super::classify::classify;
 use super::features::extract_features;
@@ -39,7 +38,7 @@ use super::trace::{extract_trace, TraceConfig};
 /// the trace is extracted.
 pub async fn run_for_session(
     pool: &PgPool,
-    storage: &Arc<Storage>,
+    storage: &StorageRouter,
     llm: &LlmBackend,
     project_id: Uuid,
     session_id: Uuid,
@@ -116,7 +115,7 @@ fn decompress_chunk(chunk: &[u8]) -> Result<Vec<u8>, AppError> {
 /// memory is events ≈ 1× + chunk ≈ 1 at any point, not chunks ≈ N + events
 /// ≈ 1 as the old `.iter()` version was.
 async fn load_session_events(
-    storage: &Arc<Storage>,
+    storage: &StorageRouter,
     project_id: Uuid,
     session_id: Uuid,
 ) -> Result<Vec<Value>, AppError> {
@@ -163,7 +162,7 @@ async fn load_session_events(
 ///      button on the bucket detail page.
 pub async fn regenerate_bucket_narrative(
     pool: &PgPool,
-    storage: &Arc<Storage>,
+    storage: &StorageRouter,
     llm: &LlmBackend,
     project_id: Uuid,
     session_id: Uuid,
@@ -216,7 +215,7 @@ pub async fn regenerate_bucket_narrative(
 /// without user intervention once the LLM key is configured.
 pub async fn backfill_missing_narratives(
     pool: &PgPool,
-    storage: &Arc<Storage>,
+    storage: &StorageRouter,
     llm: &LlmBackend,
     limit: i64,
 ) -> Result<usize, AppError> {
