@@ -105,17 +105,29 @@ async fn get_session_events(
 
     let session_dir = format!("{}/{}", sess.project_id, sess.id);
 
+    // Route directly to the backend this session was written to — switching
+    // the active backend must not affect replay of historical sessions.
+    let stamped = state.storage.for_backend(&sess.storage_backend).await;
+
     // Try chunked storage first (new format)
-    let chunks = match state.storage.read_all_chunks(&session_dir).await {
+    let chunks = match stamped.read_all_chunks(&session_dir).await {
         Ok(c) if !c.is_empty() => c,
         _ => {
-            // Legacy fallback: single events.json.gz file
-            let storage_path = format!("{}/{}/events.json.gz", sess.project_id, sess.id);
-            match state.storage.read_segment(&storage_path).await {
-                Ok(data) => vec![data],
-                Err(_) => {
-                    let legacy_path = format!("{}/{}/0.json.gz", sess.project_id, sess.id);
-                    vec![state.storage.read_segment(&legacy_path).await?]
+            // Fall through to router-level fallback if the stamped backend is
+            // empty/down — this catches sessions whose chunks landed on a
+            // different backend (e.g. split across a switch).
+            match state.storage.read_all_chunks(&session_dir).await {
+                Ok(c) if !c.is_empty() => c,
+                _ => {
+                    // Legacy single-file format.
+                    let storage_path = format!("{}/{}/events.json.gz", sess.project_id, sess.id);
+                    match state.storage.read_segment(&storage_path).await {
+                        Ok(data) => vec![data],
+                        Err(_) => {
+                            let legacy_path = format!("{}/{}/0.json.gz", sess.project_id, sess.id);
+                            vec![state.storage.read_segment(&legacy_path).await?]
+                        }
+                    }
                 }
             }
         }
@@ -293,17 +305,22 @@ async fn get_replay_video(
     let sess = session::get_by_id(&state.pool, session_id).await?;
     project::find_by_id(&state.pool, sess.project_id, auth.user_id).await?;
 
-    // Load all events from storage (same logic as get_session_events)
+    // Load all events from storage (same logic as get_session_events).
+    // Route to the backend this session was stamped on; fall back to router.
     let session_dir = format!("{}/{}", sess.project_id, sess.id);
-    let chunks = match state.storage.read_all_chunks(&session_dir).await {
+    let stamped = state.storage.for_backend(&sess.storage_backend).await;
+    let chunks = match stamped.read_all_chunks(&session_dir).await {
         Ok(c) if !c.is_empty() => c,
-        _ => {
-            let legacy_path = format!("{}/{}/0.json.gz", sess.project_id, sess.id);
-            match state.storage.read_segment(&legacy_path).await {
-                Ok(data) => vec![data],
-                Err(_) => return Err(AppError::NotFound("No session data".to_string())),
+        _ => match state.storage.read_all_chunks(&session_dir).await {
+            Ok(c) if !c.is_empty() => c,
+            _ => {
+                let legacy_path = format!("{}/{}/0.json.gz", sess.project_id, sess.id);
+                match state.storage.read_segment(&legacy_path).await {
+                    Ok(data) => vec![data],
+                    Err(_) => return Err(AppError::NotFound("No session data".to_string())),
+                }
             }
-        }
+        },
     };
 
     let mut all_events: Vec<serde_json::Value> = Vec::new();

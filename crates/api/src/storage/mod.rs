@@ -213,32 +213,35 @@ fn pick(inner: &RouterInner, name: &str) -> Option<Arc<Storage>> {
 }
 
 // Blanket StorageBackend impl on the router: writes → active, reads → active
-// then fall back to other configured backends on NotFound. Keeps old call sites
-// unchanged while backend tagging is introduced gradually.
+// then fall back to every other configured backend on ANY error (not just
+// NotFound). This is critical: a broken active backend (bad creds, XML parse
+// bug, network blip) must not strand reads on the healthy one.
+//
+// Callers that know the session's stamped backend should prefer
+// [`StorageRouter::for_backend`] for a direct route.
 impl StorageBackend for StorageRouter {
     async fn store_segment(&self, path: &str, data: &[u8]) -> Result<usize, AppError> {
         self.active().await.store_segment(path, data).await
     }
 
     async fn read_segment(&self, path: &str) -> Result<Vec<u8>, AppError> {
+        let mut last_err: Option<AppError> = None;
         let active = self.active().await;
         match active.read_segment(path).await {
-            Ok(v) => Ok(v),
-            Err(AppError::NotFound(_)) => {
-                // Try every other configured backend
-                for other in self.fallbacks().await {
-                    if let Ok(v) = other.read_segment(path).await {
-                        return Ok(v);
-                    }
-                }
-                Err(AppError::NotFound(format!("Segment not found: {}", path)))
-            }
-            Err(e) => Err(e),
+            Ok(v) => return Ok(v),
+            Err(e) => last_err = Some(e),
         }
+        for other in self.fallbacks().await {
+            match other.read_segment(path).await {
+                Ok(v) => return Ok(v),
+                Err(e) => last_err = Some(e),
+            }
+        }
+        Err(last_err.unwrap_or_else(|| AppError::NotFound(format!("Segment not found: {}", path))))
     }
 
     async fn delete_segment(&self, path: &str) -> Result<(), AppError> {
-        // Delete from all — idempotent; removes lingering copies on the inactive one.
+        // Delete from all — idempotent; removes lingering copies on any backend.
         let _ = self.active().await.delete_segment(path).await;
         for other in self.fallbacks().await {
             let _ = other.delete_segment(path).await;
@@ -251,19 +254,21 @@ impl StorageBackend for StorageRouter {
     }
 
     async fn read_all_chunks(&self, dir: &str) -> Result<Vec<Vec<u8>>, AppError> {
+        let mut last_err: Option<AppError> = None;
         let active = self.active().await;
         match active.read_all_chunks(dir).await {
-            Ok(v) => Ok(v),
-            Err(AppError::NotFound(_)) => {
-                for other in self.fallbacks().await {
-                    if let Ok(v) = other.read_all_chunks(dir).await {
-                        return Ok(v);
-                    }
-                }
-                Err(AppError::NotFound(format!("Session dir not found: {}", dir)))
-            }
-            Err(e) => Err(e),
+            Ok(v) if !v.is_empty() => return Ok(v),
+            Ok(_) => {} // empty — keep looking on other backends
+            Err(e) => last_err = Some(e),
         }
+        for other in self.fallbacks().await {
+            match other.read_all_chunks(dir).await {
+                Ok(v) if !v.is_empty() => return Ok(v),
+                Ok(_) => {}
+                Err(e) => last_err = Some(e),
+            }
+        }
+        Err(last_err.unwrap_or_else(|| AppError::NotFound(format!("Session dir not found: {}", dir))))
     }
 
     async fn delete_dir(&self, dir: &str) -> Result<(), AppError> {
