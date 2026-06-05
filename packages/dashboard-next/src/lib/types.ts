@@ -31,6 +31,13 @@ export interface Session {
   total_events: number;
   metadata: Record<string, unknown>;
   created_at: string;
+  // Background-rendered HLS replay (null until the renderer service has
+  // processed the session). When present, the dashboard plays this instead
+  // of reconstructing rrweb client-side.
+  replay_video_path?: string | null;
+  replay_meta_path?: string | null;
+  render_state?: "pending" | "rendering" | "done" | "failed" | null;
+  rendered_at?: string | null;
 }
 
 export interface ProjectMember {
