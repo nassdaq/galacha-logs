@@ -16,6 +16,12 @@ pub struct Config {
     pub admin_user_id: String,
     pub snippe_api_key: String,
     pub snippe_webhook_secret: String,
+    /// Shared secret the renderer service presents on /api/v1/renderer/* calls.
+    /// Empty disables the renderer queue endpoints entirely.
+    pub renderer_token: String,
+    /// Storage backend the renderer writes HLS bundles to. Must match the
+    /// renderer's OUTPUT_BACKEND. Defaults to "minio".
+    pub replay_output_backend: String,
     // Cloudflare R2 (optional — if set, uses R2 instead of local storage)
     pub r2_account_id: Option<String>,
     pub r2_access_key_id: Option<String>,
@@ -53,6 +59,9 @@ impl Config {
             admin_user_id: env::var("ADMIN_USER_ID").unwrap_or_default(),
             snippe_api_key: env::var("SNIPPE_API_KEY").unwrap_or_default(),
             snippe_webhook_secret: env::var("SNIPPE_WEBHOOK_SECRET").unwrap_or_default(),
+            renderer_token: env::var("RENDERER_TOKEN").unwrap_or_default(),
+            replay_output_backend: env::var("REPLAY_OUTPUT_BACKEND")
+                .unwrap_or_else(|_| "minio".to_string()),
             r2_account_id: env::var("R2_ACCOUNT_ID").ok(),
             r2_access_key_id: env::var("R2_ACCESS_KEY_ID").ok(),
             r2_secret_access_key: env::var("R2_SECRET_ACCESS_KEY").ok(),

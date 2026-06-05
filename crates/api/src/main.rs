@@ -206,6 +206,18 @@ async fn main() {
                     Err(e) => tracing::error!("Zombie cleanup failed: {:?}", e),
                     _ => {}
                 }
+                // Return crashed-renderer rows to the queue.
+                match crate::models::session::requeue_stale_renders(&pool).await {
+                    Ok(n) if n > 0 => tracing::warn!("Requeued {} stale render jobs", n),
+                    Err(e) => tracing::error!("Requeue stale renders failed: {:?}", e),
+                    _ => {}
+                }
+                // Auto-enqueue high-signal sessions for rendering.
+                match crate::models::session::eager_enqueue_signal_sessions(&pool).await {
+                    Ok(n) if n > 0 => tracing::info!("Eager-enqueued {} sessions for render", n),
+                    Err(e) => tracing::error!("Eager enqueue failed: {:?}", e),
+                    _ => {}
+                }
             }
         });
     }
