@@ -19,6 +19,14 @@ pub struct Session {
     pub created_at: DateTime<Utc>,
     #[sqlx(default)]
     pub storage_backend: String,
+    #[sqlx(default)]
+    pub replay_video_path: Option<String>,
+    #[sqlx(default)]
+    pub replay_meta_path: Option<String>,
+    #[sqlx(default)]
+    pub render_state: Option<String>,
+    #[sqlx(default)]
+    pub rendered_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -137,6 +145,10 @@ impl SessionWithFlag {
             metadata: self.metadata,
             created_at: self.created_at,
             storage_backend: self.storage_backend,
+            replay_video_path: None,
+            replay_meta_path: None,
+            render_state: None,
+            rendered_at: None,
         }
     }
 }
@@ -278,3 +290,149 @@ pub async fn set_user_identifier(
 }
 
 type Result<T, E = AppError> = std::result::Result<T, E>;
+
+// ─────────────────────────── Replay-render queue ───────────────────────────
+//
+// The renderer service (services/renderer) atomically claims one job at a
+// time via `claim_next_render_job`. A claim flips render_state from
+// 'pending' to 'rendering' and stamps render_claimed_at — any other worker
+// that wakes up sees no pending rows and idles. If the renderer crashes
+// mid-job, `requeue_stale_renders` returns its row to pending so another
+// attempt can pick it up.
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct RenderJob {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub storage_backend: String,
+    pub start_time: DateTime<Utc>,
+    pub end_time: Option<DateTime<Utc>>,
+    pub metadata: serde_json::Value,
+}
+
+/// Mark a session as awaiting render. Idempotent — only transitions from
+/// NULL or 'failed' so already-rendered/in-flight rows stay put.
+pub async fn enqueue_render(pool: &PgPool, id: Uuid) -> Result<()> {
+    sqlx::query(
+        "UPDATE sessions
+            SET render_state = 'pending'
+          WHERE id = $1
+            AND (render_state IS NULL OR render_state = 'failed')"
+    )
+    .bind(id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Atomic claim — flips one pending row to 'rendering' and returns the
+/// renderer-relevant columns. SKIP LOCKED so concurrent workers don't fight.
+pub async fn claim_next_render_job(pool: &PgPool) -> Result<Option<RenderJob>> {
+    let row = sqlx::query_as::<_, RenderJob>(
+        r#"
+        UPDATE sessions
+           SET render_state      = 'rendering',
+               render_claimed_at = NOW(),
+               render_attempts   = render_attempts + 1
+         WHERE id = (
+             SELECT id FROM sessions
+              WHERE render_state = 'pending'
+                AND render_attempts < 3
+              ORDER BY start_time ASC
+              LIMIT 1
+              FOR UPDATE SKIP LOCKED
+         )
+        RETURNING id, project_id, storage_backend, start_time, end_time, metadata
+        "#
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn complete_render_job(
+    pool: &PgPool,
+    id: Uuid,
+    video_path: &str,
+    meta_path: &str,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE sessions
+            SET render_state      = 'done',
+                replay_video_path = $2,
+                replay_meta_path  = $3,
+                rendered_at       = NOW(),
+                render_error      = NULL
+          WHERE id = $1"
+    )
+    .bind(id)
+    .bind(video_path)
+    .bind(meta_path)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn fail_render_job(pool: &PgPool, id: Uuid, error: &str) -> Result<()> {
+    sqlx::query(
+        "UPDATE sessions
+            SET render_state = 'failed',
+                render_error = $2
+          WHERE id = $1"
+    )
+    .bind(id)
+    .bind(error)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Return 'rendering' jobs back to 'pending' if claimed >15 minutes ago.
+/// Called periodically by the api's housekeeping loop — covers renderer
+/// crashes that leave rows stuck.
+pub async fn requeue_stale_renders(pool: &PgPool) -> Result<u64> {
+    let res = sqlx::query(
+        "UPDATE sessions
+            SET render_state = 'pending'
+          WHERE render_state = 'rendering'
+            AND render_claimed_at < NOW() - INTERVAL '15 minutes'"
+    )
+    .execute(pool)
+    .await?;
+    Ok(res.rows_affected())
+}
+
+/// Eager queueing — schedule a render for ended sessions that have errors,
+/// long durations, or other "high signal" markers, without waiting for a
+/// dashboard view. Idempotent. Skips zombies (no userAgent + no platform)
+/// and sessions whose chunks never made it to storage (storage_bytes=0).
+///
+/// Capped at 20 per tick to avoid stampedes after a long renderer outage —
+/// the rest will trickle in across subsequent ticks.
+pub async fn eager_enqueue_signal_sessions(pool: &PgPool) -> Result<u64> {
+    let res = sqlx::query(
+        "UPDATE sessions
+            SET render_state = 'pending'
+          WHERE id IN (
+              SELECT id FROM sessions
+               WHERE render_state IS NULL
+                 AND end_time IS NOT NULL
+                 AND end_time < NOW() - INTERVAL '1 minute'
+                 AND end_time > NOW() - INTERVAL '24 hours'
+                 AND storage_bytes > 0
+                 AND (
+                     error_count > 0
+                     OR EXTRACT(EPOCH FROM (end_time - start_time)) > 60
+                 )
+                 AND (
+                     metadata->>'userAgent' IS NOT NULL
+                     OR metadata->>'platform' IS NOT NULL
+                 )
+               ORDER BY end_time DESC
+               LIMIT 20
+          )"
+    )
+    .execute(pool)
+    .await?;
+    Ok(res.rows_affected())
+}
