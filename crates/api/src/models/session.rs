@@ -161,13 +161,12 @@ pub async fn list_for_project(
 ) -> Result<(Vec<Session>, i64)> {
     let offset = (page - 1) * limit;
 
-    // Only surface sessions whose HLS replay has finished rendering — the
-    // renderer service processes the queue at its own pace; unprocessed
-    // sessions stay hidden from the dashboard list.
+    // Both queries use the partial index `idx_sessions_visible` from migration 015,
+    // which indexes (project_id, start_time DESC) WHERE metadata has userAgent OR platform.
+    // Count + list run in parallel on the same connection pool.
     let count_fut = sqlx::query_as::<_, (i64,)>(
         "SELECT COUNT(*) FROM sessions
          WHERE project_id = $1
-           AND render_state = 'done'
            AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)"
     )
     .bind(project_id)
@@ -176,7 +175,6 @@ pub async fn list_for_project(
     let list_fut = sqlx::query_as::<_, Session>(
         "SELECT * FROM sessions
          WHERE project_id = $1
-           AND render_state = 'done'
            AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)
          ORDER BY start_time DESC
          LIMIT $2 OFFSET $3"
@@ -206,7 +204,6 @@ pub async fn list_for_project_search(
     let count_fut = sqlx::query_as::<_, (i64,)>(
         "SELECT COUNT(*) FROM sessions
          WHERE project_id = $1
-           AND render_state = 'done'
            AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)
            AND (user_identifier ILIKE $2 OR metadata::text ILIKE $2)"
     )
@@ -217,7 +214,6 @@ pub async fn list_for_project_search(
     let list_fut = sqlx::query_as::<_, Session>(
         "SELECT * FROM sessions
          WHERE project_id = $1
-           AND render_state = 'done'
            AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)
            AND (user_identifier ILIKE $2 OR metadata::text ILIKE $2)
          ORDER BY start_time DESC

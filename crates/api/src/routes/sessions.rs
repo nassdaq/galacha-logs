@@ -89,12 +89,6 @@ async fn get_session(
     // Verify user owns the project
     project::find_by_id(&state.pool, sess.project_id, auth.user_id).await?;
 
-    // Lazy render trigger — first time anyone opens a session in the dashboard,
-    // enqueue it for HLS rendering. Idempotent; only flips NULL/'failed' → 'pending'.
-    if sess.render_state.is_none() || sess.render_state.as_deref() == Some("failed") {
-        let _ = session::enqueue_render(&state.pool, sess.id).await;
-    }
-
     Ok(Json(SessionDetailResponse {
         session: sess,
     }))
