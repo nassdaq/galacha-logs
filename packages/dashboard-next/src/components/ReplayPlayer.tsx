@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import type { SessionDetail } from "@/lib/types";
 import { isRrwebEvent } from "@/lib/types";
 import { MobileReplayPlayer } from "@/components/MobileReplayPlayer";
+import HlsReplayView from "@/components/HlsReplayView";
 
 // Replayer type from @rrweb/replay (imported dynamically to avoid SSR)
 type ReplayerInstance = {
@@ -347,8 +348,14 @@ export default function ReplayPlayer({
     loadSegments();
   }, [loadSegments]);
 
+  // Pre-rendered HLS available? Skip rrweb mount — HlsReplayView takes the slot.
+  const hasRenderedVideo =
+    sessionDetail?.session.render_state === "done" &&
+    !!sessionDetail?.session.replay_video_path;
+
   // Initialize @rrweb/replay Replayer
   useEffect(() => {
+    if (hasRenderedVideo) return;
     if (rrwebEvents.length === 0 || !containerRef.current) return;
 
     // Clean up previous replayer
@@ -1044,7 +1051,13 @@ export default function ReplayPlayer({
             }`}
             style={{ minHeight: 0 }}
           >
-            {rrwebEvents.length === 0 && (
+            {hasRenderedVideo && (
+              <HlsReplayView
+                src={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1"}/sessions/${sessionId}/replay/index.m3u8`}
+                className="absolute inset-0 w-full h-full"
+              />
+            )}
+            {!hasRenderedVideo && rrwebEvents.length === 0 && (
               <div className="flex items-center justify-center h-full text-dim">
                 {segmentsLoading || loading ? (
                   <div className="text-center w-64">

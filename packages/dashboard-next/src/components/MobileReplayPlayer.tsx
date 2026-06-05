@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { api } from "@/lib/api";
 import type { SessionDetail } from "@/lib/types";
 import { Pulse, DeviceMobile, Clock } from "@phosphor-icons/react";
+import HlsReplayView from "@/components/HlsReplayView";
 
 interface FrameEvent {
   type: "screen_snapshot" | "screen_diff";
@@ -859,6 +860,13 @@ export function MobileReplayPlayer({ sessionId, preloadedDetail, autoplay = fals
                   {!downloadProgress && (
                     <p className="text-xs text-dim/60">This may take a moment for longer sessions</p>
                   )}
+                </div>
+              ) : sessionDetail?.session.render_state === "done" && sessionDetail.session.replay_video_path ? (
+                <div className="relative overflow-hidden rounded-lg" style={{ aspectRatio: `${screenW} / ${screenH}`, maxHeight: "100%", maxWidth: 380 }}>
+                  <HlsReplayView
+                    src={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1"}/sessions/${sessionId}/replay/index.m3u8`}
+                    className="absolute inset-0 w-full h-full"
+                  />
                 </div>
               ) : frames.length > 0 ? (
                 <div className="relative overflow-hidden rounded-lg" style={{ aspectRatio: `${screenW} / ${screenH}`, maxHeight: "100%", maxWidth: 380 }}>
