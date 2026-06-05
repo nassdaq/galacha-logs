@@ -17,6 +17,8 @@ SSH_USER="root"
 # Remote directories
 REMOTE_API="/opt/galacha-api"
 REMOTE_SDK="/opt/galacha-sdk"
+REMOTE_RENDERER="/opt/galacha-renderer"
+RENDERER_SERVICE="galacha-renderer"
 
 # Domains
 API_DOMAIN="api.galacha.me"
@@ -98,7 +100,8 @@ BUILDEOF
 set -e
 mkdir -p /opt/galacha-api/storage /opt/galacha-api/migrations
 cp /opt/galacha-build/target/release/galacha-api /opt/galacha-api/galacha-api.new
-cp /opt/galacha-build/.env /opt/galacha-api/.env
+# Only seed .env on first deploy; never overwrite live secrets.
+[ -f /opt/galacha-api/.env ] || cp /opt/galacha-build/.env /opt/galacha-api/.env
 cp /opt/galacha-build/migrations/*.sql /opt/galacha-api/migrations/
 echo "[DEPLOY] Binary size: $(du -h /opt/galacha-api/galacha-api.new | cut -f1)"
 DEPLOYEOF
@@ -263,6 +266,146 @@ EOF
 }
 
 # ============================================================
+# RENDERER (HLS background renderer)
+# ============================================================
+deploy_renderer() {
+  step "Renderer: Sync source"
+
+  rsync -avz --delete \
+    --exclude 'node_modules' \
+    --exclude 'dist' \
+    -e "ssh -i $SSH_KEY -o StrictHostKeyChecking=accept-new" \
+    "$PROJECT_DIR/services/renderer/" "$SSH_USER@$SERVER:${REMOTE_RENDERER}/"
+
+  step "Renderer: Install deps + build"
+
+  $SSH_CMD bash -s << RENDEREOF
+set -e
+cd ${REMOTE_RENDERER}
+
+# Node 20+ via NodeSource if missing
+if ! command -v node &>/dev/null || [ "\$(node -v | cut -d. -f1 | tr -d v)" -lt "20" ]; then
+  echo "[DEPLOY] Installing Node.js 20..."
+  curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+  apt-get install -y nodejs
+fi
+
+# ffmpeg
+if ! command -v ffmpeg &>/dev/null; then
+  apt-get install -y ffmpeg
+fi
+
+# npm install + Playwright Chromium + deps (skip if Chromium browser already present)
+npm install --omit=dev=false --no-audit --no-fund
+npx playwright install --with-deps chromium
+
+# Build TS
+./node_modules/.bin/tsc -p .
+
+# Ensure work dir exists
+mkdir -p /var/lib/galacha-renderer
+RENDEREOF
+
+  step "Renderer: systemd + start"
+
+  $SSH_CMD bash -s << UNITEOF
+set -e
+
+# Generate or reuse a single RENDERER_TOKEN, shared between api and renderer.
+TOKEN=""
+if [ -f ${REMOTE_RENDERER}/.env ]; then
+  TOKEN=\$(grep '^RENDERER_TOKEN=' ${REMOTE_RENDERER}/.env | cut -d= -f2-)
+fi
+if [ -z "\$TOKEN" ] && [ -f ${REMOTE_API}/.env ]; then
+  TOKEN=\$(grep '^RENDERER_TOKEN=' ${REMOTE_API}/.env | cut -d= -f2-)
+fi
+if [ -z "\$TOKEN" ]; then
+  TOKEN=\$(openssl rand -hex 32)
+fi
+
+# Pull R2 creds from the api .env so the renderer can read sessions stamped
+# on R2 too. Empty if R2 isn't configured.
+R2_ID=\$(grep '^R2_ACCOUNT_ID=' ${REMOTE_API}/.env | cut -d= -f2- || true)
+R2_AK=\$(grep '^R2_ACCESS_KEY_ID=' ${REMOTE_API}/.env | cut -d= -f2- || true)
+R2_SK=\$(grep '^R2_SECRET_ACCESS_KEY=' ${REMOTE_API}/.env | cut -d= -f2- || true)
+R2_BK=\$(grep '^R2_BUCKET=' ${REMOTE_API}/.env | cut -d= -f2- || true)
+
+# Write renderer .env from template.
+cat > ${REMOTE_RENDERER}/.env << ENVEOF
+API_BASE_URL=http://127.0.0.1:${API_PORT}
+RENDERER_TOKEN=\$TOKEN
+S3_ENDPOINT=https://s3.galacha.me
+S3_REGION=us-east-1
+S3_ACCESS_KEY=galacha-api-svc
+S3_SECRET_KEY=gc8zQx7wZ9pN5tM3vR1sK4eH6bY2jL0dA
+S3_BUCKET=galacha-logs
+R2_ACCOUNT_ID=\$R2_ID
+R2_ACCESS_KEY_ID=\$R2_AK
+R2_SECRET_ACCESS_KEY=\$R2_SK
+R2_BUCKET=\$R2_BK
+POLL_INTERVAL_MS=15000
+MAX_CONCURRENT=1
+TARGET_FPS=15
+HLS_SEGMENT_SEC=4
+CRF=28
+PRESET=veryfast
+WORK_DIR=/var/lib/galacha-renderer
+OUTPUT_BACKEND=r2
+ENVEOF
+
+# Make sure the api writes its replay-asset reads to the same backend.
+if [ -f ${REMOTE_API}/.env ]; then
+  if grep -q '^REPLAY_OUTPUT_BACKEND=' ${REMOTE_API}/.env; then
+    sed -i "s|^REPLAY_OUTPUT_BACKEND=.*|REPLAY_OUTPUT_BACKEND=r2|" ${REMOTE_API}/.env
+  else
+    echo "REPLAY_OUTPUT_BACKEND=r2" >> ${REMOTE_API}/.env
+  fi
+fi
+
+# Make sure the api accepts the same token.
+if [ -f ${REMOTE_API}/.env ]; then
+  if grep -q '^RENDERER_TOKEN=' ${REMOTE_API}/.env; then
+    sed -i "s|^RENDERER_TOKEN=.*|RENDERER_TOKEN=\$TOKEN|" ${REMOTE_API}/.env
+  else
+    echo "RENDERER_TOKEN=\$TOKEN" >> ${REMOTE_API}/.env
+  fi
+  systemctl restart ${API_SERVICE} || true
+fi
+
+cat > /etc/systemd/system/${RENDERER_SERVICE}.service << 'UNIT'
+[Unit]
+Description=Galacha replay renderer
+After=network.target ${API_SERVICE}.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=${REMOTE_RENDERER}
+EnvironmentFile=${REMOTE_RENDERER}/.env
+ExecStart=/usr/bin/node ${REMOTE_RENDERER}/dist/index.js
+Restart=on-failure
+RestartSec=10
+# Keep render storms from saturating the API host.
+CPUQuota=150%
+MemoryMax=1500M
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable ${RENDERER_SERVICE}
+systemctl restart ${RENDERER_SERVICE}
+sleep 2
+systemctl is-active --quiet ${RENDERER_SERVICE} && echo "[DEPLOY] Renderer running" || (journalctl -u ${RENDERER_SERVICE} -n 30 --no-pager; exit 1)
+UNITEOF
+
+  log "Renderer deployed (service: ${RENDERER_SERVICE})"
+}
+
+# ============================================================
 # Main
 # ============================================================
 
@@ -270,6 +413,7 @@ case "$TARGET" in
   all)
     deploy_backend
     deploy_sdk
+    deploy_renderer
     ;;
   backend)
     deploy_backend
@@ -277,8 +421,11 @@ case "$TARGET" in
   sdk)
     deploy_sdk
     ;;
+  renderer)
+    deploy_renderer
+    ;;
   *)
-    fail "Unknown target: $TARGET. Use: all, backend, sdk"
+    fail "Unknown target: $TARGET. Use: all, backend, sdk, renderer"
     ;;
 esac
 
