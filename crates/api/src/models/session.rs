@@ -161,12 +161,13 @@ pub async fn list_for_project(
 ) -> Result<(Vec<Session>, i64)> {
     let offset = (page - 1) * limit;
 
-    // Both queries use the partial index `idx_sessions_visible` from migration 015,
-    // which indexes (project_id, start_time DESC) WHERE metadata has userAgent OR platform.
-    // Count + list run in parallel on the same connection pool.
+    // Only surface sessions whose HLS replay has finished rendering — the
+    // renderer service processes the queue at its own pace; unprocessed
+    // sessions stay hidden from the dashboard list.
     let count_fut = sqlx::query_as::<_, (i64,)>(
         "SELECT COUNT(*) FROM sessions
          WHERE project_id = $1
+           AND render_state = 'done'
            AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)"
     )
     .bind(project_id)
@@ -175,6 +176,7 @@ pub async fn list_for_project(
     let list_fut = sqlx::query_as::<_, Session>(
         "SELECT * FROM sessions
          WHERE project_id = $1
+           AND render_state = 'done'
            AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)
          ORDER BY start_time DESC
          LIMIT $2 OFFSET $3"
@@ -204,6 +206,7 @@ pub async fn list_for_project_search(
     let count_fut = sqlx::query_as::<_, (i64,)>(
         "SELECT COUNT(*) FROM sessions
          WHERE project_id = $1
+           AND render_state = 'done'
            AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)
            AND (user_identifier ILIKE $2 OR metadata::text ILIKE $2)"
     )
@@ -214,6 +217,7 @@ pub async fn list_for_project_search(
     let list_fut = sqlx::query_as::<_, Session>(
         "SELECT * FROM sessions
          WHERE project_id = $1
+           AND render_state = 'done'
            AND (metadata->>'userAgent' IS NOT NULL OR metadata->>'platform' IS NOT NULL)
            AND (user_identifier ILIKE $2 OR metadata::text ILIKE $2)
          ORDER BY start_time DESC
@@ -402,13 +406,15 @@ pub async fn requeue_stale_renders(pool: &PgPool) -> Result<u64> {
     Ok(res.rows_affected())
 }
 
-/// Eager queueing — schedule a render for ended sessions that have errors,
-/// long durations, or other "high signal" markers, without waiting for a
-/// dashboard view. Idempotent. Skips zombies (no userAgent + no platform)
-/// and sessions whose chunks never made it to storage (storage_bytes=0).
+/// Eager queueing — schedule a render for every ended session within the
+/// rolling 7-day window. The dashboard hides anything not yet `done`, so
+/// we want all sessions to flow through the renderer at our own pace
+/// regardless of signal. Idempotent. Skips zombies (no userAgent + no
+/// platform) and sessions whose chunks never made it to storage.
 ///
-/// Capped at 20 per tick to avoid stampedes after a long renderer outage —
-/// the rest will trickle in across subsequent ticks.
+/// Capped at 100 per tick (housekeeping runs every 10 min → 600/hour).
+/// The 7-day window prevents a one-time stampede across years of legacy
+/// data; anything older is queued lazily on first dashboard click instead.
 pub async fn eager_enqueue_signal_sessions(pool: &PgPool) -> Result<u64> {
     let res = sqlx::query(
         "UPDATE sessions
@@ -418,18 +424,14 @@ pub async fn eager_enqueue_signal_sessions(pool: &PgPool) -> Result<u64> {
                WHERE render_state IS NULL
                  AND end_time IS NOT NULL
                  AND end_time < NOW() - INTERVAL '1 minute'
-                 AND end_time > NOW() - INTERVAL '24 hours'
+                 AND end_time > NOW() - INTERVAL '7 days'
                  AND storage_bytes > 0
-                 AND (
-                     error_count > 0
-                     OR EXTRACT(EPOCH FROM (end_time - start_time)) > 60
-                 )
                  AND (
                      metadata->>'userAgent' IS NOT NULL
                      OR metadata->>'platform' IS NOT NULL
                  )
                ORDER BY end_time DESC
-               LIMIT 20
+               LIMIT 100
           )"
     )
     .execute(pool)

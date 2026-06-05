@@ -65,7 +65,9 @@ export async function renderMobile(
 
   // Time range.
   const tMin = events[0]!.timestamp as number;
-  const tMax = events[events.length - 1]!.timestamp as number;
+  const rawTMax = events[events.length - 1]!.timestamp as number;
+  // Cap render at config.maxSourceMs of session time so the queue keeps moving.
+  const tMax = Math.min(rawTMax, tMin + config.maxSourceMs);
   const durationMs = Math.max(1000, tMax - tMin);
   const frameIntervalMs = Math.round(1000 / config.targetFps);
   const totalFrames = Math.ceil(durationMs / frameIntervalMs);

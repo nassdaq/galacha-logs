@@ -54,5 +54,11 @@ export const config = {
   // Replay speed multiplier — 2x cuts render wall-clock in half but Chrome stays cheap.
   webReplaySpeed: Number(optional("WEB_REPLAY_SPEED", "2")),
 
+  // Per-render source-duration cap. Anything longer is truncated to the
+  // first N ms of session time before rendering. Keeps each video small
+  // (~5–10 min playback) and the queue moving — long marathon sessions
+  // would otherwise pin the worker for half an hour each.
+  maxSourceMs: Number(optional("MAX_SOURCE_MS", "600000")),
+
   workDir: optional("WORK_DIR", "/tmp/galacha-renderer"),
 } as const;

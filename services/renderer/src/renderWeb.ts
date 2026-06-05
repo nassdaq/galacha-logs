@@ -89,7 +89,14 @@ export async function renderWeb(
 ): Promise<RenderResult> {
   const viewport = detectViewport(events);
   const tMin = events[0]!.timestamp as number;
-  const tMax = events[events.length - 1]!.timestamp as number;
+  const rawTMax = events[events.length - 1]!.timestamp as number;
+  // Trim to the first config.maxSourceMs of the session — long sessions
+  // would otherwise hog the worker.
+  const tMax = Math.min(rawTMax, tMin + config.maxSourceMs);
+  let playEvents: RawEvent[] = events;
+  if (tMax < rawTMax) {
+    playEvents = events.filter(e => (e.timestamp as number) <= tMax);
+  }
   const durationMs = Math.max(1000, tMax - tMin);
 
   const workDir = path.join(config.workDir, sessionId);
@@ -157,7 +164,7 @@ export async function renderWeb(
         });
         replayer.play();
       },
-      { events, speed: config.webReplaySpeed },
+      { events: playEvents, speed: config.webReplaySpeed },
     );
 
     // Start CDP screencast.
