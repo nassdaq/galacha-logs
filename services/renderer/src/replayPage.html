@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Galacha replay capture</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/rrweb-player@1.0.0-alpha.11/dist/style.css" />
+    <style>
+      html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+      #player { width: 100vw; height: 100vh; }
+      .rr-player { background: #000 !important; }
+    </style>
+  </head>
+  <body>
+    <div id="player"></div>
+    <script src="https://cdn.jsdelivr.net/npm/rrweb-player@1.0.0-alpha.11/dist/index.js"></script>
+    <script>
+      window.__galachaReady = false;
+      window.__galachaFinished = false;
+      window.__galachaStart = (events, speed) => {
+        const player = new rrwebPlayer({
+          target: document.getElementById('player'),
+          props: {
+            events,
+            width: window.innerWidth,
+            height: window.innerHeight,
+            autoPlay: true,
+            speed,
+            showController: false,
+          },
+        });
+        player.addEventListener('finish', () => { window.__galachaFinished = true; });
+        window.__galachaReady = true;
+      };
+    </script>
+  </body>
+</html>
