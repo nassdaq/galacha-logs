@@ -89,6 +89,12 @@ async fn get_session(
     // Verify user owns the project
     project::find_by_id(&state.pool, sess.project_id, auth.user_id).await?;
 
+    // Lazy render trigger — first time anyone opens a session in the dashboard,
+    // enqueue it for HLS rendering. Idempotent; only flips NULL/'failed' → 'pending'.
+    if sess.render_state.is_none() || sess.render_state.as_deref() == Some("failed") {
+        let _ = session::enqueue_render(&state.pool, sess.id).await;
+    }
+
     Ok(Json(SessionDetailResponse {
         session: sess,
     }))
@@ -353,6 +359,48 @@ async fn get_replay_video(
     ))
 }
 
+/// Proxy any file inside `<project>/<session>/replay/...` (HLS manifest, .ts
+/// segments, meta.json) so the dashboard can fetch them without exposing the
+/// MinIO bucket publicly. Reads come from the backend the session was stamped
+/// on so a backend flip mid-life doesn't break playback.
+async fn get_replay_asset(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((session_id, filename)): Path<(Uuid, String)>,
+) -> Result<impl IntoResponse, AppError> {
+    // Path-traversal guard — only basenames allowed.
+    if filename.contains('/') || filename.contains("..") || filename.is_empty() {
+        return Err(AppError::BadRequest("invalid filename".into()));
+    }
+
+    let sess = session::get_by_id(&state.pool, session_id).await?;
+    project::find_by_id(&state.pool, sess.project_id, auth.user_id).await?;
+
+    // Rendered HLS bundles live on whichever backend `REPLAY_OUTPUT_BACKEND`
+    // points at (must match the renderer's OUTPUT_BACKEND).
+    let key = format!("{}/{}/replay/{}", sess.project_id, sess.id, filename);
+    let target = state.storage.for_backend(&state.config.replay_output_backend).await;
+    let bytes = target.read_segment(&key).await?;
+
+    let content_type = if filename.ends_with(".m3u8") {
+        "application/vnd.apple.mpegurl"
+    } else if filename.ends_with(".ts") {
+        "video/mp2t"
+    } else if filename.ends_with(".json") {
+        "application/json"
+    } else {
+        "application/octet-stream"
+    };
+
+    Ok((
+        [
+            (header::CONTENT_TYPE, content_type.to_string()),
+            (header::CACHE_CONTROL, "public, max-age=86400, immutable".to_string()),
+        ],
+        bytes,
+    ))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/sessions", get(list_sessions))
@@ -362,4 +410,5 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/sessions/{session_id}/frames", post(upload_frame))
         .route("/api/v1/sessions/{session_id}/frames/{filename}", get(get_frame))
         .route("/api/v1/sessions/{session_id}/replay.mp4", get(get_replay_video))
+        .route("/api/v1/sessions/{session_id}/replay/{filename}", get(get_replay_asset))
 }
